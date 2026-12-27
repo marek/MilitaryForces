@@ -61,32 +61,16 @@ jobs:
     permissions:
       contents: write
     outputs:
-      sealed: ${{ steps.seal.outputs.sealed }}
+      sealed: ${{ steps.wanted.outputs.sealed }}
     env:
       WANTED: ${{ github.event_name == 'push' || inputs.with_data }}
       HAVE_SECRETS: ${{ secrets.ASSETS_DEPLOY_KEY != '' && secrets.PACK_PRIVATE_KEY != '' && secrets.PACK_GAME_KEY != '' && secrets.BUILD_KEY != '' }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE: ${{ needs.draft.outputs.release }}
     steps:
-      - uses: actions/checkout@v7
-        if: env.WANTED == 'true' && env.HAVE_SECRETS == 'true'
-        with:
-          repository: marek/MilitaryForcesAssets
-          ref: ${{ inputs.assets_ref || 'master' }}
-          ssh-key: ${{ secrets.ASSETS_DEPLOY_KEY }}
-          persist-credentials: false
-          path: assets
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.x'
-
-      - name: build and seal the paks
-        id: seal
-        env:
-          PACK_PRIVATE_KEY: ${{ secrets.PACK_PRIVATE_KEY }}
-          BUILD_KEY: ${{ secrets.BUILD_KEY }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE: ${{ needs.draft.outputs.release }}
+      - name: with or without game data
+        id: wanted
         run: |
           without() {
             echo "sealed=false" >> "$GITHUB_OUTPUT"
@@ -96,40 +80,161 @@ jobs:
           }
           [ "$WANTED" = true ] || without "not asked for"
           [ "$HAVE_SECRETS" = true ] || without "ASSETS_DEPLOY_KEY, PACK_PRIVATE_KEY, PACK_GAME_KEY or BUILD_KEY is not set"
-          [ -f assets/tools/seal-paks.py ] || without "this version of it cannot be sealed"
+          echo "sealed=true" >> "$GITHUB_OUTPUT"
+
+      # only the tools and the list of paks
+      - name: get the asset tools and pak list
+        uses: actions/checkout@v7
+        if: steps.wanted.outputs.sealed == 'true'
+        with:
+          repository: marek/MilitaryForcesAssets
+          ref: ${{ inputs.assets_ref || 'master' }}
+          ssh-key: ${{ secrets.ASSETS_DEPLOY_KEY }}
+          persist-credentials: false
+          path: list
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /build.py
+            /CREDITS*
+            /tools/*.py
+            /tools/gen/pak_parts.py
+            /paks/*/pak.json
+
+      - name: set up Python
+        uses: actions/setup-python@v7
+        if: steps.wanted.outputs.sealed == 'true'
+        with:
+          python-version: '3.x'
+
+      - name: commit of the assets
+        id: assets
+        if: steps.wanted.outputs.sealed == 'true'
+        run: |
+          echo "commit=$(git -C list rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           pip install --quiet cryptography pillow
+
+      # a tag that is built again with the same assets
+      - name: restore the paks of an earlier build of this tag
+        uses: actions/cache/restore@v6
+        id: saved
+        if: steps.wanted.outputs.sealed == 'true'
+        with:
+          path: |
+            data.tar.enc
+            downloads.tar.enc
+          key: data-${{ needs.draft.outputs.release }}-${{ steps.assets.outputs.commit }}
+
+      - name: reuse unchanged paks
+        id: reuse
+        if: steps.wanted.outputs.sealed == 'true'
+        env:
+          PACK_PRIVATE_KEY: ${{ secrets.PACK_PRIVATE_KEY }}
+          BUILD_KEY: ${{ secrets.BUILD_KEY }}
+          SAVED: ${{ steps.saved.outputs.cache-hit }}
+        run: |
           export MF_PACK_PRIVATE_KEY="$RUNNER_TEMP/mf_pack_private.key"
+          trap 'rm -f "$MF_PACK_PRIVATE_KEY"' EXIT
           (umask 077; printf '%s\n' "$PACK_PRIVATE_KEY" > "$MF_PACK_PRIVATE_KEY")
-          python assets/build.py --version "${RELEASE#v}" --release "$PWD/data/mfdata" --remove-sources
-          rm "$MF_PACK_PRIVATE_KEY"
-          # unchanged paks keep their old address
+          usable() {
+            for name in data downloads; do
+              openssl enc -d -aes-256-ctr -pbkdf2 -pass env:BUILD_KEY -in $name.tar.enc | tar -xf - || return 1
+            done
+            python list/tools/seal-paks.py --check data/mfdata && python list/tools/seal-paks.py --check downloads || return 1
+            for url in $(jq -r '.assets[].url' downloads/assets.json | grep -vF "/download/$RELEASE/"); do
+              curl -fsSLI --retry 3 -o /dev/null "$url" || return 1
+            done
+          }
+          if [ "$SAVED" = true ] && usable; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          rm -rf data downloads data.tar.enc downloads.tar.enc
           mkdir previous
           gh release download --pattern '*-linux-x86.zip' --output previous.zip || echo "no release yet"
           unzip -p previous.zip '*/mfdata/assets.json' > previous/assets.json || rm previous/assets.json
           rm -f previous.zip
-          python assets/tools/release-assets.py assets/build/mfdata data/mfdata downloads --tag "$RELEASE" --previous previous/assets.json
-          jq -r '.assets[].url' downloads/assets.json | grep -vF "/download/$RELEASE/" | while read -r url; do
+          without=
+          if [ -f previous/assets.json ]; then
+            without=$(python list/tools/release-assets.py --fetch kept --previous previous/assets.json)
+            if [ -n "$without" ] && ! python list/tools/seal-paks.py --check kept; then
+              rm -rf kept
+              without=
+            fi
+          fi
+          echo "from the last release: ${without:-nothing}"
+          echo "without=$without" >> "$GITHUB_OUTPUT"
+          # git leaves the files of these paks out
+          if [ -n "$without" ]; then
+            {
+              echo "sparse<<END"
+              echo "/*"
+              for pak in ${without//,/ }; do echo "!/paks/$pak/*"; echo "/paks/$pak/pak.json"; done
+              echo "END"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: get the asset files
+        uses: actions/checkout@v7
+        if: steps.wanted.outputs.sealed == 'true' && steps.reuse.outputs.ready != 'true'
+        with:
+          repository: marek/MilitaryForcesAssets
+          ref: ${{ steps.assets.outputs.commit }}
+          ssh-key: ${{ secrets.ASSETS_DEPLOY_KEY }}
+          persist-credentials: false
+          path: assets
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ steps.reuse.outputs.sparse }}
+
+      - name: build and seal the paks
+        if: steps.wanted.outputs.sealed == 'true' && steps.reuse.outputs.ready != 'true'
+        env:
+          PACK_PRIVATE_KEY: ${{ secrets.PACK_PRIVATE_KEY }}
+          BUILD_KEY: ${{ secrets.BUILD_KEY }}
+          WITHOUT: ${{ steps.reuse.outputs.without }}
+        run: |
+          export MF_PACK_PRIVATE_KEY="$RUNNER_TEMP/mf_pack_private.key"
+          trap 'rm -f "$MF_PACK_PRIVATE_KEY"' EXIT
+          (umask 077; printf '%s\n' "$PACK_PRIVATE_KEY" > "$MF_PACK_PRIVATE_KEY")
+          python assets/build.py --version "${RELEASE#v}" --release "$PWD/data/mfdata" --remove-sources ${WITHOUT:+--without "$WITHOUT"}
+          python assets/tools/release-assets.py assets/build/mfdata data/mfdata downloads --tag "$RELEASE" \
+            --previous previous/assets.json ${WITHOUT:+--kept kept}
+          # unchanged paks keep their old address
+          jq -r '.assets[].url' downloads/assets.json | { grep -vF "/download/$RELEASE/" || true; } | while read -r url; do
             curl -fsSLI --retry 3 -o /dev/null "$url" || { echo "::error::$url is gone"; exit 1; }
           done
-          jq -r '.assets[].url' downloads/assets.json | { grep -F "/download/$RELEASE/" || true; } | while read -r url; do
-            gh release upload "$RELEASE" "downloads/${url##*/}" --clobber
-          done
-          # artifacts are public
+          # artifacts and caches are public
           for name in data downloads; do
             tar -cf - $name | openssl enc -aes-256-ctr -pbkdf2 -pass env:BUILD_KEY -out $name.tar.enc
           done
-          echo "sealed=true" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v7
-        if: steps.seal.outputs.sealed == 'true'
+      - name: paks into the draft release
+        if: steps.wanted.outputs.sealed == 'true'
+        run: |
+          jq -r '.assets[].url' downloads/assets.json | { grep -F "/download/$RELEASE/" || true; } | while read -r url; do
+            gh release upload "$RELEASE" "downloads/${url##*/}" --clobber
+          done
+
+      - name: save the paks for another build of this tag
+        uses: actions/cache/save@v6
+        if: steps.wanted.outputs.sealed == 'true' && steps.reuse.outputs.ready != 'true'
+        with:
+          path: |
+            data.tar.enc
+            downloads.tar.enc
+          key: data-${{ needs.draft.outputs.release }}-${{ steps.assets.outputs.commit }}
+
+      - name: hand the package paks to the other jobs
+        uses: actions/upload-artifact@v7
+        if: steps.wanted.outputs.sealed == 'true'
         with:
           name: data
           path: data.tar.enc
           compression-level: 0
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v7
-        if: steps.seal.outputs.sealed == 'true'
+      - name: hand the large paks to the other jobs
+        uses: actions/upload-artifact@v7
+        if: steps.wanted.outputs.sealed == 'true'
         with:
           name: downloads
           path: downloads.tar.enc
@@ -158,18 +263,21 @@ jobs:
         shell: ${{ matrix.shell }}
     steps:
       # the version comes from the tags
-      - uses: actions/checkout@v7
+      - name: get the source code
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v8
+      - name: fetch the package paks
+        uses: actions/download-artifact@v8
         if: env.WITH_DATA == 'true'
         with:
           name: data
 
       # large, so only one platform tests with them
-      - uses: actions/download-artifact@v8
+      - name: fetch the large paks
+        uses: actions/download-artifact@v8
         if: env.WITH_DATA == 'true' && matrix.platform == 'linux-x86'
         with:
           name: downloads
@@ -213,13 +321,14 @@ jobs:
           suppress-deprecation-warnings: msystem-mingw64
           update: true
           install: >-
-            git diffutils mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
+            git diffutils make mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
             mingw-w64-x86_64-python mingw-w64-x86_64-freetype
 
       - name: build the libraries
         if: steps.deps.outputs.cache-hit != 'true'
         run: misc/${{ matrix.deps }}/build-deps.sh ${{ matrix.arch }}
 
+      # GCC links on all cores when it finds make
       - name: configure and build
         env:
           PACK_GAME_KEY: ${{ secrets.PACK_GAME_KEY }}
@@ -307,14 +416,17 @@ jobs:
       RELEASE: ${{ needs.draft.outputs.release }}
       SEALED: ${{ needs.data.outputs.sealed }}
     steps:
-      - uses: actions/checkout@v7
+      - name: get the source code
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v8
+      - name: fetch the package paks
+        uses: actions/download-artifact@v8
         if: env.SEALED == 'true'
         with:
           name: data
-      - uses: actions/download-artifact@v8
+      - name: fetch the symbols of all platforms
+        uses: actions/download-artifact@v8
         if: env.SEALED == 'true'
         with:
           pattern: symbols-*
