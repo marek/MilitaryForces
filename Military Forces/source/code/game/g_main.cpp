@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "mf_version.h"
 #include "g_miscvehicle.h"
 #include "g_missionrules.h"
 #include "g_level.h"

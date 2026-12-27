@@ -10,6 +10,7 @@ USER INTERFACE MAIN
 */
 
 #include "ui_local.h"
+#include "mf_version.h"
 #include "ui_backdrop.h"
 #include "ui_missions.h"
 #include "ui_utils.h"

@@ -6,6 +6,7 @@
 //
 // cg_main.c -- initialization and primary entry point for cgame
 #include "cg_local.h"
+#include "mf_version.h"
 #include "cg_announcer.h"
 #include "cg_groundcover.h"
 #include "cg_trackmarks.h"
@@ -1892,8 +1893,8 @@ void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum ) {
 
 	// check version
 	s = CGame::configString( CS_GAME_VERSION );
-	if ( strcmp( s, MF_VERSION ) ) {
-		Common::error( ERR_DROP, "Client/Server game mismatch: %s/%s", MF_VERSION, s );
+	if ( strcmp( s, PRODUCT_RELEASE ) ) {
+		Common::error( ERR_DROP, "Client/Server game mismatch: %s/%s", PRODUCT_RELEASE, s );
 	}
 
 	s = CGame::configString( CS_LEVEL_START_TIME );

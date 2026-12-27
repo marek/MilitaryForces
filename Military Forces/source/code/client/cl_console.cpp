@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // console.c
 
 #include "client.h"
+#include "mf_version.h"
 #include "../ui/ui.h"
 #include "../cgame/cg.h"
 

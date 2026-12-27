@@ -126,9 +126,11 @@ jobs:
       run:
         shell: ${{ matrix.shell }}
     steps:
+      # the version comes from the tags
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/download-artifact@v8
         if: env.WITH_DATA == 'true'
@@ -163,8 +165,8 @@ jobs:
           msystem: MINGW64
           update: true
           install: >-
-            diffutils mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-python mingw-w64-x86_64-SDL2 mingw-w64-x86_64-freetype
+            git diffutils mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-python mingw-w64-x86_64-freetype
 
       - name: build the libraries
         if: steps.deps.outputs.cache-hit != 'true'
@@ -175,6 +177,10 @@ jobs:
           PACK_GAME_KEY: ${{ secrets.PACK_GAME_KEY }}
         run: |
           here=$(cygpath -m "$PWD" 2>/dev/null || pwd)
+          # stops here without a tag, the packages would have no version
+          git config --global --add safe.directory "$here"
+          git config --global --add safe.directory "$PWD"
+          git describe --tags --match 'v[0-9]*'
           key=
           if [ -n "$PACK_GAME_KEY" ]; then
             key=$here/../mf_pack_game.key
@@ -197,6 +203,18 @@ jobs:
 
       - name: package
         run: cpack --preset ${{ matrix.platform }}
+
+      # only what comes with Windows is on the PATH
+      - name: packaged Windows game starts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-Item dist/*-windows.zip) started
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $folder = Get-Item started/*
+          $game = Start-Process "$folder\MilitaryForces.exe" -PassThru -WorkingDirectory $folder -ArgumentList "+set cl_renderer null +set fs_homepath `"$PWD\home_client`" +quit"
+          if (-not $game.WaitForExit(60000)) { $game.Kill(); Write-Output '::error::the game does not start'; exit 1 }
+          if ($game.ExitCode) { Write-Output "::error::the game ended with $($game.ExitCode)"; exit 1 }
 
       - name: packages into the draft release
         shell: bash

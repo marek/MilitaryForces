@@ -3,11 +3,6 @@
 # report from a shipped build can be symbolised later. Keep that folder for every release made.
 option(MF_KEEP_SYMBOLS "Build release configurations with debug information kept in separate symbol files" ON)
 
-execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    OUTPUT_VARIABLE MF_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-if(NOT MF_COMMIT)
-    set(MF_COMMIT unknown)
-endif()
 set(MF_SYMBOL_DIR ${CMAKE_BINARY_DIR}/symbols/${PROJECT_VERSION}-${MF_COMMIT})
 
 function(mf_keep_symbols TARGET)

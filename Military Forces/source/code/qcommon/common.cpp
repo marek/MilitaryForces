@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <set>
 #include <string>
 #include "../game/q_shared.h"
+#include "mf_version.h"
 #include "qcommon.h"
 #include "jobs.h"
 #include <csetjmp>

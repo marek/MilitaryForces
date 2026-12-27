@@ -48,14 +48,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define LEGACY_HEARTBEAT_FOR_MASTER	"QuakeArena-1"
 
 
-#ifndef PRODUCT_VERSION
-  #define PRODUCT_VERSION "25.0.0"
-#endif
-
 #ifndef PRODUCT_DATE
 #  define PRODUCT_DATE __DATE__
 #endif
 
+// PRODUCT_VERSION is in mf_version.h, written by the build from the git tag
 #define Q3_VERSION PRODUCT_NAME " " PRODUCT_VERSION
 #define	MF_VERSION		Q3_VERSION
 

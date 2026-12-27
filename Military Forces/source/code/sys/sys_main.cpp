@@ -59,6 +59,7 @@ static char crashLogPath[PATH_MAX];
 #endif
 
 #include "sys_local.h"
+#include "mf_version.h"
 #include "sys_loadlib.h"
 
 #include "../game/q_shared.h"

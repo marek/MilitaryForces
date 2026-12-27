@@ -88,7 +88,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 set(CPACK_PACKAGE_NAME militaryforces)
-set(CPACK_PACKAGE_FILE_NAME militaryforces-${PROJECT_VERSION}-${MF_PLATFORM})
+set(CPACK_PACKAGE_FILE_NAME militaryforces-${MF_VERSION}-${MF_PLATFORM})
 set(CPACK_PACKAGE_VENDOR "Military Forces")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Military Forces: air, land and sea combat")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
