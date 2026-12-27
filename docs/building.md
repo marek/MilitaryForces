@@ -1,46 +1,95 @@
 # Building
 
-Needs CMake 3.25 or newer, Ninja and a C++23 compiler. On macOS, `misc/macos/build-deps.sh x86_64` (or `arm64`)
-builds SDL2, FreeType and OpenAL Soft into `deps/` first; on Linux, `misc/linux/build-deps.sh x86_64` (or `arm64`)
-does the same (it needs a compiler and the X11, Wayland, PulseAudio, PipeWire and ALSA headers: the Debian and Ubuntu
-packages are listed in `misc/linux/packages.txt`).
-The game carries those libraries beside itself; without `deps/` the system's own are used.
+Pick your system, copy the commands in order, and you get the game and the dedicated server in `builds/<preset>`.
+Every system starts with the source:
 
 ```bash
-cmake --preset darwin-arm
-cmake --build --preset darwin-arm
-cpack --preset darwin-arm
+git clone https://github.com/marek/MilitaryForces.git
+cd MilitaryForces
 ```
 
-### Windows (MSYS2 MinGW64)
+`build-deps.sh` is needed once. It downloads and builds SDL2, FreeType and OpenAL Soft into `deps/`.
 
-Install [MSYS2](https://www.msys2.org/) and use its **MinGW64** shell. Put `C:\msys64\mingw64\bin` on `PATH` (and do not
-leave an older separate MinGW ahead of it).
+## Windows
+
+1. Install [MSYS2](https://www.msys2.org/) and open its **MINGW64** shell.
+2. Install the tools:
+
+   ```bash
+   pacman -S --needed git diffutils mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake \
+     mingw-w64-x86_64-ninja mingw-w64-x86_64-python mingw-w64-x86_64-freetype
+   ```
+
+3. Build:
+
+   ```bash
+   misc/windows/build-deps.sh
+   cmake --preset windows
+   cmake --build --preset windows
+   ```
+
+FreeType comes from MSYS2 here.
+
+## macOS
+
+1. Install Xcode's command line tools, then CMake and Ninja with [Homebrew](https://brew.sh):
+
+   ```bash
+   xcode-select --install
+   brew install cmake ninja
+   ```
+
+2. Build on an Apple processor:
+
+   ```bash
+   misc/macos/build-deps.sh arm64
+   cmake --preset darwin-arm
+   cmake --build --preset darwin-arm
+   ```
+
+   On an Intel Mac use `x86_64` and `darwin-x86`.
+
+## Linux
+
+1. Install the tools. This is for Debian and Ubuntu:
+
+   ```bash
+   xargs sudo apt-get install -y < misc/linux/packages.txt
+   export CC=gcc-14 CXX=g++-14
+   ```
+
+2. Build on an Intel or AMD processor:
+
+   ```bash
+   misc/linux/build-deps.sh x86_64
+   cmake --preset linux-x86
+   cmake --build --preset linux-x86
+   ```
+
+   On ARM use `arm64` and `linux-arm`.
+
+CMake must be 3.25 or newer, on every system. The compiler must support C++23.
+
+## Run it
+
+Put the pk3 files in a folder named `mfdata` and give the game the folder above it:
+
+| System | Command |
+|---|---|
+| Windows | `builds/windows/MilitaryForces.exe +set fs_basepath <folder>` |
+| macOS | `builds/darwin-arm/MilitaryForces.app/Contents/MacOS/MilitaryForces +set fs_basepath <folder>` |
+| Linux | `builds/linux-x86/MilitaryForces +set fs_basepath <folder>` |
+
+`MilitaryForcesDed` in `builds/<preset>` is the dedicated server. See [Running a server](server.md).
+
+## Make a package
 
 ```bash
-pacman -S --needed \
-  mingw-w64-x86_64-cmake \
-  mingw-w64-x86_64-ninja \
-  mingw-w64-x86_64-gcc \
-  mingw-w64-x86_64-freetype \
-  mingw-w64-x86_64-python
+cpack --preset windows
 ```
 
-```bash
-misc/windows/build-deps.sh
-cmake --preset windows
-cmake --build --preset windows
-```
+Use the preset you built with. This writes `dist/militaryforces-<version>-<preset>.zip`, and on Linux also a `.deb`. The
+version comes from the git tag.
 
-Output is `builds/windows/`, with SDL2 and the other libraries copied beside the executable. `build-deps.sh`, needed once,
-makes SDL2 and OpenAL Soft in `deps/windows` (git-ignored).
-
-Presets: `darwin-x86`, `darwin-arm`, `linux-x86`, `linux-arm`, `windows`. Each builds into `builds/<preset>`, and
-`cpack` writes `dist/militaryforces-<version>-<preset>.zip` together with `dist/RELEASE_NOTES.md`. Linux also gets a
-`.deb`: everything in `/opt/militaryforces`, with symlinks for `militaryforces`, `militaryforces-server` and the
-applications menu.
-
-The game data is a separate repository. Packaging takes the built paks from `../assets/build/mfdata`; set
-`-DMF_DATA_DIR=<folder>` if they are somewhere else. To run a build in place:
-`builds/<preset>/MilitaryForces +set fs_basepath <folder holding mfdata>` (or `MilitaryForcesDed` for the dedicated
-server). On Windows that is `builds/windows/MilitaryForces.exe`.
+The pk3 files are taken from `../assets/build/mfdata`. For another folder, add `-DMF_DATA_DIR=<folder>` to the first
+`cmake` command.

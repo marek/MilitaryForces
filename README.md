@@ -1,6 +1,14 @@
+<div align="center">
+
 # Military Forces
 
-Planes, helicopters, tanks, boats and soldiers fighting on the same map. Built on the Quake 3 engine.
+Vehicle combat in the air, on land and at sea, for up to 256 players.
+
+<img src="docs/media/hero.webp" width="880" alt="A jet flies over a desert battle">
+
+[Download](https://github.com/marek/MilitaryForces/releases) · [Running a server](docs/server.md) · [Settings](docs/settings.md) · [Build](docs/building.md)
+
+</div>
 
 ```
 A note from the developers
@@ -18,25 +26,35 @@ support.
 - Marek & Bjoern
 ```
 
-Running a server: [docs/server.md](docs/server.md).
+## About
+
+Play in one of 36 vehicles from three different eras. Or get out on foot and hitch a ride.
+
+<img src="docs/media/battle.webp" width="100%" alt="A patrol boat, a B-17 over a burning building, an A-10 on a runway, a helicopter among missiles">
+
+<img src="docs/media/on-foot.webp" width="100%" alt="A man on foot fires his rifle on a runway">
 
 ## What's new in the 25th anniversary edition
-
-This edition is still being worked on. Here is what it brings so far.
 
 ### Gameplay
 
 - **Full vehicle combat** in the air, on land and at sea: fighters, bombers, tanks, vehicles, infantry
-- **Multiple Gamesets** WW2, WW2 & Modern combat
+- **Multiple Gamesets** WW1, WW2 & Modern combat
+- **New vehicles:** F-22, YF-23, Su-27, Harrier GR7, Comanche, Mi-24 and Mi-35 Hind, BMP-3 and Fast Attack Vehicle
+- **WW2 vehicles** for both teams
 - **Stealth** dynamics
 - **Soldiers on foot** who can leave a vehicle, fight, and climb into another one.
+- **Parachute** when you bail out of a vehicle in the air
 - **Vehicle theft.** Take any empty vehicle, including the enemy's. A stolen one keeps its paint, so its old team may not notice until it is too late.
 - **Crews.** One player flies or drives while team mates ride along as gunners or passengers.
 - **Advanced bots.** Computer players now behave like people: each has its own personality, sets its own goals and decision making.
   - Bots explore the map and learn as they go.
   - Team strategy, organization and defensive / offensive thinking.
   - Adjust their process to their human players
-  - Fully support landing to refuel & resarm, supply delivery and passenger pick-up.
+  - Fully support landing to refuel & rearm, supply delivery and passenger pick-up.
+  - Take your calls for cover, supplies or a pick-up, and attack or defend when you tell them to.
+- **Air defences** around bases
+- **Missions and training courses**
 - **Mission editor** has been further enhanced.
 
 ### Engine
@@ -44,19 +62,42 @@ This edition is still being worked on. Here is what it brings so far.
 - Rebuilt as one modern C++ program instead of the original collection of separate parts.
 - Brought up to date with ioquake3: years of security, stability and performance fixes, plus modern sound, music formats, voice chat, game controllers and in-game downloads.
 - Stand-alone: you do not need Quake III Arena to play.
-- Runs as a 64-bit program, with a dedicated server for hosting games. On Intel and AMD it needs a processor with AVX2: Intel from 2013 on, AMD from 2015 on.
+- Runs on Windows, Mac and Linux.
+- 64-bit architecture standard. With a dedicated server for hosting games. AVX2 is required (Intel from 2013 on, AMD from 2015 on).
 
 ### Graphics
 
-- A modern OpenGL2 renderer.
+- A modern OpenGL2 renderer. Dropped legacy renderer.
 - Proper widescreen support and HUD scaling
+- Vehicles, maps and weapons repainted in 4K, with updated models
+- New player models
+- New pickup items and models
+- Real-time lighting and shadows
+- New atmospherics and weather: rain, snow, dust and wind
+- New shaders, such as heat haze behind engines and reflections on canopies
+- New particle effects: explosions, fire, smoke, missile trails, sparks, water spray and rotor dust
+- Vehicle tracks on the ground and wakes on the water
+- Damaged vehicles wrecks with atmospherics
+- Runway and navigation lights
+
+### Sounds
+
+- New engine and vehicle sounds
+- Male and female announcers
+- Spoken cockpit warnings (English and Russian)
+- Speed-of-sound lag for explosions, vehicles and weapons
+
+### UI
+
+- New menus and UI framework
+- Clearer loading screens
 
 ### Network
 
 - Completely overhauled to carry more players, more vehicles and more detail at once
-- Larger client state payload:  Crews, turrets and weapon loads, rotation all tracked/transmited 
+- Larger client state payload:  Crews, turrets and weapon loads, rotation all tracked/transmitted 
 - Improved entity prediction
-- Tuned to use signficantly less bandwidth on a busy battlefield than vanilla Quake 3
+- Tuned to use significantly less bandwidth on a busy battlefield than vanilla Quake 3
 
 ### Physics
 
@@ -67,39 +108,6 @@ This edition is still being worked on. Here is what it brings so far.
 ### Performance
 
 - Collision checks are up to 18x faster on large outdoor maps.
-
-## Building
-
-See [building.md](docs/building.md)
-
-## Settings
-
-See [settings.md](docs/settings.md)
-
-### Video mode and fullscreen
-
-`r_mode` is a numeric index into the list below (not a resolution string). `r_fullscreen` is `0` for a window and `1`
-for fullscreen. A clean install is windowed at the **desktop's native resolution** (not a fixed mode number); archived
-settings live in the per-user `mfconfig.cfg` (on Windows: `Documents\My Games\Military Forces\mfdata\mfconfig.cfg`).
-Example: `+set r_mode 15 +set r_fullscreen 0` for a 1920×1080 window. A custom size uses `r_customwidth` /
-`r_customheight` instead of a listed mode.
-
-| `r_mode` | Resolution | `r_mode` | Resolution |
-|---:|---|---:|---|
-| 0 | 320×240 | 14 | 1600×900 |
-| 1 | 400×300 | 15 | 1920×1080 |
-| 2 | 512×384 | 16 | 2560×1440 |
-| 3 | 640×480 | 17 | 3840×2160 |
-| 4 | 800×600 | 18 | 1280×800 |
-| 5 | 960×720 | 19 | 1440×900 |
-| 6 | 1024×768 | 20 | 1680×1050 |
-| 7 | 1152×864 | 21 | 1920×1200 |
-| 8 | 1280×1024 | 22 | 2560×1600 |
-| 9 | 1600×1200 | 23 | 1512×982 |
-| 10 | 2048×1536 | 24 | 1728×1117 |
-| 11 | 856×480 | 25 | 3024×1964 |
-| 12 | 1280×720 | 26 | 3456×2234 |
-| 13 | 1366×768 | 27 | 5120×2880 |
 
 ## Credits
 
