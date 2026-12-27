@@ -65,6 +65,8 @@ inline constexpr int CS_MISSION = 26; // info string: mission title, state, live
 inline constexpr int CS_MISSION_TEXT = 28; // the briefing while the mission runs, the success or failure text after it
 inline constexpr int CS_MISSION_OBJECTIVES = 29; // one entry per objective, MISSION_LIST_SEPARATOR between them
 
+inline constexpr int CS_WIND = 30; // "yaw speed": direction the wind blows to in degrees / speed in m/s at 10 metres height
+
 inline constexpr int CS_ITEMS = 27; // string of 0's and 1's that tell which items are present
 
 inline constexpr int CS_MODELS = 32;

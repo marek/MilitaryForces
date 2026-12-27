@@ -1110,6 +1110,7 @@ void CGame::hUD_Camera(int mfdnum, int vehicle) {
 
 	// prepare refdef
 	cg.HUDCamera = cg.refdef;
+	cg.HUDCamera.hazeDensity = 0;
 	
 	// set left draw position
 	if( mfdnum == MFD_1 )

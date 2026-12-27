@@ -136,6 +136,10 @@ struct refdef_t {
 	// 1 bits will prevent the associated area from rendering at all
 	byte		areamask[MAX_MAP_AREA_BYTES];
 
+	// visibility = 3 / density units, 0 = clear air
+	vec3_t		hazeColour;
+	float		hazeDensity;
+
 	// text messages for deform text shaders
 	char		text[MAX_RENDER_STRINGS][MAX_RENDER_STRING_LENGTH];
 };

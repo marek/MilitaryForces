@@ -86,6 +86,7 @@ void ClientEntity::plane( clientInfo_t *ci )
     // get the rotation information
     this->vehicleLerpAngles();
     AnglesToAxis( this->lerpAngles, drawInfo.basicInfo.axis );
+	this->leaveWake( drawInfo.basicInfo.vehicleIndex, Vec3( drawInfo.basicInfo.axis[1] ), Vec3( drawInfo.basicInfo.axis[2] ) );
 
 	// position and orientation
 	VectorCopy( this->lerpOrigin, drawInfo.basicInfo.origin );

@@ -305,6 +305,8 @@ void RE_BeginScene(const refdef_t *fd)
 
 	tr.refdef.time = fd->time;
 	tr.refdef.rdflags = fd->rdflags;
+	VectorCopy( fd->hazeColour, tr.refdef.hazeColour );
+	tr.refdef.hazeDensity = fd->hazeDensity;
 
 	// copy the areamask data over and note if it has changed, which
 	// will force a reset of the visible leafs even if the view hasn't moved

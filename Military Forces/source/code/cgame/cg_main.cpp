@@ -7,6 +7,10 @@
 // cg_main.c -- initialization and primary entry point for cgame
 #include "cg_local.h"
 #include "cg_mission.h"
+#include "cg_missiletrails.h"
+#include "cg_wind.h"
+#include "cg_weather.h"
+#include "cg_runwaylights.h"
 
 #include "../ui/ui_shared.h"
 #include "ui_displaycontext_cg.h"
@@ -209,7 +213,7 @@ cvarTable_t		cvarTable[] = {
 	{ &cg_zoomFov, "cg_zoomfov", "22.5", CVAR_ARCHIVE },
 	{ &cg_fov, "cg_fov", "90", CVAR_ARCHIVE },
 	{ &cg_viewsize, "cg_viewsize", "100", CVAR_ARCHIVE },
-	{ &cg_stereoSeparation, "cg_stereoSeparation", "0", CVAR_ROM },	// held at 0 by the engine: stereo is the renderer's setting now
+	{ &cg_stereoSeparation, "cg_stereoSeparation", "0", CVAR_ROM },	// always 0, stereo is a setting of the renderer
 	{ &cg_shadows, "cg_shadows", "1", CVAR_ARCHIVE  },
 	{ &cg_draw2D, "cg_draw2D", "1", CVAR_ARCHIVE  },
 	{ &cg_drawStatus, "cg_drawStatus", "1", CVAR_ARCHIVE  },

@@ -712,6 +712,10 @@ enum uniform_t
 	UNIFORM_FOGEYET,
 	UNIFORM_FOGCOLORMASK,
 
+	UNIFORM_HAZE,
+	UNIFORM_HAZEVIEW,
+	UNIFORM_HAZEBYALPHA,
+
 	UNIFORM_MODELMATRIX,
 	UNIFORM_MODELVIEWPROJECTIONMATRIX,
 
@@ -800,6 +804,9 @@ struct trRefdef_t {
 	bool	areamaskModified;	// true if areamask changed since last scene
 
 	double		floatTime;			// tr.refdef.time / 1000.0
+
+	vec3_t		hazeColour;
+	float		hazeDensity;
 
 	float		blurFactor;
 
@@ -2042,6 +2049,8 @@ inline constexpr int GLS_DEPTHFUNC_BITS = 0x00060000;
 #define		GLS_ATEST_BITS						0x70000000
 
 #define GLS_DEFAULT			GLS_DEPTHMASK_TRUE
+
+#include "tr_haze.h"
 
 void	RE_StretchRaw (int x, int y, int w, int h, int cols, int rows, const byte *data, int client, bool dirty);
 void	RE_UploadCinematic (int w, int h, int cols, int rows, const byte *data, int client, bool dirty);

@@ -6,6 +6,7 @@
 //
 
 
+#include <random>
 #include "g_local.h"
 #include "g_level.h"
 #include "g_world.h"
@@ -611,12 +612,70 @@ bool G_ParseSpawnVars()
 
 
 
+// a restart keeps the wind
+static void setWind()
+{
+	constexpr float LEAST = 2.0f, MOST = 5.0f;	// metres a second
+	char	*s, present[MAX_STRING_CHARS];
+
+	GameHost::getConfigstring( CS_WIND, present, sizeof( present ) );
+	if ( Game::spawnString( "wind", "", &s ) )
+		GameHost::setConfigstring( CS_WIND, s );
+	else if ( !present[0] )
+	{
+		// rand() gives the same numbers on every map
+		std::random_device chance;
+		const float yaw = std::uniform_real_distribution<float>( 0.0f, 360.0f )( chance );
+		const float metres = std::uniform_real_distribution<float>( LEAST, MOST )( chance );
+		GameHost::setConfigstring( CS_WIND, va( "%.0f %.1f", yaw, metres ) );
+	}
+}
+
+// one voice per match, the restart after warmup keeps it
+static void setAnnouncer()
+{
+	char	present[MAX_STRING_CHARS];
+
+	GameHost::getConfigstring( CS_ANNOUNCER, present, sizeof( present ) );
+	if( !g_restarted.integer || !present[0] )
+		GameHost::setConfigstring( CS_ANNOUNCER, va( "%u", std::random_device()() & 1 ) );
+}
+
+// sends the atmospherics keys of the map to the clients
+static void announceWeather()
+{
+	char weather[MAX_INFO_STRING] = "";
+	char *value;
+	for( const char *key : weatherKeys )
+		if( Game::spawnString( key, "", &value ) )
+			Info::setValueForKey( weather, key, value );
+	if( weather[0] && !Info::valueForKey( weather, "weather_seed" )[0] )
+		Info::setValueForKey( weather, "weather_seed", va( "%i", rand() ) );
+	GameHost::setConfigstring( CS_WEATHER, weather );
+}
+
 /*QUAKED worldspawn (0 0 0) ?
 
 Every map should have exactly one worldspawn.
 "music"		music wav file
 "gravity"	800 is default gravity
 "message"	Text to print during connection process
+"weather"	snow, dust or rain, none if not set
+"weather_strength"	0 to 1
+"weather_color"	red green blue, 0 to 1
+"weather_sight"	metres one can see
+"weather_every"	minutes from one start to the next, never stops if not set
+"weather_lasts"	minutes
+"weather_peak"	0 to 1, when a spell is heaviest
+"weather_varies"	0 to 1, difference between spells
+"weather_seed"	whole number, same weather each round, random if not set
+"drift"		snow or dust low on the ground, none if not set
+"drift_strength"	0 to 1
+"drift_every"	minutes from one start to the next, never stops if not set
+"drift_lasts"	minutes
+"drift_peak"	0 to 1, when a gust is heaviest
+"drift_varies"	0 to 1, difference between gusts
+"wind"		"yaw speed", degrees and metres a second, light wind if not set
 */
 static void SP_worldspawn() 
 {
@@ -639,14 +698,13 @@ static void SP_worldspawn()
 
 	GameHost::setConfigstring( CS_MOTD, g_motd.string );		// message of the day
 
+	setWind();
+	setAnnouncer();
+
 	Game::spawnString( "gravity", "800", &s );
 	CvarSystem::set( "g_gravity", s );
 
-	Game::spawnString( "enableDust", "0", &s );
-	CvarSystem::set( "g_enableDust", s );
-
-	Game::spawnString( "enableBreath", "0", &s );
-	CvarSystem::set( "g_enableBreath", s );
+	announceWeather();
 
 	// the following is now handled in g_world.cpp
 	//theLevel.gameEntities_.at(ENTITYNUM_WORLD)->s.number = ENTITYNUM_WORLD;// g_entities[ENTITYNUM_WORLD].s.number = ENTITYNUM_WORLD;

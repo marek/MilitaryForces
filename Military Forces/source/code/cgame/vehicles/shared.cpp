@@ -312,6 +312,16 @@ void ClientEntity::vehicle()
 	}
 }
 
+void ClientEntity::leaveWake( int vehicle, const Vec3& left, const Vec3& up ) const
+{
+	const completeVehicleData_t& data = availableVehicles[vehicle];
+	const bool helicopter = ( data.cat & CAT_HELO ) != 0;
+	const int axis = helicopter ? 0 : 1;
+	const float size = data.maxs[axis] - data.mins[axis];
+	const float power = this->currentState.ONOFF & OO_LANDED ? 0.0f : 1.0f;
+	Wind::passed( this->currentState.number, helicopter ? Wind::Craft::Helicopter : Wind::Craft::Plane, this->lerpOrigin, left, up, size, power );
+}
+
 /*
 =============
 CGame::vehicleObituary

@@ -140,6 +140,10 @@ static uniformInfo_t uniformsInfo[] =
 	{ "u_FogEyeT",      GLSL_FLOAT },
 	{ "u_FogColorMask", GLSL_VEC4 },
 
+	{ "u_Haze",     GLSL_VEC4 },
+	{ "u_HazeView", GLSL_VEC4 },
+	{ "u_HazeByAlpha", GLSL_FLOAT },
+
 	{ "u_ModelMatrix",               GLSL_MAT16 },
 	{ "u_ModelViewProjectionMatrix", GLSL_MAT16 },
 
@@ -414,6 +418,21 @@ static void GLSL_GetShaderHeader( GLenum shaderType, const GLchar *extra, char *
 		}
 		numRoughnessMips = std::max(1, numRoughnessMips - 2);
 		Q_strcat(dest, size, va("#define ROUGHNESS_MIPS float(%d)\n", numRoughnessMips));
+	}
+
+	if (shaderType == GL_FRAGMENT_SHADER)
+	{
+		Q_strcat(dest, size,
+			"uniform vec4 u_Haze;     // what the far turns into, and w how dense it is; 0 is clear\n"
+			"uniform vec4 u_HazeView; // from a place on the screen to a ray of depth 1\n"
+			"uniform float u_HazeByAlpha; // 1 where the colours are multiplied by the alpha\n"
+			"vec3 AddHaze(vec3 color, float alpha)\n"
+			"{\n"
+			"	if (u_Haze.w <= 0.0)\n"
+			"		return color;\n"
+			"	float dist = length(vec3(gl_FragCoord.xy * u_HazeView.xy + u_HazeView.zw, 1.0)) / gl_FragCoord.w;\n"
+			"	return mix(u_Haze.rgb * mix(1.0, alpha, u_HazeByAlpha), color, exp(-u_Haze.w * dist));\n"
+			"}\n");
 	}
 
 	// OK we added a lot of stuff but if we do something bad in the GLSL shaders then we want the proper line

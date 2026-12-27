@@ -673,6 +673,9 @@ static bool ParseStage( shaderStage_t *stage, char **text )
 				if (!shader.noPicMip)
 					flags |= IMGFLAG_PICMIP;
 
+				if (shader.noCompression)
+					flags |= IMGFLAG_NO_COMPRESSION;
+
 				if (stage->type == ST_NORMALMAP || stage->type == ST_NORMALPARALLAXMAP)
 				{
 					type = IMGTYPE_NORMAL;
@@ -1922,6 +1925,11 @@ static bool ParseShader( char **text )
 		else if ( !Q_stricmp( token, "nopicmip" ) )
 		{
 			shader.noPicMip = true;
+			continue;
+		}
+		else if ( !Q_stricmp( token, "nocompress" ) )
+		{
+			shader.noCompression = true;
 			continue;
 		}
 		// polygonOffset

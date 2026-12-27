@@ -207,6 +207,7 @@ public:
 	float entityAngleErrorFraction() const;
 	void interpolateEntityPosition();
 	void vehicleLerpAngles();
+	void leaveWake( int vehicle, const Vec3& left, const Vec3& up ) const;
 	void calcEntityLerpPositions();
 	void emptyVehicleIcon();
 	void addCEntity();
@@ -1263,6 +1264,7 @@ extern	vmCvar_t		m2cp_page5;
 
 extern	vmCvar_t		cg_fxQuality;
 extern	vmCvar_t		cg_debrisTime;
+extern	vmCvar_t		cg_weather;
 extern	vmCvar_t		cg_casingTime;
 extern	vmCvar_t		cg_consoleTextStyle;
 

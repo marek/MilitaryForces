@@ -1609,7 +1609,7 @@ Loads any of the supported image types into a canonical
 32 bit format.
 =================
 */
-void R_LoadImage( const char *name, byte **pic, int *width, int *height, GLenum *picFormat, int *numMips )
+static void R_LoadImage( const char *name, imgFlags_t flags, byte **pic, int *width, int *height, GLenum *picFormat, int *numMips )
 {
 	bool orgNameFailed = false;
 	int orgLoader = -1;
@@ -1634,7 +1634,7 @@ void R_LoadImage( const char *name, byte **pic, int *width, int *height, GLenum 
 	Q_strncpyz(ddsName, base, sizeof(ddsName));
 	Q_strcat(ddsName, sizeof(ddsName), ".dds");
 
-	if (r_ext_compressed_textures->asInt()) {
+	if (r_ext_compressed_textures->asInt() && !(flags & IMGFLAG_NO_COMPRESSION)) {
 		// Try DDS first
 		R_LoadDDS(ddsName, pic, width, height, picFormat, numMips);
 		// the card cannot read BPTC, use the other picture file instead of the dds
@@ -1837,7 +1837,7 @@ static image_t *R_LoadImageNow( const char *name, imgType_t type, imgFlags_t fla
 	//
 	// load the pic from disk
 	//
-	R_LoadImage( name, &pic, &width, &height, &picFormat, &picNumMips );
+	R_LoadImage( name, flags, &pic, &width, &height, &picFormat, &picNumMips );
 	if ( pic == nullptr ) {
 		return nullptr;
 	}

@@ -488,6 +488,34 @@ static void ComputeDeformValues(int *deformGen, vec5_t deformParams)
 }
 
 
+static void RB_SetHaze( ShaderProgram *sp, unsigned long stateBits )
+{
+	const viewParms_t& view = backEnd.viewParms;
+	HazeTint tint = HazeTint::NONE;
+	if ( backEnd.refdef.hazeDensity > 0.0f && !backEnd.projection2D && !backEnd.depthFill && hazeReaches( tess.shader->sort ) )
+		tint = hazeTintFor( stateBits );
+
+	vec4_t haze = { 0, 0, 0, 0 };
+	if ( tint != HazeTint::NONE )
+	{
+		if ( tint == HazeTint::WHITE )
+			VectorSet( haze, 1, 1, 1 );
+		else if ( tint == HazeTint::COLOUR || tint == HazeTint::BY_ALPHA )
+			VectorCopy( backEnd.refdef.hazeColour, haze );
+		haze[3] = backEnd.refdef.hazeDensity;
+
+		const float across = 1.0f / view.projectionMatrix[0], up = 1.0f / view.projectionMatrix[5];
+		vec4_t ray;
+		ray[0] = 2.0f * across / view.viewportWidth;
+		ray[1] = 2.0f * up / view.viewportHeight;
+		ray[2] = -across - view.viewportX * ray[0];
+		ray[3] = -up - view.viewportY * ray[1];
+		sp->setUniformVec4( UNIFORM_HAZEVIEW, ray );
+		sp->setUniformFloat( UNIFORM_HAZEBYALPHA, tint == HazeTint::BY_ALPHA );
+	}
+	sp->setUniformVec4( UNIFORM_HAZE, haze );
+}
+
 static void ProjectDlightTexture( ) {
 	int		l;
 	vec3_t	origin;
@@ -555,6 +583,7 @@ static void ProjectDlightTexture( ) {
 		else {
 			GL_State( GLS_ATEST_GT_0 | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL );
 		}
+		RB_SetHaze( sp, GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE );
 
 		sp->setUniformInt( UNIFORM_ALPHATEST, 1 );
 
@@ -569,15 +598,6 @@ static void ProjectDlightTexture( ) {
 
 static void ComputeShaderColors( shaderStage_t *pStage, vec4_t baseColor, vec4_t vertColor, int blend )
 {
-	bool isBlend = ((blend & GLS_SRCBLEND_BITS) == GLS_SRCBLEND_DST_COLOR)
-		|| ((blend & GLS_SRCBLEND_BITS) == GLS_SRCBLEND_ONE_MINUS_DST_COLOR)
-		|| ((blend & GLS_DSTBLEND_BITS) == GLS_DSTBLEND_SRC_COLOR)
-		|| ((blend & GLS_DSTBLEND_BITS) == GLS_DSTBLEND_ONE_MINUS_SRC_COLOR);
-
-	bool is2DDraw = backEnd.currentEntity == &backEnd.entity2D;
-
-	float overbright = (isBlend || is2DDraw) ? 1.0f : static_cast<float>(1 << tr.overbrightBits);
-
 	fog_t *fog;
 
 	baseColor[0] = 
@@ -963,6 +983,7 @@ static void ForwardDlight( ) {
 		// include GLS_DEPTHFUNC_EQUAL so alpha tested surfaces don't add light
 		// where they aren't rendered
 		GL_State( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL );
+		RB_SetHaze( sp, GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE );
 		sp->setUniformInt( UNIFORM_ALPHATEST, 0 );
 
 		sp->setUniformMat4( UNIFORM_MODELMATRIX, backEnd.or.transformMatrix );
@@ -1086,6 +1107,7 @@ static void ProjectPshadowVBOGLSL( ) {
 		sp->setUniformInt( UNIFORM_ALPHATEST, 0 );
 
 		GL_BindToTMU( tr.pshadowMaps[l], TB_DIFFUSEMAP );
+		RB_SetHaze( sp, GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA );
 
 		//
 		// draw
@@ -1349,6 +1371,7 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 		}
 
 		GL_State( pStage->stateBits );
+		RB_SetHaze( sp, pStage->stateBits );
 		if ((pStage->stateBits & GLS_ATEST_BITS) == GLS_ATEST_GT_0)
 		{
 			sp->setUniformInt( UNIFORM_ALPHATEST, 1 );
