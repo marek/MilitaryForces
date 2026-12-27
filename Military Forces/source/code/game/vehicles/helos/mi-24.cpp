@@ -34,6 +34,7 @@ static const VehicleEntry entries[] =
 		.trackCone = -1,
 		.gearTime = 1200,
 		.liftRate = 0.8f,
+		.rotorDiameter = 74.1f,
 	} },
 
 	{ 59,
@@ -67,6 +68,7 @@ static const VehicleEntry entries[] =
 		.trackCone = -1,
 		.gearTime = 1200,
 		.liftRate = 0.8f,
+		.rotorDiameter = 74.1f,
 	} },
 };
 

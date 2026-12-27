@@ -7,6 +7,18 @@
 // cg_view.c -- setup all the parameters (position, angle, etc)
 // for a 3D rendering
 #include "cg_local.h"
+#include "cg_announcer.h"
+#include "cg_bombfire.h"
+#include "cg_trackmarks.h"
+#include "cg_gibs.h"
+#include "cg_gunblast.h"
+#include "cg_puffs.h"
+#include "cg_ricochets.h"
+#include "cg_casings.h"
+#include "cg_wakes.h"
+#include "cg_wingtips.h"
+#include "cg_heatshimmer.h"
+#include "cg_vehiclefx.h"
 #include "cg_mission.h"
 #include "cg_missiletrails.h"
 #include "cg_weather.h"
@@ -814,7 +826,20 @@ void CGame::drawActiveFrame( int serverTime, stereoFrame_t stereoView, bool demo
 	if ( !cg.hyperspace ) {
 		CGame::addPacketEntities();			// adter calcViewValues, so predicted player state is correct
 		CGame::addMarks();
+		TrackMarks::addToScene();
+		Gibs::addToScene();
 		CGame::addLocalEntities();
+		SmokeVeil::clear();
+		MissileTrails::addToScene();
+		Wakes::addToScene();
+		WingtipLines::addToScene();
+		Wrecks::addToScene();
+		BombFire::addToScene();
+		Puffs::addToScene();
+		Ricochets::addToScene();
+		HeatShimmer::addToScene();
+		RunwayLights::addToScene();
+		Weather::addToScene();
 		MissionHud::addToScene();
 
 

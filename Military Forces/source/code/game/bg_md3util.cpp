@@ -5,6 +5,8 @@
 #include "q_shared.h"
 #include "../qcommon/qfiles.h"
 #include "bg_public.h"
+#include <algorithm>
+#include <limits>
 
 
 
@@ -141,5 +143,55 @@ std::optional<ModelBounds> VehicleData::getDimensions(const char* fileName, int 
 	return bounds;
 }
 
+std::optional<GroundContact> VehicleData::getGroundContact(const char* fileName)
+{
+	// model units above the lowest point
+	constexpr float treadDepth = 0.35f;
 
+	const FileData file( fileName );
+	if( !file || file.length() < static_cast<long>( sizeof(md3Header_t) ) )
+		return std::nullopt;
+	const byte* data = file.as<byte>();
+	const md3Header_t* head = reinterpret_cast<const md3Header_t*>( data );
+	const md3Frame_t* frame = reinterpret_cast<const md3Frame_t*>( data + head->ofsFrames );
 
+	float lowest = frame->bounds[1][2];
+	GroundContact contact;
+	for( const bool measuring : { true, false } )
+	{
+		const byte* at = data + head->ofsSurfaces;
+		for( int s = 0; s < head->numSurfaces; s++ )
+		{
+			const md3Surface_t* surface = reinterpret_cast<const md3Surface_t*>( at );
+			const md3XyzNormal_t* verts = reinterpret_cast<const md3XyzNormal_t*>( at + surface->ofsXyzNormals );
+			const md3Triangle_t* triangles = reinterpret_cast<const md3Triangle_t*>( at + surface->ofsTriangles );
+			at += surface->ofsEnd;
+			for( int t = 0; t < surface->numTriangles; t++ )
+			{
+				const md3XyzNormal_t* corner[3];
+				float top = -std::numeric_limits<float>::max();
+				for( int k = 0; k < 3; k++ )
+				{
+					corner[k] = &verts[triangles[t].indexes[k]];
+					const float up = corner[k]->xyz[2] * MD3_XYZ_SCALE;
+					top = std::max( top, up );
+					if( measuring )
+						lowest = std::min( lowest, up );
+				}
+				if( measuring || top > lowest + treadDepth )
+					continue;
+				for( const md3XyzNormal_t* v : corner )
+				{
+					const float ahead = v->xyz[0] * MD3_XYZ_SCALE, left = v->xyz[1] * MD3_XYZ_SCALE;
+					contact.back = std::min( contact.back, ahead );
+					contact.front = std::max( contact.front, ahead );
+					GroundContact::Side& side = left >= 0 ? contact.left : contact.right;
+					side.from = std::min( side.from, left );
+					side.to = std::max( side.to, left );
+				}
+			}
+		}
+	}
+	contact.lowest = lowest;
+	return contact;
+}

@@ -170,6 +170,7 @@ struct GameClient : public ClientBase
 	// MFQ3
 	int					vehicle_;			// index of selected vehicle
 	int					nextVehicle_;	
+	int					devHoldThrottle_ = 0;
 	int					advancedControls_;
 };
 

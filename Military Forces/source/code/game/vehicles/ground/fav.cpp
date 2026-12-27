@@ -38,6 +38,9 @@ static const VehicleEntry entries[] =
 		.trackCone = -1,
 		.gearTime = 1400,
 		.bayTime = 1000,
+		// flat-four petrol engine in the rear
+		.numExhausts = 1,
+		.exhausts = { { { -6.9f, 1.2f, -1.5f }, { -1.0f, 0, 0 }, 0 } },
 	} },
 };
 

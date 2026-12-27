@@ -38,6 +38,9 @@ static const VehicleEntry entries[] =
 		.trackCone = -1,
 		.gearTime = 1400,
 		.bayTime = 1000,
+		// GAZ-41 petrol engine, one silencer on each side of the rear
+		.numExhausts = 2,
+		.exhausts = { { { -10.4f, 3.7f, 3.9f }, { -1.0f, 0.1f, 0.1f }, 0 }, { { -10.4f, -3.7f, 3.9f }, { -1.0f, -0.1f, 0.1f }, 0 } },
 	} },
 };
 

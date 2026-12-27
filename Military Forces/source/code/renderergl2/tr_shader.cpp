@@ -2079,6 +2079,8 @@ static void ComputeStageIteratorFunc( )
 		shader.optimalStageIteratorFunc = RB_StageIteratorSky;
 		return;
 	}
+	if ( shader.heatShimmer )
+		shader.optimalStageIteratorFunc = RB_StageIteratorHeatShimmer;
 }
 
 /*
@@ -4024,6 +4026,17 @@ static void CreateInternalShaders( ) {
 	Q_strncpyz( shader.name, "<stencil shadow>", sizeof( shader.name ) );
 	shader.sort = SS_STENCIL_SHADOW;
 	tr.shadowShader = FinishShader();
+
+	InitShader( "heatShimmer", LIGHTMAP_2D );
+	stages[0].bundle[0].image[0] = tr.whiteImage;
+	stages[0].active = true;
+	stages[0].rgbGen = CGEN_VERTEX;
+	stages[0].alphaGen = AGEN_VERTEX;
+	stages[0].stateBits = GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+	shader.heatShimmer = true;
+	shader.sort = SS_UNDERWATER;
+	shader.explicitlyDefined = true;
+	FinishShader();
 }
 
 static void CreateExternalShaders( ) {

@@ -32,6 +32,10 @@ static const VehicleEntry entries[] =
 		.cockpitview = {0, 0, 14},
 		.radarRange = 8000,
 		.radarRange2 = 4000,
+		// diesel engine behind the cab, exhaust grille on the right side
+		.engineInFront = true,
+		.numExhausts = 1,
+		.exhausts = { { { 5.5f, -6.9f, 6.0f }, { -0.2f, -0.95f, 0.25f }, 0 } },
 	} },
 };
 

@@ -924,6 +924,10 @@ void CGame::cookOff( vec3_t origin, int vehicle )
 			i * 160, 700 + i * 60, true );
 		flame->radius = 0.35f + i * 0.09f;
 	}
+	constexpr float hotRadius = 12.0f;		// units
+	constexpr int hotFor = 9000;			// msec the wreck keeps heating the air, longer than the flames
+	if( !cg_wrecks.integer )
+		HeatShimmer::burn( Vec3( origin ), hotRadius, hotFor );
 
 	const qhandle_t turret = availableVehicles[vehicle].handle[BP_GV_TURRET];
 	if( !turret )

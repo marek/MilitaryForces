@@ -85,7 +85,7 @@ DISCRETE POLYS
 =====================
 R_AddPolygonSurfaces
 
-Adds all the scene's polys into this view's drawsurf list
+Adds all the scene's polys into this view's drawsurf list. Shadow views skip them
 =====================
 */
 void R_AddPolygonSurfaces( ) {
@@ -98,8 +98,11 @@ void R_AddPolygonSurfaces( ) {
 	tr.shiftedEntityNum = tr.currentEntityNum << QSORT_REFENTITYNUM_SHIFT;
 	fogMask = -((tr.refdef.rdflags & RDF_NOFOG) == 0);
 
-	for ( i = 0, poly = tr.refdef.polys; i < tr.refdef.numPolys ; i++, poly++ ) {
+	for ( i = 0, poly = tr.refdef.polys; i < tr.refdef.numPolys ; i += poly->polysInBatch, poly += poly->polysInBatch ) {
 		sh = R_GetShaderByHandle( poly->hShader );
+		if ( ( tr.viewParms.flags & VPF_DEPTHSHADOW ) && sh->sort > SS_OPAQUE ) {
+			continue;
+		}
 		R_AddDrawSurf( reinterpret_cast< surfaceType_t *>(poly), sh, poly->fogIndex & fogMask, false, false, 0 /*cubeMap*/  );
 	}
 }
@@ -148,12 +151,6 @@ void RE_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts
 		
 		Com_Memcpy( poly->verts, &verts[numVerts*j], numVerts * sizeof( *verts ) );
 
-		if ( glConfig.hardwareType == GLHW_RAGEPRO ) {
-			poly->verts->modulate[0] = 255;
-			poly->verts->modulate[1] = 255;
-			poly->verts->modulate[2] = 255;
-			poly->verts->modulate[3] = 255;
-		}
 		// done.
 		r_numpolys++;
 		r_numpolyverts += numVerts;
@@ -188,6 +185,14 @@ void RE_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts
 			}
 		}
 		poly->fogIndex = fogIndex;
+
+		poly->polysInBatch = 1;
+		if ( r_polyRun < r_firstScenePoly || r_polyRun >= r_numpolys - 1
+			|| backEndData->polys[r_polyRun].hShader != hShader || backEndData->polys[r_polyRun].fogIndex != fogIndex ) {
+			r_polyRun = r_numpolys - 1;
+		} else {
+			backEndData->polys[r_polyRun].polysInBatch++;
+		}
 	}
 }
 

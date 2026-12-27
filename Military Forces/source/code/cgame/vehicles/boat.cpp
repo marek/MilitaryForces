@@ -1,4 +1,5 @@
 #include "../cg_local.h"
+#include "../cg_vehiclefx.h"
 #include <algorithm>
 
 /*
@@ -84,11 +85,6 @@ void ClientEntity::boat( clientInfo_t *ci )
 		drawInfo.gunAngle[i] = pitch;
 	}
 
-	// smoke 
-	if( this->currentState.generic1 ) {
-		this->generic_Smoke( this->lerpOrigin, 100 );
-	}
-
 	// muzzleflash
 	if( cg.time - this->muzzleFlashTime <= MUZZLE_FLASH_TIME ) {
 		drawInfo.basicInfo.drawMuzzleFlash = true;
@@ -96,6 +92,8 @@ void ClientEntity::boat( clientInfo_t *ci )
 	}
 
 	CGame::drawBoat(&drawInfo);
+	VehicleFx::waterAndAir( this->motionForFx( ci->vehicle, drawInfo.basicInfo ) );
+	DamageSmoke::follow( this->motionForFx( ci->vehicle, drawInfo.basicInfo ), this->currentState.generic1 );
 
 	// reticles
 	if( this == &cg.predictedPlayerEntity )

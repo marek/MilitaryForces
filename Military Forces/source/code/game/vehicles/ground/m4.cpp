@@ -35,6 +35,9 @@ static const VehicleEntry entries[] =
 		.trackCone = -1,
 		.gearTime = 1400,
 		.bayTime = 1000,
+		// R975 radial petrol engine, two exhaust pipes under the overhang of the rear hull
+		.numExhausts = 2,
+		.exhausts = { { { -9.9f, 1.2f, 3.2f }, { -1.0f, 0, -0.2f }, 0 }, { { -9.9f, -1.2f, 3.2f }, { -1.0f, 0, -0.2f }, 0 } },
 	} },
 };
 

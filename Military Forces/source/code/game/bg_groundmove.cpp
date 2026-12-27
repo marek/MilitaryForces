@@ -12,9 +12,6 @@
 
 namespace
 {
-	// a vehicle moves over the ground at twice the speed its table entry and its instruments give; every vehicle has
-	// always done so, and the entries are tuned to it
-	constexpr float GROUND_SPEED_SCALE = 2.0f;
 	// what pulls a ground vehicle down, in units a second each second
 	constexpr float GROUND_GRAVITY = 200.0f;
 	// a vehicle with no weight in its table entry is taken for a medium one, in tonnes

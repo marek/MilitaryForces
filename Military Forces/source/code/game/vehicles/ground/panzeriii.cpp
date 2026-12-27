@@ -35,6 +35,9 @@ static const VehicleEntry entries[] =
 		.trackCone = -1,
 		.gearTime = 1400,
 		.bayTime = 1000,
+		// HL 120 petrol engine, with two silencers on the rear plate
+		.numExhausts = 2,
+		.exhausts = { { { -10.4f, 1.7f, -0.8f }, { -1.0f, 0, 0.1f }, 0 }, { { -10.4f, -1.7f, -0.8f }, { -1.0f, 0, 0.1f }, 0 } },
 	} },
 };
 

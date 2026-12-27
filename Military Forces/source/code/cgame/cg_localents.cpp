@@ -9,6 +9,9 @@
 // processed entities, like smoke puffs, gibs, shells, etc.
 
 #include "cg_local.h"
+#include "cg_waterspray.h"
+#include "cg_casings.h"
+#include "cg_gibs.h"
 #include <algorithm>
 
 constexpr int MAX_LOCAL_ENTITIES = 2048;
@@ -189,6 +192,9 @@ void LocalEntity::addFragment() {
 	CGame::trace( &trace, this->refEntity.origin, nullptr, nullptr, newOrigin, -1, CONTENTS_SOLID );
 	if ( trace.fraction == 1.0 ) {
 		// still in free fall
+		Vec3 velocity;
+		GameShared::evaluateTrajectoryDelta( &this->pos, cg.time, velocity );
+		WaterSpray::fragment( this->refEntity.hModel, Vec3( this->refEntity.origin ), newOrigin, velocity );
 		VectorCopy( newOrigin, this->refEntity.origin );
 
 		if ( any( this->leFlags & LEF_TUMBLE ) ) {

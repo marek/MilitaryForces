@@ -1634,6 +1634,8 @@ struct trGlobals_t {
 	image_t					*renderImage;
 	image_t					*sunRaysImage;
 	image_t					*renderDepthImage;
+	image_t					*behindImage;		// copy of the view for the heat shimmer, nullptr if another buffer is used for it
+	image_t					*behindDepthImage;
 	image_t					*pshadowMaps[MAX_DRAWN_PSHADOWS];
 	image_t					*screenScratchImage;
 	image_t					*textureScratchImage[2];
@@ -1651,6 +1653,7 @@ struct trGlobals_t {
 
 	Framebuffer					*renderFbo;
 	Framebuffer					*msaaResolveFbo;
+	Framebuffer					*behindFbo;
 	Framebuffer					*sunRaysFbo;
 	Framebuffer					*depthFbo;
 	Framebuffer					*pshadowFbos[MAX_DRAWN_PSHADOWS];
@@ -1694,6 +1697,7 @@ struct trGlobals_t {
 	// GPU shader programs
 	//
 	ShaderProgram genericShader[GENERICDEF_COUNT];
+	ShaderProgram fireShader[2], fuelShader[2];		// [1] is for surfaces in fog
 	ShaderProgram textureColorShader;
 	ShaderProgram fogShader[FOGDEF_COUNT];
 	ShaderProgram dlightShader[DLIGHTDEF_COUNT];
@@ -1709,6 +1713,7 @@ struct trGlobals_t {
 	ShaderProgram depthBlurShader[4];
 	ShaderProgram testcubeShader;
 	ShaderProgram greyscaleShader;
+	ShaderProgram heatShimmerShader;
 
 
 	// -----------------------------------------
@@ -2180,6 +2185,7 @@ void RB_CheckOverflow( int verts, int indexes );
 void R_DrawElements( int numIndexes, int firstIndex );
 void RB_StageIteratorGeneric( );
 void RB_StageIteratorSky( );
+void RB_StageIteratorHeatShimmer( );
 void RB_StageIteratorVertexLitTexture( );
 void RB_StageIteratorLightmappedMultitexture( );
 

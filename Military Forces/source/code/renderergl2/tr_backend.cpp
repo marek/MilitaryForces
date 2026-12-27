@@ -339,6 +339,7 @@ void RB_BeginDrawingView () {
 	// we will need to change the projection matrix before drawing
 	// 2D images again
 	backEnd.projection2D = false;
+	backEnd.behindCopied = false;
 
 	if (glRefConfig.framebufferObject)
 	{

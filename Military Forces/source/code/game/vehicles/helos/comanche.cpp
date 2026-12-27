@@ -36,6 +36,7 @@ static const VehicleEntry entries[] =
 		.gearTime = 1000,
 		.bayTime = 500,
 		.liftRate = 1.35f,
+		.rotorDiameter = 51.8f,
 	} },
 
 	{ 56,
@@ -71,6 +72,7 @@ static const VehicleEntry entries[] =
 		.gearTime = 1000,
 		.bayTime = 500,
 		.liftRate = 1.35f,
+		.rotorDiameter = 51.8f,
 	} },
 
 	{ 57,
@@ -106,6 +108,7 @@ static const VehicleEntry entries[] =
 		.gearTime = 1000,
 		.bayTime = 500,
 		.liftRate = 1.35f,
+		.rotorDiameter = 51.8f,
 	} },
 
 	{ 65,
@@ -141,6 +144,7 @@ static const VehicleEntry entries[] =
 		.gearTime = 1000,
 		.bayTime = 500,
 		.liftRate = 1.35f,
+		.rotorDiameter = 51.8f,
 	} },
 };
 

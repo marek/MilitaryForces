@@ -35,6 +35,7 @@ static const VehicleEntry entries[] =
 		.radarRange2 = 5000,
 		.trackCone = -1,
 		.renderFlags = MFR_DUALPILOT,
+		.rotorDiameter = 76.1f,
 	} },
 
 	// the Huey without supplies: twice the door gun ammunition, for games without team mates to supply.
@@ -71,6 +72,7 @@ static const VehicleEntry entries[] =
 		.radarRange2 = 5000,
 		.trackCone = -1,
 		.renderFlags = MFR_DUALPILOT,
+		.rotorDiameter = 76.1f,
 	} },
 };
 

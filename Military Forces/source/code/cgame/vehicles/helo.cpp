@@ -1,4 +1,6 @@
 #include "../cg_local.h"
+#include "../cg_vehiclefx.h"
+#include "../cg_winglights.h"
 #include <algorithm>
 
 /*
@@ -163,13 +165,6 @@ void ClientEntity::helo( clientInfo_t *ci )
 	}
 
 
-	// smoke
-	if( this->currentState.generic1 ) {
-		AngleVectors( this->lerpAngles, forward, nullptr, nullptr );
-		smokePosition = this->lerpOrigin + forward * ( availableVehicles[ci->vehicle].mins[0] );
-		this->generic_Smoke( smokePosition, 10 );
-	}
-
 	// muzzleflash
 	if( cg.time - this->muzzleFlashTime <= MUZZLE_FLASH_TIME ) {
 		drawInfo.basicInfo.drawMuzzleFlash = true;
@@ -179,6 +174,15 @@ void ClientEntity::helo( clientInfo_t *ci )
 	
 	// draw helo
 	CGame::drawHelo(&drawInfo);
+	VehicleFx::waterAndAir( this->motionForFx( ci->vehicle, drawInfo.basicInfo ) );
+
+	if( !( this->currentState.eFlags & EF_DEAD ) )
+	{
+		const VehicleMotion motion = this->motionForFx( ci->vehicle, drawInfo.basicInfo );
+		RotorDust::blow( motion );
+		WingLights::show( motion, 0.0f );
+	}
+	DamageSmoke::follow( this->motionForFx( ci->vehicle, drawInfo.basicInfo ), this->currentState.generic1 );
 
 	// flags
 	this->heloFlags();

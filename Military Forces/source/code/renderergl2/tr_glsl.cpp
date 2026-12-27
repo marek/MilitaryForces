@@ -54,6 +54,8 @@ extern const char *fallbackShader_tonemap_vp;
 extern const char *fallbackShader_tonemap_fp;
 extern const char* fallbackShader_greyscale_vp;
 extern const char* fallbackShader_greyscale_fp;
+extern const char* fallbackShader_heatshimmer_vp;
+extern const char* fallbackShader_heatshimmer_fp;
 
 struct uniformInfo_s
 {
@@ -1505,6 +1507,18 @@ void GLSL_InitGPUShaders()
 
 	numEtcShaders++;
 
+	if (!tr.heatShimmerShader.initGPUShader( "heatshimmer", ATTR_POSITION | ATTR_TEXCOORD | ATTR_COLOR, true, nullptr, true, fallbackShader_heatshimmer_vp, fallbackShader_heatshimmer_fp ))
+	{
+		ri.Error(ERR_FATAL, "Could not load heatshimmer shader!");
+	}
+
+	tr.heatShimmerShader.initUniforms();
+	tr.heatShimmerShader.setUniformInt( UNIFORM_SCREENIMAGEMAP, TB_COLORMAP );
+	tr.heatShimmerShader.setUniformInt( UNIFORM_SCREENDEPTHMAP, TB_LIGHTMAP );
+	tr.heatShimmerShader.finishGPUShader();
+
+	numEtcShaders++;
+
 	// GLSL 1.10+ or GL_OES_standard_derivatives extension are required for dFdx() and dFdy() GLSL functions
 	if (glRefConfig.glslMajorVersion > 1 || (glRefConfig.glslMajorVersion == 1 && glRefConfig.glslMinorVersion >= 10)
 	    || glRefConfig.standardDerivatives)
@@ -1629,6 +1643,7 @@ void GLSL_ShutdownGPUShaders()
 		tr.calclevels4xShader[i].deleteGPUShader();
 
 	tr.shadowmaskShader.deleteGPUShader();
+	tr.heatShimmerShader.deleteGPUShader();
 	tr.ssaoShader.deleteGPUShader();
 
 	for ( i = 0; i < 4; i++)

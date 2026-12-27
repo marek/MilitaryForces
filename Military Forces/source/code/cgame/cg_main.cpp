@@ -6,6 +6,17 @@
 //
 // cg_main.c -- initialization and primary entry point for cgame
 #include "cg_local.h"
+#include "cg_announcer.h"
+#include "cg_groundcover.h"
+#include "cg_trackmarks.h"
+#include "cg_dustcolour.h"
+#include "cg_puffs.h"
+#include "cg_ricochets.h"
+#include "cg_casings.h"
+#include "cg_gibs.h"
+#include "cg_wakes.h"
+#include "cg_wingtips.h"
+#include "cg_vehiclefx.h"
 #include "cg_mission.h"
 #include "cg_missiletrails.h"
 #include "cg_wind.h"
@@ -191,6 +202,26 @@ vmCvar_t	m2cp_page5;
 vmCvar_t	cg_fxQuality;
 vmCvar_t	cg_debrisTime;
 vmCvar_t	cg_casingTime;
+vmCvar_t	cg_gibs;
+vmCvar_t	cg_blood;
+vmCvar_t	cg_trackMarks;
+vmCvar_t	cg_rotorDust;
+vmCvar_t	cg_exhaust;
+vmCvar_t	cg_impacts;
+vmCvar_t	cg_gunBlast;
+vmCvar_t	cg_gunShake;
+vmCvar_t	cg_ricochets;
+vmCvar_t	cg_boatWake;
+vmCvar_t	cg_skimSpray;
+vmCvar_t	cg_waterSplash;
+vmCvar_t	cg_wingtipLines;
+vmCvar_t	cg_heatShimmer;
+vmCvar_t	cg_wingLights;
+vmCvar_t	cg_runwayLights;
+vmCvar_t	cg_wind;
+vmCvar_t	cg_damageSmoke;
+vmCvar_t	cg_wrecks;
+vmCvar_t	cg_weather;
 vmCvar_t	cg_consoleTextStyle;
 
 // MFQ3: development cVars
@@ -314,7 +345,27 @@ cvarTable_t		cvarTable[] = {
 	{ &m2cp_page5, "m2cp_page5", "1", CVAR_ARCHIVE },
 
 	{ &cg_debrisTime, "cg_debrisTime", "120", CVAR_ARCHIVE },
-	{ &cg_casingTime, "cg_casingTime", "6", CVAR_ARCHIVE },	// seconds a spent casing stays; 0 turns casings off
+	{ &cg_casingTime, "cg_casingTime", "6", CVAR_ARCHIVE },	// seconds a spent casing stays, 0 = no casings
+	{ &cg_gibs, "cg_gibs", "1", CVAR_ARCHIVE },	// 0 = only head gear flies off
+	{ &cg_blood, "cg_blood", "1", CVAR_ARCHIVE },	// 0 = no blood
+	{ &cg_trackMarks, "cg_trackMarks", "1", CVAR_ARCHIVE },	// track and tyre marks on the ground
+	{ &cg_rotorDust, "cg_rotorDust", "1", CVAR_ARCHIVE },	// dust, snow and spray under a low helicopter
+	{ &cg_exhaust, "cg_exhaust", "1", CVAR_ARCHIVE },		// exhaust smoke of ground vehicles
+	{ &cg_impacts, "cg_impacts", "1", CVAR_ARCHIVE },		// dirt, dust, water and sparks thrown up by hits
+	{ &cg_gunBlast, "cg_gunBlast", "1", CVAR_ARCHIVE },	// dust, smoke and a rocking hull when a tank's main gun fires
+	{ &cg_gunShake, "cg_gunShake", "1", CVAR_ARCHIVE },	// shake the view when a tank's main gun fires very near
+	{ &cg_ricochets, "cg_ricochets", "1", CVAR_ARCHIVE },	// tracers skip off hard ground and metal
+	{ &cg_boatWake, "cg_boatWake", "1", CVAR_ARCHIVE },		// wake and bow spray of boats and amphibious vehicles
+	{ &cg_skimSpray, "cg_skimSpray", "1", CVAR_ARCHIVE },	// spray behind aircraft flying low and fast over water
+	{ &cg_waterSplash, "cg_waterSplash", "1", CVAR_ARCHIVE },	// splashes where something falls into water
+	{ &cg_wingtipLines, "cg_wingtipLines", "1", CVAR_ARCHIVE },	// vapour trails from the wing tips in hard turns
+	{ &cg_heatShimmer, "cg_heatShimmer", "1", CVAR_ARCHIVE },	// hot air behind jet engines, turbines and over fires
+	{ &cg_wingLights, "cg_wingLights", "1", CVAR_ARCHIVE },	// lights on aircraft, 1 = on dark maps, 2 = on all maps
+	{ &cg_runwayLights, "cg_runwayLights", "1", CVAR_ARCHIVE },	// lights along runways
+	{ &cg_wind, "cg_wind", "1", CVAR_ARCHIVE },	// 0 = no wind
+	{ &cg_damageSmoke, "cg_damageSmoke", "1", CVAR_ARCHIVE },	// smoke and flames on damaged vehicles
+	{ &cg_wrecks, "cg_wrecks", "1", CVAR_ARCHIVE },		// wrecks stay and burn for cg_debrisTime seconds
+	{ &cg_weather, "cg_weather", "1", CVAR_ARCHIVE },		// atmospherics: snow, dust, rain and haze
 	{ &cg_fxQuality, "cg_fxQuality", "2", CVAR_ARCHIVE },	// enum: quality_t in cg_local.h
 	{ &cg_consoleTextStyle, "cg_consoleTextStyle", "3", CVAR_ARCHIVE },
 
@@ -921,7 +972,7 @@ void CGame::registerGraphics( ) {
 	// MFQ3 stuff
 	cgs.media.vapor = refExport.RegisterModel( "models/effects/vapor.md3" );
 	cgs.media.vaporBig = refExport.RegisterModel( "models/effects/vapor_big.md3" );
-	cgs.media.vaporShader = refExport.RegisterShader( "models/effects/turbulence" );
+	cgs.media.vaporShader = refExport.RegisterShader( "effects/wing_cloud" );
 	cgs.media.afterburner[AB_BALL] = refExport.RegisterModel( "models/effects/burner_ball.md3" );
 	cgs.media.afterburner[AB_BLUE] = refExport.RegisterModel( "models/effects/burner_blue.md3" );
 	cgs.media.afterburner[AB_RED] = refExport.RegisterModel( "models/effects/burner_ball.md3" );
@@ -2019,8 +2070,24 @@ void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum ) {
 	CG_LoadHudMenu();      // load New hud stuff
 
 	CGame::initLocalEntities();
+	MissileTrails::registerMedia();
+	MissileTrails::clear();
+	Puffs::registerMedia();
+	Ricochets::registerMedia();
+	Casings::registerMedia();
+	Gibs::registerMedia();
+	Gibs::clear();
+	Wakes::registerMedia();
+	WingtipLines::registerMedia();
+	GroundCoverMap::load( cgs.mapname );
+	DustColours::load();
+	CGame::initVehicleFx();
+	Wind::registerMap();
 
 	CGame::initMarkPolys();
+	TrackMarks::registerMedia();
+	Weather::load();
+	RunwayLights::load();
 
 
 	// remove the last loading update

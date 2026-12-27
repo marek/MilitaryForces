@@ -35,6 +35,9 @@ static const VehicleEntry entries[] =
 		.trackCone = -1,
 		.gearTime = 1400,
 		.bayTime = 1000,
+		// AGT1500 gas turbine, exhaust grille in the rear plate
+		.numExhausts = 1,
+		.exhausts = { { { -16.4f, 3.2f, 2.6f }, { -1.0f, 0, 0.05f }, 4.0f } },
 	} },
 };
 

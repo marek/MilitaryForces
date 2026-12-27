@@ -12,6 +12,7 @@
 #ifndef __BG_PUBLIC_H__
 #define __BG_PUBLIC_H__
 
+#include <limits>
 #include <ranges>
 #include "../qcommon/qfiles.h"
 #include "bg_missileflight.h"
@@ -989,10 +990,15 @@ struct completeVehicleData_t
 	animation_t		*animations;	// Animation pointer
 	bool			hasDeck;
 	vec3_t			deckPos;
-	int				numClipBoxes;	// solid boxes people stand on and walk into, in the hull's own axes
+	int				numClipBoxes;	// number of solid boxes that LQMs can stand on and walk into
 	ClipBox			clipBoxes[MAX_CLIP_BOXES];
 	int				seats;
-	float			liftRate;		// helicopters: how fast it climbs and sinks against the usual (0 means the usual, 1)
+	float			liftRate;		// helicopters: climb and sink speed as a multiple of the normal one, 0 = normal
+	bool			engineInFront;	// true = engine in the front of the hull, false = in the rear
+	int				numExhausts;	// 0 = no smoke
+	exhaustPort_t	exhausts[MAX_EXHAUSTS];	// read from the model
+	float			rotorDiameter;	// main rotor or jet downwash, model bounds are unreliable
+	HoverData		hover;
 };
 
 // max entries in the vehicle table. Network messages and saved missions use the index of an entry
@@ -1305,6 +1311,19 @@ struct ModelBounds
 	vec3_t	maxs;
 };
 
+// area where a vehicle model touches the ground, in model units, left is positive
+struct GroundContact
+{
+	struct Side
+	{
+		float	from = std::numeric_limits<float>::max(), to = -std::numeric_limits<float>::max();
+		bool	found() const { return from < to; }
+	};
+	Side	left, right;
+	float	back = std::numeric_limits<float>::max(), front = -std::numeric_limits<float>::max();
+	float	lowest = 0;
+};
+
 class VehicleData
 {
 public:
@@ -1346,6 +1365,8 @@ public:
 	static std::optional<int> getNumberOfFrames(const char* fileName);
 	static int getTagsContaining(const char* fileName, const char* str, md3Tag_t* tags, int num);
 	static std::optional<ModelBounds> getDimensions(const char* fileName, int frame);
+	static std::optional<GroundContact> getGroundContact(const char* fileName);
+	static void completeEngineKinds();
 	static void loadAllVehicleData();
 	static int findWeaponsOfType( int weaponIndex, completeLoadout_t* loadout );
 	static int packagesOfType( int weaponIndex, completeLoadout_t* loadout );

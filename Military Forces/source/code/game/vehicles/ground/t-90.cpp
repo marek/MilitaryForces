@@ -36,6 +36,9 @@ static const VehicleEntry entries[] =
 		.trackCone = -1,
 		.gearTime = 1400,
 		.bayTime = 1000,
+		// V-84MS diesel, exhaust box on the left skirt
+		.numExhausts = 1,
+		.exhausts = { { { -8.0f, 8.0f, 1.2f }, { -0.35f, 0.93f, -0.1f }, 0 } },
 	} },
 };
 

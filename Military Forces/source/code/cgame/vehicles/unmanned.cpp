@@ -1,4 +1,6 @@
 #include "../cg_local.h"
+#include "../cg_trackmarks.h"
+#include "../cg_vehiclefx.h"
 
 /*
  * $Id: cg_miscvehicle.c,v 1.5 2005-11-20 11:21:38 thebjoern Exp $
@@ -16,7 +18,6 @@ CG_Misc_Plane
 void ClientEntity::misc_Plane() 
 {
 	Vec3			velocity;	
-	Vec3			smokePosition, forward;
 	DrawInfo_Plane_t drawInfo;
 	int				ONOFF = this->currentState.ONOFF;
 
@@ -107,6 +108,8 @@ void ClientEntity::misc_Plane()
 
 	// draw plane
 	CGame::drawPlane(&drawInfo);
+	VehicleFx::waterAndAir( this->motionForFx( this->currentState.modelindex, drawInfo.basicInfo ), drawInfo.swingAngle );
+	DamageSmoke::follow( this->motionForFx( this->currentState.modelindex, drawInfo.basicInfo ), this->currentState.objectives );
 	
 	// flags
 //	CG_PlaneFlags( this );
@@ -196,13 +199,11 @@ void ClientEntity::misc_GV()
 	}
 
 
-	// smoke
-//	if( this->currentState.generic1 ) {
-//		this->generic_Smoke( this->lerpOrigin, 100 );
-//	}
-	
 	// draw plane
 	CGame::drawGV(&drawInfo);
+	VehicleFx::waterAndAir( this->motionForFx( this->currentState.modelindex, drawInfo.basicInfo ) );
+	DamageSmoke::follow( this->motionForFx( this->currentState.modelindex, drawInfo.basicInfo ), this->currentState.objectives );
+	TrackMarks::follow( this->currentState, this->currentState.modelindex, drawInfo.basicInfo.origin, drawInfo.basicInfo.axis );
 
 }
 
@@ -259,6 +260,8 @@ void ClientEntity::misc_Helo()
 	
 	// draw helo
 	CGame::drawHelo(&drawInfo);
+	VehicleFx::waterAndAir( this->motionForFx( this->currentState.modelindex, drawInfo.basicInfo ) );
+	DamageSmoke::follow( this->motionForFx( this->currentState.modelindex, drawInfo.basicInfo ), this->currentState.objectives );
 
 }
 
@@ -324,6 +327,8 @@ void ClientEntity::misc_Boat()
 
 	// draw boat
 	CGame::drawBoat(&drawInfo);
+	VehicleFx::waterAndAir( this->motionForFx( this->currentState.modelindex, drawInfo.basicInfo ) );
+	DamageSmoke::follow( this->motionForFx( this->currentState.modelindex, drawInfo.basicInfo ), this->currentState.objectives );
 
 }
 

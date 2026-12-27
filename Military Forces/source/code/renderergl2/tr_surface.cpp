@@ -280,11 +280,9 @@ static void RB_SurfaceSprite( ) {
 RB_SurfacePolychain
 =============
 */
-static void RB_SurfacePolychain( srfPoly_t *p ) {
+static void RB_AddPoly( const srfPoly_t *p ) {
 	int		i;
 	int		numv;
-
-	RB_CheckVao(tess.vao);
 
 	RB_CHECKOVERFLOW( p->numVerts, 3*(p->numVerts - 2) );
 
@@ -311,6 +309,14 @@ static void RB_SurfacePolychain( srfPoly_t *p ) {
 	}
 
 	tess.numVertexes = numv;
+}
+
+static void RB_SurfacePolychain( srfPoly_t *p ) {
+	RB_CheckVao(tess.vao);
+
+	for ( int i = 0; i < p->polysInBatch; i++ ) {
+		RB_AddPoly( p + i );
+	}
 }
 
 static void RB_SurfaceVertsAndIndexes( int numVerts, srfVert_t *verts, int numIndexes, glIndex_t *indexes, uint64_t dlightBits, int pshadowBits)

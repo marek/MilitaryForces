@@ -430,6 +430,8 @@ void CGame::mapRestart( ) {
 
 	CGame::initLocalEntities();
 	CGame::initMarkPolys();
+	TrackMarks::clear();
+	Gibs::clear();
 
 	// make sure the "3 frags left" warnings play again
 	cg.fraglimitWarnings = 0;

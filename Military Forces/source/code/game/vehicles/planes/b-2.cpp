@@ -36,6 +36,9 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 100,
 		.shadowCoords = {3,0,76,76},
+		// exhaust outlets on top of the aircraft
+		.numExhausts = 2,
+		.exhausts = { { { -26.0f, 17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f }, { { -26.0f, -17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f } },
 	} },
 
 	{ 31,
@@ -71,6 +74,9 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 100,
 		.shadowCoords = {3,0,76,76},
+		// exhaust outlets on top of the aircraft
+		.numExhausts = 2,
+		.exhausts = { { { -26.0f, 17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f }, { { -26.0f, -17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f } },
 	} },
 
 	{ 32,
@@ -106,6 +112,9 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 100,
 		.shadowCoords = {3,0,76,76},
+		// exhaust outlets on top of the aircraft
+		.numExhausts = 2,
+		.exhausts = { { { -26.0f, 17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f }, { { -26.0f, -17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f } },
 	} },
 
 	{ 33,
@@ -141,6 +150,9 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 100,
 		.shadowCoords = {3,0,76,76},
+		// exhaust outlets on top of the aircraft
+		.numExhausts = 2,
+		.exhausts = { { { -26.0f, 17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f }, { { -26.0f, -17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f } },
 	} },
 
 	{ 34,
@@ -176,6 +188,9 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 100,
 		.shadowCoords = {3,0,76,76},
+		// exhaust outlets on top of the aircraft
+		.numExhausts = 2,
+		.exhausts = { { { -26.0f, 17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f }, { { -26.0f, -17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f } },
 	} },
 
 	{ 35,
@@ -211,6 +226,9 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 100,
 		.shadowCoords = {3,0,76,76},
+		// exhaust outlets on top of the aircraft
+		.numExhausts = 2,
+		.exhausts = { { { -26.0f, 17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f }, { { -26.0f, -17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f } },
 	} },
 };
 

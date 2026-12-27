@@ -2197,6 +2197,11 @@ void R_CreateBuiltinImages( ) {
 			tr.sunRaysImage = R_CreateImage("*sunRays", nullptr, width, height, IMGTYPE_COLORALPHA, IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, rgbFormat);
 
 		tr.renderDepthImage  = R_CreateImage("*renderdepth",  nullptr, width, height, IMGTYPE_COLORALPHA, IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, GL_DEPTH_COMPONENT24);
+		if (r_hdr->asInt() && r_ext_framebuffer_multisample->asInt() < 2)
+		{
+			tr.behindImage = R_CreateImage("*behind", nullptr, width, height, IMGTYPE_COLORALPHA, IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, hdrFormat);
+			tr.behindDepthImage = R_CreateImage("*behindDepth", nullptr, width, height, IMGTYPE_COLORALPHA, IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, GL_DEPTH_COMPONENT24);
+		}
 		tr.textureDepthImage = R_CreateImage("*texturedepth", nullptr, PSHADOW_MAP_SIZE, PSHADOW_MAP_SIZE, IMGTYPE_COLORALPHA, IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, GL_DEPTH_COMPONENT24);
 
 		{

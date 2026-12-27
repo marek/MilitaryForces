@@ -330,6 +330,9 @@ static void Cmd_DevPlace_f( GameEntity *ent )
 	CommandSystem::argvBuffer( 4, arg, sizeof( arg ) );
 	ent->client_->devHoldAngles_ = Vec3( 0, atof( arg ), 0 );
 	ent->client_->devHold_ = true;
+	// argument 6: throttle to show
+	CommandSystem::argvBuffer( 6, arg, sizeof( arg ) );
+	ent->client_->devHoldThrottle_ = atoi( arg );
 	VectorCopy( ent->client_->devHoldOrigin_, ent->client_->ps_.origin );
 	VectorClear( ent->client_->ps_.velocity );
 	// an optional fifth argument pitches the look, not the vehicle: down is positive

@@ -1,5 +1,19 @@
 #include "../cg_local.h"
+#include "../cg_puffs.h"
+#include "../cg_vehiclefx.h"
+#include "../cg_wingtips.h"
+#include "../cg_heatshimmer.h"
+#include "../cg_winglights.h"
+#include "../cg_burner.h"
 #include <algorithm>
+#include <cmath>
+
+namespace
+{
+	// vapour cloud over the wings in a hard turn
+	constexpr float cloudPower = 1.5f;		// exponent, above 1 the cloud needs more load on the wings than the wingtip lines
+	constexpr float leastCloud = 0.01f;
+}
 
 /*
  * $Id: cg_plane.c,v 1.6 2007-06-17 17:11:12 minkis Exp $
@@ -205,6 +219,15 @@ void ClientEntity::plane( clientInfo_t *ci )
 	
 	// draw plane
 	CGame::drawPlane(&drawInfo);
+	const VehicleMotion motion = this->motionForFx( ci->vehicle, drawInfo.basicInfo );
+	VehicleFx::waterAndAir( motion, drawInfo.swingAngle );
+	if( !motion.dead )
+	{
+		HeatShimmer::engine( motion );
+		RotorDust::blow( motion );
+		WingLights::show( motion, drawInfo.swingAngle );
+	}
+	DamageSmoke::follow( this->motionForFx( ci->vehicle, drawInfo.basicInfo ), this->currentState.generic1 );
 
 	// flags
 	this->planeFlags();
@@ -797,9 +820,13 @@ void CGame::drawPlane(DrawInfo_Plane_t* drawInfo)
 		}
 	}
 
-	// vapor
-	if( drawInfo->basicInfo.ONOFF & OO_VAPOR ) 
+	const float cloud = ( veh->caps & HC_VAPOR ) ? powf( WingtipLines::loadOf( drawInfo->basicInfo.entityNum ), cloudPower ) : 0.0f;
+	if( cloud > leastCloud )
 	{
+		const Vec3 light = Puffs::lightAt( Vec3( drawInfo->basicInfo.origin ) );
+		for( int k = 0; k < 3; ++k )
+			vapor.shaderRGBA[k] = static_cast<byte>( std::clamp( light[k] * cloud, 0.0f, 1.0f ) * 255.0f );
+		vapor.shaderRGBA[3] = 255;
 		vapor.hModel = (veh->renderFlags & MFR_BIGVAPOR) ? cgs.media.vaporBig : cgs.media.vapor;
 		vapor.customShader = cgs.media.vaporShader;
 		if( drawInfo->basicInfo.speed < veh->stallspeed * SPEED_GREEN_ARC &&

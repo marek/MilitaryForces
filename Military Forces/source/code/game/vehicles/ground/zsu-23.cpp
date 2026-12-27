@@ -34,6 +34,9 @@ static const VehicleEntry entries[] =
 		.radarRange = 8000,
 		.radarRange2 = 5000,
 		.trackCone = -1,
+		// V-6R diesel, air grille in the middle of the rear deck
+		.numExhausts = 1,
+		.exhausts = { { { -11.0f, 1.0f, 6.8f }, { -0.75f, 0, 0.65f }, 3.0f } },
 	} },
 };
 

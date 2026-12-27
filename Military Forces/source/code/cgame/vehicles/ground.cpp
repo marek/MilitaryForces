@@ -165,9 +165,19 @@ void ClientEntity::groundVehicle( clientInfo_t *ci )
 	}
 
 
-	// smoke
-	if( this->currentState.generic1 ) {
-		this->generic_Smoke( this->lerpOrigin, 100 );
+	// draw plane
+	DrawInfo_GV_t shown = drawInfo;
+	HullSway::aimBarrel( this->currentState, level, shown );
+	CGame::drawGV( &shown );
+	GunBlast::blow( this->currentState.number, this->currentState.clientNum, shown );
+	VehicleFx::waterAndAir( this->motionForFx( ci->vehicle, drawInfo.basicInfo ) );
+	TrackMarks::follow( this->currentState, ci->vehicle, drawInfo.basicInfo.origin, level );
+
+	if( !( this->currentState.eFlags & EF_DEAD ) )
+	{
+		const VehicleMotion motion = this->motionForFx( ci->vehicle, drawInfo.basicInfo );
+		Exhaust::smoke( motion );
+		HeatShimmer::engine( motion );
 	}
 	
 	// draw plane

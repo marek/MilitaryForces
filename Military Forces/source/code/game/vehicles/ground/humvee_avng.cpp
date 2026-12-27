@@ -38,6 +38,10 @@ static const VehicleEntry entries[] =
 		.trackCone = -1,
 		.gearTime = 1400,
 		.bayTime = 1000,
+		// 6.2 litre diesel, its exhaust pipe ends in front of the left rear wheel
+		.engineInFront = true,
+		.numExhausts = 1,
+		.exhausts = { { { -4.4f, 4.2f, -1.0f }, { -0.2f, 0.95f, -0.1f }, 0 } },
 	} },
 };
 

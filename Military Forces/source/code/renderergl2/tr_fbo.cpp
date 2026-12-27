@@ -302,6 +302,14 @@ void FBO_Init()
 		tr.renderFbo->r_CheckFBO();
 	}
 
+	if (tr.behindImage)
+	{
+		tr.behindFbo = FBO_Create("_behind", tr.behindImage->width, tr.behindImage->height);
+		tr.behindFbo->attachImage( tr.behindImage, GL_COLOR_ATTACHMENT0, 0 );
+		tr.behindFbo->attachImage( tr.behindDepthImage, GL_DEPTH_ATTACHMENT, 0 );
+		tr.behindFbo->r_CheckFBO();
+	}
+
 	// clear render buffer
 	// this fixes the corrupt screen bug with r_hdr 1 on older hardware
 	if (tr.renderFbo)

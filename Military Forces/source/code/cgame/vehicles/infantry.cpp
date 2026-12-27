@@ -1,4 +1,6 @@
 #include "../cg_local.h"
+#include "../cg_vehiclefx.h"
+#include "infantry_pose.h"
 #include <algorithm>
 
 /*
@@ -113,15 +115,7 @@ void ClientEntity::lQM( clientInfo_t *ci )
 
 	// draw lqm
 	CGame::drawLQM(&drawInfo);
-
-	// return frames
-	this->bayAnim = drawInfo.lastTorsoAngle;
-	this->gearAnim = drawInfo.lastLegsAngle;
-	this->bayAnimFrame = drawInfo.torsoFrame;
-	this->bayAnimStartTime = drawInfo.torsoTime;
-	this->gearAnimFrame = drawInfo.legsFrame;
-	this->gearAnimStartTime = drawInfo.legsTime;
-	
+	VehicleFx::waterAndAir( this->motionForFx( ci->vehicle, drawInfo.basicInfo ) );
 
 	// flags
 	this->lQMFlags();

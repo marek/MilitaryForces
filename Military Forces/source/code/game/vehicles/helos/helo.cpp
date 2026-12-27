@@ -39,6 +39,7 @@ static const VehicleEntry entries[] =
 		.trackCone = -1,
 		.gearTime = 1400,
 		.bayTime = 1000,
+		.rotorDiameter = 41.7f,
 	} },
 };
 
