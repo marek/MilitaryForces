@@ -1,11 +1,11 @@
 #include "../vehicle_table.h"
 
-// male LQM
+// Duke, the male LQM
 static const VehicleEntry entries[] =
 {
 	{ 61,
 	{
-		.descriptiveName = "Soldier",
+		.descriptiveName = "Duke",
 		.tinyName = "Soldier",
 		.modelName = "man",
 		.shadowShader = SHADOW_DEFAULT,
