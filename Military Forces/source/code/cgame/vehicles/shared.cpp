@@ -86,6 +86,15 @@ void CGame::initShadows( )
 		{
 			availableVehicles[ vehicle ].shadowShader = customShadowShader;
 		}
+		else if( !(availableVehicles[ vehicle ].cat & CAT_LQM) && availableVehicles[ vehicle ].shadowShader == SHADOW_DEFAULT )
+		{
+			// default shadow of the category
+			const int category = VehicleData::extractEnumFromId( vehicle, CAT_ANY ) - 1;
+			if( category >= 0 && category < MF_MAX_CATEGORIES && cat_fileRef[ category ] )
+			{
+				cgs.media.shadowMarkShader[ category ] = refExport.RegisterShader( va( "%sshadow", cat_fileRef[ category ] ) );
+			}
+		}
 
 		// setup default shadow size adjusters if none set
 		if( availableVehicles[ vehicle ].shadowCoords[ SHC_XADJUST ] == 0 &&
@@ -138,7 +147,7 @@ void CGame::cacheVehicles()
 	{
 		CGame::loadingStep( i, total );
 		if( availableVehicles[i].gameset & cgs.gameset ) {
-			CGame::loadingString(availableVehicles[i].descriptiveName);
+			CGame::loadingString(availableVehicles[i].descriptiveName, ": model");
 			if( availableVehicles[i].cat & CAT_PLANE ) {
 					CGame::cachePlane(i);
 			}
@@ -163,7 +172,7 @@ void CGame::cacheVehicles()
 	for( i = 0; i < bg_numberOfGroundInstallations; i++ ) {
 		CGame::loadingStep( bg_numberOfVehicles + i, total );
 		if( availableGroundInstallations[i].gameset & cgs.gameset ) {
-			CGame::loadingString(availableGroundInstallations[i].descriptiveName);
+			CGame::loadingString(availableGroundInstallations[i].descriptiveName, ": model");
 			CGame::cacheGroundInstallation(i);
 		}
 	}

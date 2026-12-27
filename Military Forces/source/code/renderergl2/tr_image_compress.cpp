@@ -41,6 +41,9 @@ static struct
 	GLint	levelUniforms[NUM_BLOCK_SHADERS];
 	GLuint	fbo;
 	GLuint	vao;
+	GLuint	picture, target;		// kept while pictures of the same size follow
+	int		width, height;
+	bool	mipmap;
 	bool	ready;
 	bool	tried;
 } compressor;
@@ -111,8 +114,42 @@ static bool R_StartCompressor()
 }
 
 
+void R_FreeCompressorPictures()
+{
+	if ( compressor.target )
+		qglDeleteTextures( 1, &compressor.target );
+	if ( compressor.picture )
+		qglDeleteTextures( 1, &compressor.picture );
+	compressor.target = compressor.picture = 0;
+	GL_BindNullTextures();
+}
+
+
+static void R_MakeCompressorPictures( int width, int height, bool mipmap )
+{
+	if ( compressor.picture && compressor.width == width && compressor.height == height && compressor.mipmap == mipmap )
+		return;
+	R_FreeCompressorPictures();
+	compressor.width = width;
+	compressor.height = height;
+	compressor.mipmap = mipmap;
+
+	qglGenTextures( 1, &compressor.picture );
+	qglTextureImage2DEXT( compressor.picture, GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr );
+	qglTextureParameteriEXT( compressor.picture, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipmap ? GL_NEAREST_MIPMAP_NEAREST : GL_NEAREST );
+	qglTextureParameteriEXT( compressor.picture, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+
+	// one RGBA32UI pixel = one block
+	qglGenTextures( 1, &compressor.target );
+	qglTextureImage2DEXT( compressor.target, GL_TEXTURE_2D, 0, GL_RGBA32UI, ( width + 3 ) / 4, ( height + 3 ) / 4, 0, GL_RGBA_INTEGER, GL_UNSIGNED_INT, nullptr );
+	qglTextureParameteriEXT( compressor.target, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+	qglTextureParameteriEXT( compressor.target, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+}
+
+
 void R_ShutdownCompressor()
 {
+	R_FreeCompressorPictures();
 	GL_BindNullProgram();
 	for ( const GLuint program : compressor.programs )
 	{
@@ -144,23 +181,13 @@ byte *R_CompressPicture( const byte *pic, int width, int height, bool mipmap, GL
 		( *numLevels )++;
 	} while ( mipmap && ( std::max( width, height ) >> *numLevels ) > 0 );
 
-	GLuint picture, target;
-
-	qglGenTextures( 1, &picture );
-	qglTextureImage2DEXT( picture, GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pic );
-	qglTextureParameteriEXT( picture, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipmap ? GL_NEAREST_MIPMAP_NEAREST : GL_NEAREST );
-	qglTextureParameteriEXT( picture, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+	R_MakeCompressorPictures( width, height, mipmap );
+	qglTextureSubImage2DEXT( compressor.picture, GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pic );
 	if ( mipmap )
-		qglGenerateTextureMipmapEXT( picture, GL_TEXTURE_2D );
-
-	// one RGBA32UI pixel = one block
-	qglGenTextures( 1, &target );
-	qglTextureImage2DEXT( target, GL_TEXTURE_2D, 0, GL_RGBA32UI, ( width + 3 ) / 4, ( height + 3 ) / 4, 0, GL_RGBA_INTEGER, GL_UNSIGNED_INT, nullptr );
-	qglTextureParameteriEXT( target, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
-	qglTextureParameteriEXT( target, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+		qglGenerateTextureMipmapEXT( compressor.picture, GL_TEXTURE_2D );
 
 	GL_BindFramebuffer( GL_FRAMEBUFFER, compressor.fbo );
-	qglFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0 );
+	qglFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, compressor.target, 0 );
 
 	byte *blocks = nullptr;
 
@@ -174,7 +201,7 @@ byte *R_CompressPicture( const byte *pic, int width, int height, bool mipmap, GL
 		GL_UseProgram( compressor.programs[which] );
 		R_BindNullVao();
 		qglBindVertexArray( compressor.vao );
-		GL_BindMultiTexture( GL_TEXTURE0 + TB_COLORMAP, GL_TEXTURE_2D, picture );
+		GL_BindMultiTexture( GL_TEXTURE0 + TB_COLORMAP, GL_TEXTURE_2D, compressor.picture );
 
 		for ( int level = 0; level < *numLevels; level++ )
 		{
@@ -195,8 +222,6 @@ byte *R_CompressPicture( const byte *pic, int width, int height, bool mipmap, GL
 	}
 
 	GL_BindFramebuffer( GL_FRAMEBUFFER, glState.currentFBO ? glState.currentFBO->frameBuffer : 0 );
-	qglDeleteTextures( 1, &target );
-	qglDeleteTextures( 1, &picture );
 	GL_BindNullTextures();
 
 	return blocks;

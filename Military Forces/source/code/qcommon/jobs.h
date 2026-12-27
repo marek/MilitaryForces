@@ -13,8 +13,8 @@ public:
 
 	static void init();
 	static void shutdown();
-	// main thread only, any order
-	static void forEach( int count, const std::function<void( int )>& work );
+	// main thread only, any order. allCores = while nothing else runs, like loading a map
+	static void forEach( int count, const std::function<void( int )>& work, bool allCores = false );
 	static int thread();
 	static bool working();
 

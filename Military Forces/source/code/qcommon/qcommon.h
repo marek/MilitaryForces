@@ -816,6 +816,7 @@ bool UI_GameCommand( );
 //
 void IN_Init( void *windowData );
 void IN_Frame( );
+void IN_PumpEvents( );	// the events wait for IN_Frame
 void IN_Shutdown( );
 void IN_Restart( );
 

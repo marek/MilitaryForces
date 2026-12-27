@@ -3050,7 +3050,7 @@ void ClientLoop::startHunkUsers( bool rendererOnly ) {
 }
 
 static void CL_RefForEach( int count, void (*work)( int item, void *data ), void *data ) {
-	Jobs::forEach( count, [work, data]( int item ) { work( item, data ); } );
+	Jobs::forEach( count, [work, data]( int item ) { work( item, data ); }, true );
 }
 
 int Client::scaledMilliseconds() {

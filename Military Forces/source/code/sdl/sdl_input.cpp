@@ -1268,6 +1268,12 @@ static void IN_ProcessEvents( )
 	}
 }
 
+void IN_PumpEvents( )
+{
+	if( SDL_WasInit( SDL_INIT_VIDEO ) )
+		SDL_PumpEvents( );
+}
+
 /*
 ===============
 IN_Frame

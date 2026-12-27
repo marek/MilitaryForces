@@ -108,5 +108,8 @@ void SoundSystem::clearSoundBuffer() {
 void IN_Frame() {
 }
 
+void IN_PumpEvents() {
+}
+
 void IN_Restart() {
 }

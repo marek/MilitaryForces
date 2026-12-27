@@ -3037,28 +3037,28 @@ static void UI_StartSkirmish(bool next)
 	}
 }
 
-// hqSet 0 = no HD paks
 enum textureLevel_t { TEXTURES_LOWEST, TEXTURES_LOW, TEXTURES_MEDIUM, TEXTURES_HIGH, TEXTURES_LEVELS };
-struct textureChoice_t { int hqSet; int picmip; };
-static constexpr textureChoice_t textureChoices[TEXTURES_LEVELS] = { { 0, 1 }, { 0, 0 }, { 1, 0 }, { 2, 0 } };
+// r_maxTextureSize, 0 = no limit
+static constexpr int textureSideMost[TEXTURES_LEVELS] = { 512, 1024, 2048, 0 };
 static constexpr int TEXTURES_OWN_MIX = -1;		// the player's settings match none of the levels
 
 static void setTextureLevel( int level )
 {
 	if( level < 0 || level >= TEXTURES_LEVELS )
 		return;
-	CvarSystem::setValue( "fs_hqTextures", textureChoices[level].hqSet );
-	CvarSystem::setValue( "r_picmip", textureChoices[level].picmip );
+	CvarSystem::setValue( "r_maxTextureSize", textureSideMost[level] );
+	CvarSystem::setValue( "r_picmip", 0 );
 	CvarSystem::setValue( "ui_textures", level );
 }
 
 static int textureLevel()
 {
-	const int hqSet = CvarSystem::variableValue( "fs_hqTextures" );
-	const int picmip = CvarSystem::variableValue( "r_picmip" );
+	const int sideMost = CvarSystem::variableValue( "r_maxTextureSize" );
+	if( CvarSystem::variableValue( "r_picmip" ) )
+		return TEXTURES_OWN_MIX;
 	for( int level = 0; level < TEXTURES_LEVELS; level++ )
 	{
-		if( textureChoices[level].hqSet == hqSet && textureChoices[level].picmip == picmip )
+		if( textureSideMost[level] == sideMost )
 			return level;
 	}
 	return TEXTURES_OWN_MIX;

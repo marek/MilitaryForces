@@ -34,13 +34,14 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "unzip.h"
 #include "pack_open.h"
 #include "sealed_pack.h"
-#include <set>
-#include <string>
-
+#include <algorithm>
 #include <charconv>
 #include <map>
 #include <optional>
+#include <set>
 #include <string_view>
+#include <string>
+
 #include <filesystem>
 #include <zlib.h>
 
@@ -189,7 +190,7 @@ struct searchpath_s {
 using searchpath_t = searchpath_s;
 
 static	cvar_t		*fs_debug;
-static	cvar_t		*fs_hqTextures;
+static	cvar_t		*fs_maxTextureSize;		// r_maxTextureSize, also picks the HD paks
 cvar_t *FileSystem::fs_homeconfigpath;
 cvar_t *FileSystem::fs_homedatapath;
 cvar_t *FileSystem::fs_homestatepath;
@@ -2555,16 +2556,16 @@ int QDECL FileSystem::paksort( const void *a, const void *b ) {
 }
 
 // names of HD paks: <pack>_hd_<size>.pk3 or <pack>_hd_<size>_<n>.pk3, n starts at 1, max 2 GiB per pak
+// Optional: without the chosen size the next larger one or the pack itself is used
 static constexpr std::string_view HD_PAK_MARK = "_hd_";
 static constexpr std::string_view PAK_EXTENSION = ".pk3";
-// indexed by the cvar fs_hqTextures
-static constexpr std::string_view hdSizeForSetting[] = { "", "2048", "4096" };
+static constexpr int HD_SIZES[] = { 1024, 2048, 4096 };
 static constexpr int HD_FIRST_PART = 0;		// the name has no part number
 static constexpr int HD_NO_PART = -1;		// the part number is wrong, the pak is skipped
 
 struct HdPak {
 	std::string_view	pack;		// name of the pak whose textures it replaces, for example mk_vehicles
-	std::string_view	size;
+	int					size;
 	int					part;
 };
 
@@ -2577,19 +2578,49 @@ static std::optional<HdPak> FS_HdPak( std::string_view name ) {
 	if ( mark == std::string_view::npos || mark == 0 ) {
 		return std::nullopt;
 	}
-	HdPak hd{ name.substr( 0, mark ), name.substr( mark + HD_PAK_MARK.size() ), HD_FIRST_PART };
-	if ( const size_t line = hd.size.find( '_' ); line != std::string_view::npos ) {
-		const std::string_view number = hd.size.substr( line + 1 );
-		hd.size = hd.size.substr( 0, line );
+	std::string_view size = name.substr( mark + HD_PAK_MARK.size() );
+	HdPak hd{ name.substr( 0, mark ), 0, HD_FIRST_PART };
+	if ( const size_t line = size.find( '_' ); line != std::string_view::npos ) {
+		const std::string_view number = size.substr( line + 1 );
+		size = size.substr( 0, line );
 		const char *end = number.data() + number.size();
 		if ( number.empty() || number[0] == '0' || std::from_chars( number.data(), end, hd.part ).ptr != end || hd.part <= HD_FIRST_PART ) {
 			hd.part = HD_NO_PART;
 		}
 	}
-	if ( hd.size != hdSizeForSetting[1] && hd.size != hdSizeForSetting[2] ) {
+	if ( std::from_chars( size.data(), size.data() + size.size(), hd.size ).ptr != size.data() + size.size() ||
+		std::find( std::begin( HD_SIZES ), std::end( HD_SIZES ), hd.size ) == std::end( HD_SIZES ) ) {
 		return std::nullopt;
 	}
 	return hd;
+}
+
+using HdSizes = std::map<std::string, int, std::less<>>;		// pack -> loaded size
+
+static HdSizes FS_ChooseHdSizes( char **names, int count ) {
+	const int largest = *std::rbegin( HD_SIZES );
+	const int wanted = fs_maxTextureSize->asInt() ? std::min( fs_maxTextureSize->asInt(), largest ) : largest;
+
+	std::set<std::string, std::less<>> packs;
+	std::map<std::string, std::set<int>> sizes;
+	for ( int i = 0; i < count; i++ ) {
+		const std::optional<HdPak> hd = FS_HdPak( names[i] );
+		if ( !hd ) {
+			packs.insert( names[i] );
+		} else if ( hd->part != HD_NO_PART ) {
+			sizes[std::string( hd->pack )].insert( hd->size );
+		}
+	}
+
+	HdSizes chosen;
+	for ( const auto &[pack, there] : sizes ) {
+		if ( const auto enough = there.lower_bound( wanted ); enough != there.end() ) {
+			chosen[pack] = *enough;
+		} else if ( !packs.contains( pack + std::string( PAK_EXTENSION ) ) ) {
+			chosen[pack] = *there.rbegin();
+		}
+	}
+	return chosen;
 }
 
 /*
@@ -2637,6 +2668,8 @@ void FileSystem::addGameDirectory( const char *path ) {
 		SortArray( pakfiles, numfiles, FileSystem::paksort );
 	}
 
+	const HdSizes hdSizes = FS_ChooseHdSizes( pakfiles, numfiles );
+
 	if ( fs_numServerPaks ) {
 		numdirs = 0;
 		pakdirs = nullptr;
@@ -2672,9 +2705,12 @@ void FileSystem::addGameDirectory( const char *path ) {
 		if (pakwhich) {
 			// The next .pk3 file is before the next .pk3dir
 			const std::optional<HdPak> hd = FS_HdPak(pakfiles[pakfilesi]);
-			if (hd && (hd->part == HD_NO_PART || hd->size != hdSizeForSetting[fs_hqTextures->asInt()])) {
-				pakfilesi++;
-				continue;
+			if (hd) {
+				const auto size = hdSizes.find(hd->pack);
+				if (hd->part == HD_NO_PART || size == hdSizes.end() || size->second != hd->size) {
+					pakfilesi++;
+					continue;
+				}
 			}
 
 			pakfile = FileSystem::buildOSPath(path, BASEGAME, pakfiles[pakfilesi]);
@@ -3091,8 +3127,7 @@ void FileSystem::startup( )
 	fs_refusedPak.clear();
 
 	fs_debug = CvarSystem::get( "fs_debug", "0", 0 );
-	fs_hqTextures = CvarSystem::get( "fs_hqTextures", "2", CVAR_ARCHIVE|CVAR_LATCH );
-	CvarSystem::checkRange( fs_hqTextures, 0, std::size( hdSizeForSetting ) - 1, true );
+	fs_maxTextureSize = CvarSystem::get( "r_maxTextureSize", "0", CVAR_ARCHIVE|CVAR_LATCH );
 	fs_basepath = CvarSystem::get ("fs_basepath", System::defaultInstallPath(), CVAR_INIT|CVAR_PROTECTED );
 	// a config file beside the game's own data keeps the settings in the game folder
 	if( !*fs_homepath->asString() &&
@@ -3132,7 +3167,7 @@ void FileSystem::startup( )
 	// print the current search paths
 	FS_Path_f();
 
-	fs_hqTextures->setModified( false );
+	fs_maxTextureSize->setModified( false );
 
 	Common::printf( "----------------------\n" );
 
@@ -3466,7 +3501,7 @@ void FileSystem::initFilesystem( ) {
 	Common::startupVariable("fs_homeconfigpath");
 	Common::startupVariable("fs_homedatapath");
 	Common::startupVariable("fs_homestatepath");
-	Common::startupVariable("fs_hqTextures");
+	Common::startupVariable("r_maxTextureSize");
 
 	// try to start up normally
 	FileSystem::startup( );
@@ -3522,8 +3557,8 @@ Restart if necessary
 */
 void FileSystem::conditionalRestart(int checksumFeed)
 {
-	// a change of HQ overlay is latched until the pak list is read again
-	if(checksumFeed != fs_checksumFeed || fs_hqTextures->modified())
+	// applies the latched texture size
+	if(checksumFeed != fs_checksumFeed || fs_maxTextureSize->modified())
 		FileSystem::restart(checksumFeed);
 	else if(fs_numServerPaks && !fs_reordered)
 		FileSystem::reorderPurePaks();

@@ -13,6 +13,7 @@ public:
 	static void addCgameCommand( const char *cmdName );
 	static void addReliableCommand(const char *cmd, bool isDisconnectCmd = false);
 	static void loadMap( const char *mapname );
+	static void pumpEvents();	// keeps the window alive during long work
 	static void getGlconfig( glconfig_t *glconfig );
 	static void getGameState( gameState_t *gs );
 	static void getCurrentSnapshotNumber( int *snapshotNumber, int *serverTime );

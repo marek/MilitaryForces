@@ -1601,6 +1601,7 @@ Touch all images to make sure they are resident
 */
 void RE_EndRegistration( ) {
 	R_DelayImages( false );
+	R_FreeCompressorPictures();
 	R_IssuePendingRenderCommands();
 	R_SendAllLateImages();
 	if (!ri.Sys_LowPhysicalMemory()) {
@@ -1645,6 +1646,7 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.LoadWorld = RE_LoadWorldMap;
 	re.SetWorldVisData = RE_SetWorldVisData;
 	re.EndRegistration = RE_EndRegistration;
+	re.LoadNextImage = R_LoadNextPending;
 
 	re.BeginFrame = RE_BeginFrame;
 	re.EndFrame = RE_EndFrame;

@@ -64,6 +64,8 @@ struct image_s {
 	int			frameUsed;			// for texture usage in frame statistics
 
 	bool		pending;			// the file is not loaded yet, see tr_image_pending.cpp
+	bool		shrunk;				// smaller than the file
+	bool		lightScaled;		// the picture about to be uploaded is through R_LightScaleTexture
 
 	int			internalFormat;
 
@@ -199,7 +201,8 @@ struct ddsInfo_t {
 	int		width, height, levels;
 	GLenum	format;
 	int		start;		// file offset of the largest level
-	bool	saved = false;	// from the texture cache: r_picmip is already applied to the levels
+	bool	saved = false;	// from the texture cache
+	int		skipped = 0;	// largest levels left out
 };
 inline constexpr int DDS_HEAD = 148;	// bytes at the start of the file that R_ReadDDSInfo needs
 bool R_ReadDDSInfo( const char *filename, const byte *file, long len, ddsInfo_t *dds );

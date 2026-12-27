@@ -119,10 +119,11 @@ namespace
 	int poolWorkers = 0;
 
 	// keep one for the main thread
-	int wantedWorkers()
+	int wantedWorkers( bool allCores )
 	{
 		const int spare = static_cast<int>( std::thread::hardware_concurrency() ) - 1;
-		return std::clamp( workers ? workers->asInt() : 0, 0, std::clamp( spare, 0, Jobs::mostThreads - 1 ) );
+		const int asked = workers ? workers->asInt() : 0;
+		return std::clamp( allCores && asked ? spare : asked, 0, std::clamp( spare, 0, Jobs::mostThreads - 1 ) );
 	}
 }
 
@@ -154,9 +155,9 @@ void Jobs::printLater( const char* text )
 	printed.emplace_back( text );
 }
 
-void Jobs::forEach( int count, const std::function<void( int )>& work )
+void Jobs::forEach( int count, const std::function<void( int )>& work, bool allCores )
 {
-	const int wanted = wantedWorkers();
+	const int wanted = wantedWorkers( allCores );
 	if( wanted != poolWorkers )
 	{
 		shutdown();

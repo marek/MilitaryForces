@@ -51,16 +51,21 @@ void CGame::loadingRefresh( bool force ) {
 	}
 	cg.infoLoadRefreshTime = now;
 
+	ClientHost::pumpEvents();
+
 	Screen::updateScreen();
 }
 
-void CGame::loadingString( const char *s ) {
+void CGame::loadingString( const char *s, const char *part ) {
+	CGame::loadPictures();
 	Q_strncpyz( cg.infoScreenText, s, sizeof( cg.infoScreenText ) );
+	Q_strncpyz( cg.infoLoadPart, part, sizeof( cg.infoLoadPart ) );
 
 	CGame::loadingRefresh( false );
 }
 
 void CGame::loadingStage( const char *s, float start, float end ) {
+	CGame::loadPictures();
 	Q_strncpyz( cg.infoScreenText, s, sizeof( cg.infoScreenText ) );
 	cg.infoLoadStart = start;
 	cg.infoLoadEnd = end;
@@ -70,11 +75,24 @@ void CGame::loadingStage( const char *s, float start, float end ) {
 }
 
 void CGame::loadingStep( int done, int total ) {
+	CGame::loadPictures();
 	if ( total > 0 ) {
 		cg.infoLoadFraction = cg.infoLoadStart + ( cg.infoLoadEnd - cg.infoLoadStart ) * done / total;
 	}
 
 	CGame::loadingRefresh( false );
+}
+
+
+// loads the pictures of the step on the screen, before the next step takes its place
+void CGame::loadPictures() {
+	bool converting;
+
+	while ( refExport.LoadNextImage( &converting ) ) {
+		Q_strncpyz( cg.infoLoadPart, converting ? ": converting textures" : ": textures", sizeof( cg.infoLoadPart ) );
+		CGame::loadingRefresh( false );
+	}
+	cg.infoLoadPart[0] = 0;
 }
 
 
@@ -100,7 +118,7 @@ void CGame::drawInformation( ) {
 
 	// va() gets used again below
 	char stage[MAX_STRING_CHARS];
-	Com_sprintf( stage, sizeof( stage ), loading ? "Loading %s" : "Joining the game", cg.infoScreenText );
+	Com_sprintf( stage, sizeof( stage ), loading ? "Loading %s%s" : "Joining the game", cg.infoScreenText, cg.infoLoadPart );
 
 	UserInterface::getInstance().drawLoadingScreen( stage, loading ? cg.infoLoadFraction : 1.0f );
 }

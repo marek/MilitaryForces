@@ -95,6 +95,7 @@ refexport_t *GetRefAPI( int apiVersion, refimport_t *rimp ) {
 	re.LoadWorld = RN_LoadWorld;
 	re.SetWorldVisData = RN_SetWorldVisData;
 	re.EndRegistration = RN_EndRegistration;
+	re.LoadNextImage = []( bool * ) { return false; };
 	re.ClearScene = RN_ClearScene;
 	re.AddRefEntityToScene = RN_AddRefEntityToScene;
 	re.AddPolyToScene = RN_AddPolyToScene;

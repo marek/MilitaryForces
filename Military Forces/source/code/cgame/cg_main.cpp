@@ -999,12 +999,6 @@ void CGame::registerGraphics( ) {
 	cgs.media.burnMarkShader = refExport.RegisterShader( "gfx/damage/burn_med_mrk" );
 	cgs.media.charredShader = refExport.RegisterShader( "effects/burnt_out" );
 
-	// default shadows (one per class of vehicle - remember that vehicles can specify their own shadows if perferred)
-	for( i = 0; i < MF_MAX_CATEGORIES; i ++ )
-	{
-		cgs.media.shadowMarkShader[i] = refExport.RegisterShader( va( "%sshadow", cat_fileRef[i] ) );
-	}
-
 	// register the inline models
 	cgs.numInlineModels = CollisionModel::numInlineModels();
 	for ( i = 1 ; i < cgs.numInlineModels ; i++ ) {
@@ -1974,6 +1968,8 @@ void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum ) {
 	Weather::load();
 	RunwayLights::load();
 
+
+	CGame::loadPictures();
 
 	// remove the last loading update
 	cg.infoScreenText[0] = 0;

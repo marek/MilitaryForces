@@ -2333,22 +2333,28 @@ void RB_DrawRanges();
 
 image_t *R_CreateImage2( const char *name, byte *pic, int width, int height, GLenum picFormat, int numMips, imgType_t type, imgFlags_t flags, int internalFormat, image_t *made = nullptr );
 image_t *R_NewImage( const char *name, imgType_t type, imgFlags_t flags );
-image_t *R_ImageFromPicture( const char *name, byte *pic, int width, int height, GLenum picFormat, int numMips, imgType_t type, imgFlags_t flags, image_t *made );
+image_t *R_ImageFromPicture( const char *name, byte *pic, int width, int height, GLenum picFormat, int numMips, imgType_t type, imgFlags_t flags, image_t *made, int wholeWidth = 0, int wholeHeight = 0 );
 bool R_LoadWholeImage( image_t *image );
 bool R_DecodePicture( const char *fileName, byte **pic, int *width, int *height );
+void R_ShrinkPicture( byte *pic, int *width, int *height, imgType_t type, imgFlags_t flags );
+void R_LightScalePicture( byte *pic, int width, int height, image_t *image );
 void R_SetImageDetail( image_t *image );
 image_t *R_DelayImage( const char *name, imgType_t type, imgFlags_t flags );
 void R_DelayImages( bool delay );
+bool R_LoadNextPending( bool *converts );
 void R_LoadPendingImages();
 void R_LoadShaderImages( const struct shader_s *shader );
 void R_ForgetPendingImages();
 bool R_FindPictureFile( const char *name, char *fileName, int size );
 uint32_t R_ImageSettingsKey( imgType_t type, imgFlags_t flags );
+int R_LevelsLeftOut( int width, int height );
 image_t *R_LoadCachedImage( const char *name, imgType_t type, imgFlags_t flags, image_t *made );
+bool R_IsSavedImage( const image_t *image );
 void R_SaveCachedImage( const image_t *image );
 
 byte *R_CompressPicture( const byte *pic, int width, int height, bool mipmap, GLenum format, int *numLevels );
 void R_ShutdownCompressor();
+void R_FreeCompressorPictures();
 
 /*
 ============================================================

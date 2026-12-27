@@ -15,7 +15,7 @@ namespace
 	class Painting : public Layer
 	{
 	public:
-		explicit Painting( const Json &l ) : picture_{ std::string( l["picture"].text() ) + ".jpg" } {}
+		explicit Painting( const Json &l ) : picture_{ std::string( l["picture"].text() ) + ".png" } {}
 		void draw( Canvas &c, double, const scene_t & ) const override { c.painting( picture_.key() ); }
 		void wants( std::vector<pictureWanted_t> &all ) const override { all.push_back( picture_ ); }
 
@@ -43,7 +43,7 @@ namespace
 				picture_.name = std::string( l["cut"].text() ) + ".png";
 				return;
 			}
-			picture_.name = std::string( l["picture"].text() ) + ".jpg";
+			picture_.name = std::string( l["picture"].text() ) + ".png";
 			for( const Json &point : l["outline"].list() )
 				picture_.outline.push_back( point.numbers<2>() );
 			const two_t dark = l["dark"].numbers<2>();
@@ -421,7 +421,7 @@ namespace Backdrop
 		for( const Json &l : data["layers"].list() )
 		{
 			if( l["kind"].text() == "painting" && scene->painting.empty() )
-				scene->painting = std::string( l["picture"].text() ) + ".jpg";
+				scene->painting = std::string( l["picture"].text() ) + ".png";
 			std::unique_ptr<Layer> layer = newLayer( l, *scene );
 			if( !layer )
 				return nullptr;

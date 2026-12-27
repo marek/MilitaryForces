@@ -625,6 +625,7 @@ struct cg_t {
 
 	// information screen text during loading
 	char		infoScreenText[MAX_STRING_CHARS];
+	char		infoLoadPart[32];
 	float		infoLoadFraction;
 	float		infoLoadStart;
 	float		infoLoadEnd;
@@ -1754,9 +1755,10 @@ public:
 	static LocalEntity *smokePuff( const vec3_t p, const vec3_t vel, float radius, float r, float g, float b, float a, float duration, int startTime, int fadeInTime, leFlag_t leFlags, qhandle_t hShader );
 	static LocalEntity *makeExplosion( vec3_t origin, vec3_t dir, qhandle_t hModel, qhandle_t shader, int offset, int duration, bool isSprite );
 	static void processSnapshots( );
-	static void loadingString( const char *s );
+	static void loadingString( const char *s, const char *part = "" );
 	static void loadingStage( const char *s, float start, float end );
 	static void loadingStep( int done, int total );
+	static void loadPictures();
 	static void drawInformation( );
 	static void placeFixedCamera();
 	static void drawOldTourneyScoreboard( );

@@ -60,6 +60,9 @@ struct refexport_t {
 	// them to be loaded into card memory
 	void	(*EndRegistration)( );
 
+	// loads one of the map's pictures, false = all are done
+	bool	(*LoadNextImage)( bool *converting );
+
 	// a scene is built up by calls to R_ClearScene and the various R_Add functions.
 	// Nothing is drawn until R_RenderScene is called.
 	void	(*ClearScene)( );

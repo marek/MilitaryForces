@@ -359,6 +359,11 @@ ClientHost::loadMap
 Just adds default parameters that cgame doesn't need to know about
 ====================
 */
+void ClientHost::pumpEvents()
+{
+	IN_PumpEvents();
+}
+
 void ClientHost::loadMap( const char *mapname ) 
 {
 	int		checksum;

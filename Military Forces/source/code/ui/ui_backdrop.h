@@ -269,7 +269,7 @@ namespace Backdrop
 	};
 
 	inline constexpr const char *SOFT_PICTURES[] = { "puff.png", "glow.png" };
-	inline constexpr const char *FUEL_PICTURES[] = { "fuel_smoke.png", "fuel_ball.jpg", "fuel_flames.jpg" };
+	inline constexpr const char *FUEL_PICTURES[] = { "fuel_smoke.png", "fuel_ball.png", "fuel_flames.png" };
 
 	// nullptr = unknown type
 	std::unique_ptr<scene_t> newScene( const Json &data );

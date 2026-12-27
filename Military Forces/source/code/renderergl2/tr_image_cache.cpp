@@ -25,7 +25,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <zlib.h>
 
 inline constexpr uint32_t CACHE_MAGIC = 0x4354464d;		// the characters "MFTC"
-inline constexpr uint32_t CACHE_VERSION = 2;			// raise when picture preparation changes
+inline constexpr uint32_t CACHE_VERSION = 3;			// raise when picture preparation changes
 
 struct cacheHeader_t
 {
@@ -114,6 +114,21 @@ static bool R_ReadPictureKey( const char *name, cacheHeader_t *header )
 }
 
 
+// number of largest levels to skip, negative = the file has too few levels
+static int R_LevelsToSkip( const cacheHeader_t &header, imgFlags_t flags )
+{
+	const int width = NextPowerOfTwo( header.width ), height = NextPowerOfTwo( header.height );
+	const int side = std::max( width, height );
+	int wanted = ( flags & IMGFLAG_PICMIP ) ? R_LevelsLeftOut( width, height ) : 0, made = 0;
+
+	while ( ( side >> wanted ) > glConfig.maxTextureSize )
+		wanted++;
+	while ( ( side >> made ) > std::max( header.uploadWidth, header.uploadHeight ) )
+		made++;
+	return std::min( wanted - made, header.numLevels - 1 );
+}
+
+
 static bool skipCache;		// true while a picture with a damaged cache file is made again
 
 
@@ -130,12 +145,17 @@ image_t *R_LoadCachedImage( const char *name, imgType_t type, imgFlags_t flags, 
 	if ( !R_ReadPictureKey( name, &now ) || now.sourceLength != header.sourceLength || now.sourceKey != header.sourceKey )
 		return nullptr;
 
+	const int skipped = R_LevelsToSkip( header, flags );
+	if ( skipped < 0 )
+		return nullptr;
+
 	BackgroundReads::Handle file = ri.FS_ReadSavedLater( R_CacheFileName( name ), sizeof( header ), header.dataLength );
 	if ( !file )
 		return nullptr;
 
-	const ddsInfo_t levels = { .width = header.uploadWidth, .height = header.uploadHeight, .levels = header.numLevels, .format = header.format, .start = 0, .saved = true };
-	image_t *image = R_CreateImage2( name, nullptr, header.uploadWidth, header.uploadHeight, header.format, header.numLevels, type, flags & ~IMGFLAG_PICMIP, 0, made );
+	const ddsInfo_t levels = { .width = header.uploadWidth, .height = header.uploadHeight, .levels = header.numLevels, .format = header.format, .start = 0, .saved = true, .skipped = skipped };
+	image_t *image = R_CreateImage2( name, nullptr, std::max( header.uploadWidth >> skipped, 1 ), std::max( header.uploadHeight >> skipped, 1 ), header.format,
+		header.numLevels - skipped, type, flags & ~IMGFLAG_PICMIP, 0, made );
 	image->flags = flags;
 	image->width = header.width;
 	image->height = header.height;
@@ -152,9 +172,15 @@ void R_LoadAgain( image_t *image )
 }
 
 
+bool R_IsSavedImage( const image_t *image )
+{
+	return R_CacheMayHold( image->flags ) && R_CacheHoldsFormat( image->internalFormat ) && R_DriverMayCompress( image->width, image->height );
+}
+
+
 void R_SaveCachedImage( const image_t *image )
 {
-	if ( !R_CacheMayHold( image->flags ) || !R_CacheHoldsFormat( image->internalFormat ) || !R_DriverMayCompress( image->width, image->height ) )
+	if ( !R_IsSavedImage( image ) )
 		return;
 
 	cacheHeader_t header = {};

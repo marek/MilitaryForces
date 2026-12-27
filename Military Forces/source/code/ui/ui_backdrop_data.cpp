@@ -106,8 +106,8 @@ namespace Backdrop
 		std::map<std::string, int> skins;
 		for( const auto &[name, data] : all["skins"].members() )
 		{
-			const std::vector<byte> jpeg = fromBase64( data.text() );
-			skins[name] = refExport.backdrop.Skin( jpeg.data(), static_cast<int>( jpeg.size() ) );
+			const std::vector<byte> skin = fromBase64( data.text() );
+			skins[name] = refExport.backdrop.Skin( skin.data(), static_cast<int>( skin.size() ) );
 		}
 		for( const auto &[name, data] : all["shapes"].members() )
 		{

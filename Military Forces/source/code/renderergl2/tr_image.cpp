@@ -25,6 +25,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "tr_dsa.h"
 
 #include <zlib.h>
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <limits>
 
 static byte			 s_intensitytable[256];
 static unsigned char s_gammatable[256];
@@ -539,6 +543,60 @@ void R_LightScaleTexture (byte *in, int inwidth, int inheight, bool only_gamma )
 }
 
 
+// for a worker thread, Upload32 then skips it. A picture that is resized first is left to Upload32
+void R_LightScalePicture( byte *pic, int width, int height, image_t *image )
+{
+	if ( image->type != IMGTYPE_COLORALPHA || !( image->flags & IMGFLAG_MIPMAP ) || ( image->flags & IMGFLAG_NOLIGHTSCALE )
+		|| width != NextPowerOfTwo( width ) || height != NextPowerOfTwo( height ) || std::max( width, height ) > glConfig.maxTextureSize )
+		return;
+	R_LightScaleTexture( pic, width, height, false );
+	image->lightScaled = true;
+}
+
+
+// powf( light, 1 / 2.2 ) * 255 from a table, powf is too slow for 4096 textures
+class SrgbByte
+{
+public:
+	SrgbByte()
+	{
+		// least_[b] = lowest light that gives b. Positive floats sort like their bits
+		for ( int b = 0; b < 256; b++ )
+		{
+			uint32_t below = 0, above = std::bit_cast<uint32_t>( 2.0f );
+			while ( below < above )
+			{
+				const uint32_t middle = below + ( above - below ) / 2;
+				if ( static_cast<int>( powf( std::bit_cast<float>( middle ), 1.0f / 2.2f ) * 255.0f ) >= b )
+					above = middle;
+				else
+					below = middle + 1;
+			}
+			least_[b] = std::bit_cast<float>( above );
+		}
+		least_[256] = std::numeric_limits<float>::max();
+		for ( int step = 0, b = 0; step <= STEPS; step++ )
+		{
+			while ( least_[b + 1] <= static_cast<float>( step ) / STEPS )
+				b++;
+			first_[step] = static_cast<byte>( b );
+		}
+	}
+
+	byte operator()( float light ) const
+	{
+		int b = first_[std::min( static_cast<int>( light * STEPS ), STEPS )];
+		while ( least_[b + 1] <= light )
+			b++;
+		return static_cast<byte>( b );
+	}
+
+private:
+	static constexpr int STEPS = 4096;
+	float	least_[257];
+	byte	first_[STEPS + 1];
+};
+
 /*
 ================
 R_MipMapsRGB
@@ -552,15 +610,14 @@ static void R_MipMapsRGB( byte *in, int inWidth, int inHeight)
 	int x, y, c, stride;
 	const byte *in2;
 	float total;
-	static float downmipSrgbLookup[256];
-	static int downmipSrgbLookupSet = 0;
+	static const std::array<float, 256> downmipSrgbLookup = [] {
+		std::array<float, 256> light;
+		for (int i = 0; i < 256; i++)
+			light[i] = powf(i / 255.0f, 2.2f) * 0.25f;
+		return light;
+	}();
+	static const SrgbByte srgbByte;
 	byte *out = in;
-
-	if (!downmipSrgbLookupSet) {
-		for (x = 0; x < 256; x++)
-			downmipSrgbLookup[x] = powf(x / 255.0f, 2.2f) * 0.25f;
-		downmipSrgbLookupSet = 1;
-	}
 
 	if (inWidth == 1 && inHeight == 1)
 		return;
@@ -570,7 +627,7 @@ static void R_MipMapsRGB( byte *in, int inWidth, int inHeight)
 			for (c = 3; c; c--, in++) {
 				total  = (downmipSrgbLookup[*(in)] + downmipSrgbLookup[*(in + 4)]) * 2.0f;
 
-				*out++ = static_cast<byte>(powf(total, 1.0f / 2.2f) * 255.0f);
+				*out++ = srgbByte(total);
 			}
 			*out++ = (*(in) + *(in + 4)) >> 1; in += 5;
 		}
@@ -588,7 +645,7 @@ static void R_MipMapsRGB( byte *in, int inWidth, int inHeight)
 				total = downmipSrgbLookup[*(in)]  + downmipSrgbLookup[*(in + 4)]
 				      + downmipSrgbLookup[*(in2)] + downmipSrgbLookup[*(in2 + 4)];
 
-				*out++ = static_cast<byte>(powf(total, 1.0f / 2.2f) * 255.0f);
+				*out++ = srgbByte(total);
 			}
 
 			*out++ = (*(in) + *(in + 4) + *(in2) + *(in2 + 4)) >> 2; in += 5, in2 += 5;
@@ -806,7 +863,7 @@ static void RawImage_SwizzleRA( byte *data, int width, int height )
 }
 
 
-static int R_LevelsLeftOut( int width, int height )
+int R_LevelsLeftOut( int width, int height )
 {
 	int left = r_picmip->asInt();
 
@@ -816,6 +873,23 @@ static int R_LevelsLeftOut( int width, int height )
 			left++;
 	}
 	return left;
+}
+
+// halves the picture until it fits r_maxTextureSize, thread safe
+void R_ShrinkPicture( byte *pic, int *width, int *height, imgType_t type, imgFlags_t flags )
+{
+	if ( !( flags & IMGFLAG_PICMIP ) || *width != NextPowerOfTwo( *width ) || *height != NextPowerOfTwo( *height ) )
+		return;
+
+	for ( int left = R_LevelsLeftOut( *width, *height ); left > 0; left-- )
+	{
+		if ( type == IMGTYPE_NORMAL || type == IMGTYPE_NORMALHEIGHT )
+			R_MipMapNormalHeight( pic, pic, *width, *height, false );
+		else
+			R_MipMapsRGB( pic, *width, *height );
+		*width = std::max( 1, *width >> 1 );
+		*height = std::max( 1, *height >> 1 );
+	}
 }
 
 /*
@@ -1238,8 +1312,9 @@ static void Upload32(byte *data, int x, int y, int width, int height, GLenum pic
 
 		if (type == IMGTYPE_COLORALPHA)
 		{
-			if (!(flags & IMGFLAG_NOLIGHTSCALE) && (scaled || mipmap))
+			if (!(flags & IMGFLAG_NOLIGHTSCALE) && (scaled || mipmap) && !image->lightScaled)
 				R_LightScaleTexture(data, width, height, !mipmap);
+			image->lightScaled = false;
 		}
 
 		if (glRefConfig.swizzleNormalmap && (type == IMGTYPE_NORMAL || type == IMGTYPE_NORMALHEIGHT))
@@ -1349,7 +1424,7 @@ image_t *R_CreateImage2( const char *name, byte *pic, int width, int height, GLe
 	if (!internalFormat)
 	{
 		const bool normalMap = type == IMGTYPE_NORMAL || type == IMGTYPE_NORMALHEIGHT;	// RGTC stores the two channels of a normal map well
-		const imgFlags_t whole = normalMap || R_DriverMayCompress(width, height) ? IMGFLAG_NONE : IMGFLAG_NO_COMPRESSION;
+		const imgFlags_t whole = normalMap || image->shrunk || R_DriverMayCompress(width, height) ? IMGFLAG_NONE : IMGFLAG_NO_COMPRESSION;
 		internalFormat = RawImage_GetFormat(pic, width * height, picFormat, isLightmap, image->type, image->flags | whole);
 	}
 
@@ -1584,11 +1659,12 @@ bool R_DecodePicture( const char *fileName, byte **pic, int *width, int *height 
 
 
 // must include every setting that affects the upload, or the cache returns outdated images
+// not the size limit, smaller sizes are lower levels of the cached image
 uint32_t R_ImageSettingsKey( imgType_t type, imgFlags_t flags )
 {
 	const int settings[] = {
 		type, flags, glConfig.maxTextureSize, glConfig.textureCompression, glRefConfig.textureCompression, glRefConfig.swizzleNormalmap,
-		r_ext_compressed_textures->asInt(), r_picmip->asInt(), glRefConfig.pictureSideMost, r_colorMipLevels->asInt(),
+		r_ext_compressed_textures->asInt(), r_colorMipLevels->asInt(),
 		r_parallaxMapping->asInt()
 	};
 	uint32_t key = crc32( 0, reinterpret_cast<const Bytef *>( settings ), sizeof( settings ) );
@@ -1727,7 +1803,9 @@ static imgFlags_t R_FlagsOfLevels( int width, int height, int levels, imgFlags_t
 
 static int R_LevelsLeftOut( const ddsInfo_t &dds, imgFlags_t flags )
 {
-	return ( flags & IMGFLAG_PICMIP ) && !dds.saved ? std::clamp( R_LevelsLeftOut( dds.width, dds.height ), 0, dds.levels - 1 ) : 0;
+	if ( dds.saved )
+		return dds.skipped;
+	return ( flags & IMGFLAG_PICMIP ) ? std::clamp( R_LevelsLeftOut( dds.width, dds.height ), 0, dds.levels - 1 ) : 0;
 }
 
 static image_t *R_CreateImageFromDDS( const char *name, imgType_t type, imgFlags_t flags )
@@ -1958,14 +2036,20 @@ bool R_LoadWholeImage( image_t *image )
 }
 
 
-// frees pic
-image_t *R_ImageFromPicture( const char *name, byte *pic, int width, int height, GLenum picFormat, int picNumMips, imgType_t type, imgFlags_t flags, image_t *made )
+// frees pic. wholeWidth, wholeHeight = size of the file
+image_t *R_ImageFromPicture( const char *name, byte *pic, int width, int height, GLenum picFormat, int picNumMips, imgType_t type, imgFlags_t flags, image_t *made, int wholeWidth, int wholeHeight )
 {
 	if (picFormat != GL_RGBA8 && picFormat != GL_SRGB8_ALPHA8_EXT)
 		flags = R_FlagsOfLevels(width, height, picNumMips, flags);
 
+	if ( made )
+		made->shrunk = wholeWidth > width || wholeHeight > height;
 	image_t *image = R_CreateImage2( name, pic, width, height, picFormat, picNumMips, type, flags, 0, made );
 	ri.Free( pic );
+	if ( wholeWidth && wholeHeight ) {
+		image->width = wholeWidth;
+		image->height = wholeHeight;
+	}
 	if ( picFormat == GL_RGBA8 ) {
 		R_SaveCachedImage( image );
 	}

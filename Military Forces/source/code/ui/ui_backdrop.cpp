@@ -18,7 +18,7 @@ namespace
 	constexpr double GRAIN = .09, GRAIN_FPS = 24;
 	constexpr int GRAIN_SIZE = 512;
 	constexpr double LONGEST_FRAME = .25;				// seconds, a longer pause between frames counts as this much so that the scene does not jump
-	constexpr const char *GRAIN_PICTURE = "grain.jpg";
+	constexpr const char *GRAIN_PICTURE = "grain.png";
 	constexpr const char *FOLDER = "menu/backdrop/";
 
 	enum class state_t { UNKNOWN, READY, MISSING };

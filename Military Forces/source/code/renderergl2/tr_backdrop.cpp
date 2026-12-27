@@ -295,7 +295,10 @@ namespace
 	int newPicture( const char *file, const backdropCut_t *cutOut, bool plain )
 	{
 		void *data;
-		const long length = tr.registered && start() ? ri.FS_ReadFile( file, &data ) : 0;
+		char found[MAX_QPATH];
+		if( !tr.registered || !start() || !R_FindPictureFile( file, found, sizeof( found ) ) )
+			return 0;
+		const long length = ri.FS_ReadFile( found, &data );
 		if( length <= 0 )
 			return 0;
 
@@ -310,7 +313,7 @@ namespace
 			place = pictures.emplace( pictures.end() );
 		*place = picture_t{};
 		place->used = true;
-		place->coming = std::async( std::launch::async, decode, std::string( file ), std::move( bytes ), std::move( outline ),
+		place->coming = std::async( std::launch::async, decode, std::string( found ), std::move( bytes ), std::move( outline ),
 			cutOut ? cutOut->solid : 0.0f, cutOut ? cutOut->clear : 1.0f, plain );
 		place->plain = plain;
 		return static_cast<int>( place - pictures.begin() ) + 1;
@@ -378,15 +381,20 @@ namespace
 		return picture ? picture->texture : 0;
 	}
 
-	int newSkin( const byte *jpeg, int length )
+	constexpr byte PNG_FIRST_BYTE = 0x89;
+
+	int newSkin( const byte *file, int length )
 	{
 		if( !tr.registered || !start() )
 			return 0;
 		byte *pixels = nullptr;
 		int w, h;
-		pictureFile_t given = { const_cast<byte *>( jpeg ), length };
+		pictureFile_t given = { const_cast<byte *>( file ), length };
 		R_GivePicture( &given );
-		R_LoadJPG( "a backdrop skin", &pixels, &w, &h );
+		if( length > 0 && file[0] == PNG_FIRST_BYTE )
+			R_LoadPNG( "a backdrop skin", &pixels, &w, &h );
+		else
+			R_LoadJPG( "a backdrop skin", &pixels, &w, &h );
 		R_GivePicture( nullptr );
 		if( !pixels )
 			return 0;
