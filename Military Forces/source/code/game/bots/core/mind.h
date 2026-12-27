@@ -21,7 +21,7 @@ struct Steering
 	float	cruise = 0;	// the height a plane wants to fly at
 	float	wantHeight = 0;	// a helicopter's height above ground; negative means set down
 	float	standoff = 0;	// the distance to keep from the place steered for
-	vec3_t	course = { 0, 0, 0 };	// the direction a surface vehicle or a soldier wants to go
+	vec3_t	course = { 0, 0, 0 };	// the direction a surface vehicle or an LQM wants to go
 	int		mode = 0;	// a helicopter's manner of moving
 	bool	hold = false;	// stop here
 	bool	wait = false;	// sit on the ground
@@ -32,7 +32,7 @@ struct Steering
 	float	yawError = 0;	// found by the controller: how far the nose is off the wanted heading
 };
 
-// Which step drives the controls this frame. Take-off, the last of a landing, and a soldier boarding or riding work
+// Which step drives the controls this frame. Take-off, the last of a landing, and an LQM boarding or riding work
 // the controls themselves; then the flying and driving steps stay out of it.
 struct Controls
 {
@@ -77,7 +77,7 @@ struct Bots::Mind
 	bool							boat = false;
 	GameEntity*						target = nullptr;	// a vehicle to board, or a walker to pick up
 	float							targetDist = 0;
-	int								nearPad = -1;	// a soldier's nearest pad
+	int								nearPad = -1;	// an LQM's nearest pad
 	float							nearPadDist = 0;
 
 	bool landed() const { return (ps.ONOFF & OO_LANDED) != 0; }

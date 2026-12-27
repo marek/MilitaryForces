@@ -5,7 +5,7 @@
 
 using behavior::Status;
 
-// A soldier on foot wants a vehicle: the conditions and steps of the infantry tree. The conditions are here; the
+// An LQM on foot wants a vehicle: the conditions and steps of the infantry tree. The conditions are here; the
 // steps are in boarding.cpp and walking.cpp, the tree and the rider in tree.cpp.
 struct InfantryTasks
 {

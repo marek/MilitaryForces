@@ -62,7 +62,7 @@ int Bots::count()
 	return static_cast<int>( std::count_if( states_.begin(), states_.end(), []( const State& s ) { return s.active; } ) );
 }
 
-// the kind of vehicle, as an index into the per-kind tallies: plane, helicopter, ground, boat, soldier
+// the kind of vehicle, as an index into the per-kind tallies: plane, helicopter, ground, boat, LQM
 int Bots::kindOf( int vehicle )
 {
 	const unsigned int cat = availableVehicles[vehicle].cat;
@@ -659,9 +659,6 @@ void Bots::followPlan( GameEntity* ent, State& bot )
 	}
 }
 
-// Fuel (Marek, 2026-10-08): a plane with no pad it can land on on this map keeps a quarter tank, since it cannot
-// refuel there and no plane can pick up a supply drop. Nothing else gets free fuel: a plane that can land does,
-// ground vehicles and helicopters go back to a pad or are supplied by helicopter, boats are supplied.
 // Out of fuel and going nowhere, away from anything that would fill the tank: a person gives the vehicle up and takes
 // another, rather than sitting there for the rest of the game
 bool Bots::giveUpStranded( GameEntity* ent, State& bot )

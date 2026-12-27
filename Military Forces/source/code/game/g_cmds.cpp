@@ -1674,10 +1674,10 @@ void Rider_Leave( GameEntity *ent, bool forced )
 	Game::rider_SetVehicle( ent->s.number, client->vehicle_ );
 	const int clientNum = ent->s.number;
 	switch_vehicle( ent );
-	// the switch made a new entity for the soldier
-	GameEntity* soldier = theLevel.getEntity( clientNum );
-	if( jumpHurt > 0.0f && soldier && soldier->client_ && soldier->health_ > 0 )
-		Game::damage( soldier, nullptr, soldier, nullptr, nullptr, std::max( 1, static_cast<int>( jumpHurt * availableVehicles[soldier->client_->vehicle_].maxhealth ) ),
+	// the switch made a new entity for the LQM
+	GameEntity* lqm = theLevel.getEntity( clientNum );
+	if( jumpHurt > 0.0f && lqm && lqm->client_ && lqm->health_ > 0 )
+		Game::damage( lqm, nullptr, lqm, nullptr, nullptr, std::max( 1, static_cast<int>( jumpHurt * availableVehicles[lqm->client_->vehicle_].maxhealth ) ),
 			DAMAGE_NO_PROTECTION, MOD_FALLING, CAT_ANY );}
 
 /*
@@ -1907,8 +1907,8 @@ void Cmd_Eject_f( GameEntity *ent )
 	else if( parked ) 
 	{
 		// step out beside the vehicle, on whichever side has open ground to stand on: right, left, behind, in front.
-		// (a spot inside a slope or wall would leave the soldier stuck, or pushed far up out of it)
-		const completeVehicleData_t& soldier = availableVehicles[infantry];
+		// (a spot inside a slope or wall would leave the LQM stuck, or pushed far up out of it)
+		const completeVehicleData_t& lqm = availableVehicles[infantry];
 		Vec3 forward, right, yawOnly;
 		yawOnly = Vec3( 0, client->ps_.vehicleAngles[YAW], 0 );
 		AngleVectors( yawOnly, forward, right, nullptr );
@@ -1924,7 +1924,7 @@ void Cmd_Eject_f( GameEntity *ent )
 			bottom = top;
 			top[2] += lift;
 			bottom[2] -= drop;
-			GameHost::trace( &tr, top, soldier.mins, soldier.maxs, bottom, ent->s.number, MASK_PLAYERSOLID, false );
+			GameHost::trace( &tr, top, lqm.mins, lqm.maxs, bottom, ent->s.number, MASK_PLAYERSOLID, false );
 			if( !tr.startsolid && !tr.allsolid && tr.fraction < 1.0f ) 
 			{
 				VectorCopy( tr.endpos, client->ps_.origin );

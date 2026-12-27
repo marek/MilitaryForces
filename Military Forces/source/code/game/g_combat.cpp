@@ -212,7 +212,7 @@ void Game::damage( GameEntity *targ, GameEntity *inflictor, GameEntity* attacker
 		float	mass;
 
 		mass = 200;
-		// A hit throws a ground vehicle by its weight: the figure above is a soldier's, a tenth of a tonne. A
+		// A hit throws a ground vehicle by its weight: the figure above is an LQM's, a tenth of a tonne. A
 		// shell that sends a buggy skidding barely rocks a tank
 		const float shoved = Game::shovableMass( targ->s.number );
 		if( shoved > 0 )

@@ -4,7 +4,7 @@ behavior::Tree<Bots::Mind> InfantryTasks::build()
 {
 	behavior::Tree<Mind> t;
 
-	const auto* act = t.selector( "soldier", {
+	const auto* act = t.selector( "lqm", {
 		t.when( "vehicle in reach", rideInReach, t.action( "board", board ) ),
 		t.when( "enemy close", enemyClose, t.action( "shoot", shoot ) ),
 		t.when( "sees a vehicle with a seat", seesRide, t.action( "walk to vehicle", walkToRide ) ),

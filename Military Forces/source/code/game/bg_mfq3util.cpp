@@ -1257,7 +1257,7 @@ void VehicleData::findClipBoxes( const char *clipModel, completeVehicleData_t *v
 	if( veh->numClipBoxes )
 	{
 		// where crew leaving the vehicle stand: on top of the first box, at the spot nearest its middle that is
-		// clear of the other boxes by a soldier's width
+		// clear of the other boxes by an LQM's width
 		constexpr float clearance = 3.0f;
 		const ClipBox& floor = veh->clipBoxes[0];
 		float best = -1.0f;

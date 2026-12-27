@@ -466,6 +466,15 @@ enum LQManimNumber_t {
 	TORSO_AFFIRMATIVE,
 	TORSO_NEGATIVE,
 
+	// not in Quake III. Models without these animations keep the weapon in hand
+	LEGS_CHUTE,			// hanging under the open parachute
+
+	// same order as LEGS_RUN, LEGS_BACK, LEGS_WALKCR
+	TORSO_RUN2,
+	TORSO_BACK2,
+	TORSO_WALKCR2,
+	TORSO_CHUTE,		// reaching up to the parachute straps, then holding them
+
 	MAX_ANIMATIONS,
 
 	LEGS_BACKCR,
@@ -1504,6 +1513,7 @@ inline constexpr int HC_SWINGWING = 64;
 inline constexpr int HC_AMPHIBIOUS = 128;
 inline constexpr int HC_WHEELS = 256; // vehicle has wheels (rather than tracks)
 inline constexpr int HC_WEAPONBAY = 512;
+inline constexpr int HC_VECTORED_THRUST = 1024; // a plane that can turn its nozzles down and hover, see HoverData
 
 // LQM Animations (replace instead of using frame index, and let CG read animation.cfg)
 inline constexpr float LQM_SCALE = 0.14f;
@@ -1517,12 +1527,13 @@ inline constexpr int A_LQM_EJECT = 32;
 inline constexpr int A_LQM_FLY = 64;
 inline constexpr int A_LQM_DIE = 128;
 inline constexpr int A_LQM_CHUTE = 256;			// parachute open
+inline constexpr int A_LQM_NO_AMMO = 512;		// out of ammo, the weapon is put away
 
-// soldier parachute: opens by itself in a long fall
-inline constexpr float LQM_CHUTE_OPEN_SPEED = 260.0f;	// falling faster than this opens it
-inline constexpr float LQM_CHUTE_MIN_HEIGHT = 140.0f;	// no time to open below this
-inline constexpr float LQM_CHUTE_DESCENT = 110.0f;		// sink rate under the canopy
-inline constexpr float LQM_SAFE_LANDING = 320.0f;		// landing faster than this hurts
+// LQM parachute: opens by itself in a long fall
+inline constexpr float LQM_CHUTE_OPEN_SPEED = 260.0f;	// units per second, opens when falling faster than this
+inline constexpr float LQM_CHUTE_MIN_HEIGHT = 140.0f;	// in units, does not open below this height above the ground
+inline constexpr float LQM_CHUTE_DESCENT = 110.0f;		// units per second, sink speed with the open parachute
+inline constexpr float LQM_SAFE_LANDING = 320.0f;		// units per second, landing faster than this causes damage
 #define A_LQM_JUMP				(A_LQM_CROUCH|A_LQM_EJECT)
 
 // this is for the PW_ONOFF_FLAGS

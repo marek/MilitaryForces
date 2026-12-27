@@ -154,6 +154,15 @@ RECHARGE
 ===============================================================================
 */
 
+// standing still on the ground
+static bool isParked( const GameEntity& ent )
+{
+	const playerState_t& ps = ent.client_->ps_;
+	if( availableVehicles[ent.client_->vehicle_].cat & CAT_LQM )
+		return ps.groundEntityNum != ENTITYNUM_NONE && ps.velocity[0] == 0 && ps.velocity[1] == 0;
+	return (ent.ONOFF_ & OO_LANDED) && ps.speed <= 0 && ps.throttle == 0;
+}
+
 void Touch_RechargeTouch::execute( GameEntity *other, trace_t *trace ) 
 {
 	// only clients
@@ -170,12 +179,10 @@ void Touch_RechargeTouch::execute( GameEntity *other, trace_t *trace )
 
 	other->rechargetime_ = theLevel.time_ + ( g_gametype.integer >= GT_TEAM ? 1500 : 1000);
 
-	// no (q3)bots, flying oe dead stuff; speed and throttle have to be zero
+	// no (q3)bots, moving, flying or dead stuff
 	if( other->client_->vehicle_ < 0 ||
-		other->client_->ps_.speed > 0 ||
-		other->client_->ps_.throttle != 0 ||
-		other->health_ <= 0 || 
-		!(other->ONOFF_ & OO_LANDED) ) 
+		other->health_ <= 0 ||
+		!isParked( *other ) ) 
 	{
 		return;
 	}

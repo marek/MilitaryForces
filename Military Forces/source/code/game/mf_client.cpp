@@ -683,12 +683,12 @@ void MF_ClientSpawn( int clientNum, long cs_flags )
 		client->ejectedTime_ = 0;
 	}
 
-	// vehicles start with a little extra that counts down; a soldier starts at a soldier's maximum
-	const bool soldier = vehIndex >= 0 && (availableVehicles[vehIndex].cat & CAT_LQM) != 0;
-	ent->health_ = client->ps_.stats[STAT_HEALTH] = client->ps_.stats[STAT_MAX_HEALTH] + (soldier ? 0 : 25);
+	// vehicles start with a little extra that counts down; an LQM starts at an LQM's maximum
+	const bool lqm = vehIndex >= 0 && (availableVehicles[vehIndex].cat & CAT_LQM) != 0;
+	ent->health_ = client->ps_.stats[STAT_HEALTH] = client->ps_.stats[STAT_MAX_HEALTH] + (lqm ? 0 : 25);
 
-	// a soldier whose spawn point is under a vehicle with a deck appears on that deck, where its crew would stand
-	if( soldier )
+	// an LQM whose spawn point is under a vehicle with a deck appears on that deck, where its crew would stand
+	if( lqm )
 	{
 		for( int i = 1; i <= theLevel.maxclients_; i++ )
 		{

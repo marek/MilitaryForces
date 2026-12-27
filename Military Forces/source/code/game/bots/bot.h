@@ -15,9 +15,10 @@ struct GameClient;
 class Bots
 {
 public:
-	// the game's side: a map starts, a frame runs, bots are added and removed, a bot dies
+	// called by the game: map start, every frame, adding and removing bots, death of a bot
 	static void reset();
 	static void runFrame();
+	static const std::vector<int>& flying() { return flying_; }
 	static int add( int vehicle, const char* team, const char* name );
 	static void remove( int clientNum );
 	static void removeAll();
@@ -26,7 +27,7 @@ public:
 	static bool isBot( int clientNum );
 	static int count();
 	static void onDeath( GameEntity* self, GameEntity* attacker, int meansOfDeath );
-	// someone fired: the bots that hear it are suspicious of the shooter
+	// a shot was fired: bots that hear it become suspicious of the shooter
 	static void onShot( GameEntity* shooter );
 
 	// console commands
@@ -35,11 +36,11 @@ public:
 	static void listCommand();
 	static void treeCommand();
 
-	// what a vehicle is for, and what a bot is trying to do at the moment
+	// Role: main task of a vehicle. Goal: what a bot is trying to do at the moment
 	enum class Role { Fighter, Bomber, AttackHelo, TransportHelo, Tank, AirDefence, Boat, Infantry };
 	enum class Goal { Roam, Attack, Evade, Climb, Hide, Rearm, Capture };
 
-	// who a bot is: each trait from 0 to 1, read from the character file, and how much it likes each kind of vehicle
+	// Personality of a bot, read from the character file. Traits are 0 to 1, prefer is its liking per vehicle kind
 	struct Character
 	{
 		char		name[32];
@@ -54,7 +55,7 @@ public:
 		float		reaction;
 	};
 
-	// how far a bot has noticed another player: not at all, something that gives it away, or seen and watched
+	// How well a bot has noticed another player: not at all, something revealed it, or seen and watched
 	enum class Awareness { Unaware, Suspicious, Aware };
 
 	// where and when another player was last seen, and how aware of it the bot is
@@ -63,20 +64,19 @@ public:
 		vec3_t		position = { 0, 0, 0 };
 		int			time = 0;
 		Awareness	level = Awareness::Unaware;
-		int			awareTime = 0;	// when it was last seen while watched
+		int			awareTime = 0;	// last time it was seen while the bot was Aware, in msec
 	};
 
 	// one bot's thinking for one frame (core/mind.h)
 	struct Mind;
 
-	// everything one bot remembers from frame to frame. Times are level times in milliseconds
-	// going back to a pad for fuel and arms
+	// Going back to a pad for fuel and ammunition. All times in these structs are level times in msec
 	struct Rearm
 	{
-		int		pad = -1;	// the pad it is going to for fuel and arms
-		int		phase = 0;	// survey, approach, final, on the ground
-		// pads given up on, each until a time: a pad found taken is passed over for a while and the next one tried,
-		// and with every pad taken the wish to rearm waits instead of hanging over one pad after another
+		int		pad = -1;	// index of the pad it is going to, -1 = none
+		int		phase = 0;	// 0 = survey, 1 = approach, 2 = final, 3 = on the ground
+		// Pads to skip, each until a time. An occupied pad is skipped for a while and the bot tries the next one.
+		// If all pads are occupied, the bot waits instead of circling over them
 		static constexpr int mostPads = 32;
 		std::array<int, mostPads>	avoidUntil = {};
 
@@ -84,7 +84,7 @@ public:
 		bool avoided( int which, int now ) const { return which >= 0 && which < mostPads && now < avoidUntil[which]; }
 
 		void reset() { *this = {}; }
-		// done with the pad it was going to, keeping in mind the one given up on
+		// forgets the current pad, but keeps the list of pads to skip
 		void letGo()
 		{
 			pad = -1;
@@ -92,88 +92,88 @@ public:
 		}
 	};
 
-	// a plane's landing: the runway, the way down, and whether this map has anywhere to land
+	// landing of a plane
 	struct Landing
 	{
-		float	dir = 1;	// which way along the runway it lands
-		float	run = 3500;	// how long a run-in the terrain allows
-		float	slope = 0.15f;	// the slope of the way down the terrain allows
-		bool	outbound = false;	// flying away from the runway to turn round
-		float	ceiling = 800;	// room above the runway
-		float	offset = 45;	// the lane beside the centre line it lands on
-		float	approachHeight = 0;	// the height to fly on the approach
-		int		gearTime = 0;	// no further gear command before then
-		int		padCheckTime = 0;	// when to look again for a pad this plane can land on
-		bool	canLand = true;	// this map has a pad it can land on
-		int		start = 0;	// when this landing was begun
-		int		giveUp = 0;	// no landing attempt before then
+		float	dir = 1;	// direction along the runway, 1 or -1
+		float	run = 3500;	// length of the approach that the terrain allows, in units
+		float	slope = 0.15f;	// steepest descent the terrain requires, as height per distance
+		bool	outbound = false;	// flying away from the runway to turn around
+		float	ceiling = 800;	// free height above the runway, in units
+		float	offset = 45;	// distance from the centre line where it lands, in units
+		float	approachHeight = 0;	// height to fly at during the approach
+		int		gearTime = 0;	// no gear command before this time
+		int		padCheckTime = 0;	// time to look again for a pad this plane can land on
+		bool	canLand = true;	// the map has a pad this plane can land on
+		int		start = 0;	// time this landing began
+		int		giveUp = 0;	// no landing attempt before this time
 
 		void reset() { *this = {}; }
 	};
 
-	// a plane's take-off: the plan, taxiing to a spot, holding short, giving way
+	// take-off of a plane: planning, taxiing, waiting for others
 	struct Takeoff
 	{
-		int		groundTime = 0;	// when it was last on the ground
-		float	yaw = 0;	// the heading planned for the take-off roll
-		float	departYaw = 0;	// and for the climb out
-		int		planTime = 0;	// the take-off plan holds until then
-		int		taxiTime = 0;	// taxiing to a better spot until then
-		int		holdTime = 0;	// holding short until then
-		int		heldSince = 0;	// waiting on the ground for traffic since then, 0 when not
-		int		holds = 0;	// holds in a row for a run that is short or blocked by the world, so it does not wait for ever
-		vec3_t	taxiSpot = { 0, 0, 0 };	// where it taxis to before rolling
+		int		groundTime = 0;	// last time it was on the ground
+		float	yaw = 0;	// planned direction of the take-off run, in degrees
+		float	departYaw = 0;	// planned direction of the climb after take-off, in degrees
+		int		planTime = 0;	// the plan is valid until this time
+		int		taxiTime = 0;	// taxiing to a better spot until this time
+		int		holdTime = 0;	// waiting before the runway until this time
+		int		heldSince = 0;	// time it started to wait for traffic, 0 = not waiting
+		int		holds = 0;	// waits in a row because the run is short or blocked by the map, limited so it does not wait forever
+		vec3_t	taxiSpot = { 0, 0, 0 };	// where it taxis before the take-off run
 
 		void reset() { *this = {}; }
 	};
 
-	// hiding: where, until when, and a helicopter coming up out of it to fire
-	// where a ground vehicle drives to fight from: in range, in sight of its enemy, round to its side or back. Kept
-	// until reached or stale, then the next one is chosen somewhere else
+	// Place a ground vehicle drives to for shooting: in range, in sight of its enemy, at the enemy's side or back.
+	// It is kept until reached or too old, then a new one is chosen elsewhere
 	struct FiringSpot
 	{
 		vec3_t	point = { 0, 0, 0 };
 		bool	has = false;
-		int		enemy = -1;	// chosen against this enemy
-		int		until = 0;	// given up then if not reached
-		int		leaveAt = 0;	// reached: fires from it until then, then moves on
-		vec3_t	last = { 0, 0, 0 };	// the last one, which the next is not to be near
+		int		enemy = -1;	// client number of the enemy it was chosen for
+		int		until = 0;	// given up at this time if not reached
+		int		leaveAt = 0;	// once reached, the vehicle shoots from here until this time
+		vec3_t	last = { 0, 0, 0 };	// the spot before, the next one must not be close to it
 		bool	hasLast = false;
 
 		void reset() { *this = {}; }
 	};
 
+	// hiding from enemies, also a helicopter that rises out of cover to shoot
 	struct Cover
 	{
-		vec3_t	point = { 0, 0, 0 };	// where it hides
-		int		time = 0;	// stays in cover, or keeps its hiding place, until then
+		vec3_t	point = { 0, 0, 0 };	// the hiding place
+		int		time = 0;	// stays in cover, or keeps this hiding place, until this time
 		bool	has = false;	// it has a hiding place
-		int		popTime = 0;	// a helicopter up out of cover goes back down then
-		vec3_t	lastPop = { 0, 0, 0 };	// where a stealth helicopter last came up to fire: not there again
-		int		strikeAmmo = 0;	// what it carried when it came up, to tell when a missile has gone
-		bool	breakingOff = false;	// getting out of a fight at close quarters
-		bool	exposed = false;	// up out of cover and shooting
+		int		popTime = 0;	// a helicopter above cover goes back down at this time
+		vec3_t	lastPop = { 0, 0, 0 };	// where a stealth helicopter last rose to shoot, it chooses another place next time
+		int		strikeAmmo = 0;	// ammunition when it rose, shows when a missile has been fired
+		bool	breakingOff = false;	// leaving a fight at close range
+		bool	exposed = false;	// above cover and shooting
 
 		void reset() { *this = {}; }
 	};
 
-	// chasing an enemy: the turn chosen towards it, and flying on out after a pass
+	// chasing an enemy, and flying on after an attack pass
 	struct Pursuit
 	{
-		int		egressTime = 0;	// flying on out after a pass until then
-		int		chaseTime = 0;	// a chosen turn is flown out until then
+		int		egressTime = 0;	// flies straight on after a pass until this time
+		int		chaseTime = 0;	// keeps the chosen turn until this time
 		float	turn = 0;	// the turn chosen towards the enemy
-		float	pitch = 0;	// and its climb or dive
-		Vec3	runIn;	// where a bomb run starts from
-		int		runInTime = 0;	// chosen afresh after then
+		float	pitch = 0;	// climb or dive of the chosen turn
+		Vec3	runIn;	// start point of a bomb run
+		int		runInTime = 0;	// a new start point is chosen after this time
 
 		void reset() { *this = {}; }
 	};
 
-	// the manoeuvre planner: the heading it holds, and what it found looking ahead
+	// manoeuvre planner that avoids obstacles
 	struct Avoidance
 	{
-		int		time = 0;	// the manoeuvre planner's heading holds until then
+		int		time = 0;	// the chosen direction is kept until this time
 		float	yaw = 0;
 		float	pitch = 0;
 		int		probeTime = 0;	// next time the planner looks ahead
@@ -260,16 +260,16 @@ public:
 			int		passedOver = -1;
 			int		passedOverUntil = 0;
 		}		lift;
-		vec3_t	trail[6] = {};	// where it was in each of the last six seconds
+		vec3_t	trail[6] = {};	// position in each of the last six seconds
 		int		trailTime = 0;
 		int		logTime = 0;
-		std::array<Seen, MAX_CLIENTS + 1> seen;	// where each other player was last seen
+		std::array<Seen, MAX_CLIENTS + 1> seen;	// where and when each other player was last seen
 		int		flareTime = 0;
-		int		bombTime = 0;	// when a bomb or a crate was last released
-		int		reactTime = 0;	// it may shoot at a new enemy from then
+		int		bombTime = 0;	// time of the last bomb or crate release
+		int		reactTime = 0;	// does not shoot at a new enemy before this time
 		int		reactEnemy = -1;
-		float	breakSide = 1;	// the side to break to from a missile
-		// the parts each behaviour owns
+		float	breakSide = 1;	// side to turn to when avoiding a missile, 1 or -1
+		// state of the single behaviours
 		Rearm	rearm;
 		Landing	landing;
 		Takeoff	takeoff;
@@ -450,17 +450,17 @@ public:
 	// distance of the touchdown point from the runway's end, shorter on a short runway to leave more room to roll
 	static float thresholdInset( const Pad& pad ) { return pad.halfLength < 600.0f ? 60.0f : 150.0f; }
 	static float approachSlope( const Pad& pad, float dir );
-	// the nearest pad this vehicle can use, passing over those the rearm state says to avoid
+	// the nearest pad this vehicle can use, skips pads that the rearm state says to avoid
 	static int findPad( GameEntity* ent, const Bots::Rearm* rearm = nullptr );
 	static float heightAboveGround( const vec3_t origin, int passEntity );
-	// how far the nearest pad of any kind is: where a soldier on foot goes to take a vehicle
+	// distance to the nearest pad of any kind, where an LQM can take a vehicle
 	static float padDistance( const vec3_t point );
 	static bool pathBlocked( const vec3_t origin, const vec3_t dir, float dist, int passEntity, trace_t& tr, float halfWidth = 0 );
 	static std::vector<Pad> pads_;
 	static bool padsBuilt_;
-	static std::vector<Vec3> roamPoints_;	// places to fly to: the pads and points spread over the map
-	static std::vector<Vec3> landPoints_;	// the points spread over the map that are on land, at the surface
-	static std::vector<Vec3> waterPoints_;	// and those on water
+	static std::vector<Vec3> roamPoints_;	// places for aircraft to roam to: pads and points spread over the map
+	static std::vector<Vec3> landPoints_;	// the spread points that are on land, at ground height
+	static std::vector<Vec3> waterPoints_;	// the spread points that are on water
 };
 
 // How a bot uses its weapons: choice of weapon, when to fire, flares, bombs, and which supplies a vehicle needs.

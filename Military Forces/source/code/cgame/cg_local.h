@@ -156,8 +156,6 @@ struct strConsoleLine {
 	float life;
 };
 
-//=================================================
-
 // player entities need to track more information
 // than any other type of entity.
 
@@ -165,15 +163,39 @@ struct strConsoleLine {
 // because corpses after respawn are outside the normal
 // client numbering range
 
+// like ioquake3's lerpFrame_t
+struct LQMMovement_t {
+	int				animation;
+	bool			backward;		// played in reverse
+	bool			started;
+	int				animationTime;	// msec, when the blend to the first frame ends
+	int				countedFrom;	// msec, start time for counting frames, shared by legs and torso to keep them in step
+	int				frame;
+	int				frameTime;		// msec, when frame is fully shown
+	int				oldFrame;
+	int				oldFrameTime;
+	float			backlerp;
+	float			yaw;
+	bool			yawing;
+};
+
+// animation state of an LQM, kept between frames
+struct LQMPose_t {
+	LQMMovement_t	legs;
+	LQMMovement_t	torso;
+	int				drawnTime;
+	int				airborneTime;	// msec, when the feet left the ground, 0 = on the ground
+	int				landedTime;
+	bool			hopBack;		// the current or last jump went backward
+	bool			weaponAway;		// the weapon is slung and the hands are empty
+	float			upright;		// 0 = leans, 1 = upright
+};
+
 struct playerEntity_t {
 	int				painTime;
 	int				painDirection;	// flip from 0 to 1
 
 };
-
-//=================================================
-
-
 
 // ClientEntity have a direct corespondence with gentity_t in the game, but
 // only the entityState_t is directly communicated to the cgame
@@ -270,7 +292,6 @@ public:
 	
 	bool		extrapolated;	// false if origin / angles is an interpolation
 
-	Vec3			lastDrawnTrailPos;		// Position of last drawn trail
 	// exact interpolated position of entity on this frame
 	Vec3			lerpOrigin;
 	Vec3			lerpAngles;
@@ -286,12 +307,12 @@ public:
 	int				bayAnimFrame;
 	int				bayAnimStartTime;
 
+	LQMPose_t		lqmPose;
+
 	int				muzzleFlashWeapon;
-	int				stationsFired;		// gun positions of the last machine gun shot, one bit each
+	int				stationsFired;		// one bit for each gun position that fired the last machine gun shot
 };
 
-
-//======================================================================
 
 // local entities are created as a result of events or predicted actions,
 // and live independantly from all server transmitted entities
@@ -551,7 +572,7 @@ struct cg_t {
 
 	int			frametime;		// cg.time - cg.oldTime
 
-	// the gun positions of the player's own vehicle, swung here as the server swings them
+	// gun angles of the player's own vehicle, moved with the same rules as on the server
 	float		stationPitch[MAX_VEHICLE_TURRETS];
 	float		stationYaw[MAX_VEHICLE_TURRETS];
 	unsigned	stationsLagging;
@@ -586,8 +607,6 @@ struct cg_t {
 	// auto rotating items
 	Vec3		autoAngles;
 	vec3_t		autoAxis[3];
-	Vec3		autoAnglesFast;
-	vec3_t		autoAxisFast[3];
 
 	// view rendering
 	refdef_t	refdef;
@@ -661,8 +680,6 @@ struct cg_t {
 	// warmup countdown
 	int			warmup;
 	int			warmupCount;
-
-	//==========================
 
 	int			itemPickup;
 	int			itemPickupTime;
@@ -759,8 +776,6 @@ extern vec4_t		HUDColors[HUD_MAX];
 struct cgMedia_t {
 	qhandle_t	charsetShader;
 	qhandle_t	charsetProp;
-	qhandle_t	charsetPropGlow;
-	qhandle_t	charsetPropB;
 	qhandle_t	whiteShader;
 
 	qhandle_t	redFlagModel;
@@ -775,15 +790,12 @@ struct cgMedia_t {
 	qhandle_t	particleShader;
 
 
-	qhandle_t	selectShader;
 	qhandle_t	crosshairShader[NUM_CROSSHAIRS];
 	qhandle_t	lagometerShader;
 	qhandle_t	backTileShader;
 
 	qhandle_t	smokePuffShader;
-	qhandle_t	smokePuffRageProShader;
 
-	qhandle_t	numberShaders[11];
 
 	qhandle_t	shadowMarkShader[MF_MAX_CATEGORIES];
 
@@ -805,10 +817,8 @@ struct cgMedia_t {
 	qhandle_t	pilotHeadWW2;
 	qhandle_t	pilotSeatWW2;
 	qhandle_t	parachute;
-	qhandle_t	missilePuffShader;
+	qhandle_t	parachuteLQM;		// parachute model, its lines end at the LQM's shoulders
 	qhandle_t	flarePuffShader;
-	qhandle_t   railCoreShader;
-	qhandle_t	missileTrail2Shader;
 	qhandle_t	nukePuffShader;
 	qhandle_t	nukeCloud[NUKE_CLOUD_FRAMES];
 
@@ -857,7 +867,6 @@ struct cgMedia_t {
 	// weapon effect models
 	qhandle_t	bulletFlashModel;
 	qhandle_t	dishFlashModel;
-	qhandle_t	casingModel;
 
 	// weapon effect shaders
 	qhandle_t	bulletExplosionShader;
@@ -871,18 +880,6 @@ struct cgMedia_t {
 	sfxHandle_t nukeExplodeSound;
 	sfxHandle_t nukeImplodeSound;
 	sfxHandle_t nukeFarSound;
-
-	// gib explosions
-	qhandle_t	gibAbdomen;
-	qhandle_t	gibArm;
-	qhandle_t	gibChest;
-	qhandle_t	gibFist;
-	qhandle_t	gibFoot;
-	qhandle_t	gibForearm;
-	qhandle_t	gibIntestine;
-	qhandle_t	gibLeg;
-	qhandle_t	gibSkull;
-	qhandle_t	gibBrain;
 
 	// sounds
 	sfxHandle_t	sfx_ric1;
@@ -1040,6 +1037,7 @@ struct DrawInfo_GV_t {
     BasicDrawInfo_t		basicInfo;
 	float				turretAngle;
 	float				gunAngle;
+	float				gunBack = 0;	// units the recoil has pushed the barrel back
 	float				wheelAngle;
 	float				wheelDirection;
 	bool				turretGone = false;
@@ -1055,7 +1053,7 @@ struct DrawInfo_Helo_t {
     BasicDrawInfo_t		basicInfo;
 	float				turretAngle[4];
 	float				gunAngle[4];
-	float				doorGunAim = 0;	// where the door guns are being aimed, before each gun's own stops
+	float				doorGunAim = 0;	// degrees, yaw the door guns aim at, before the limits of each gun
 	int					gearFrame;
 	int					bayFrame;
 };
@@ -1063,12 +1061,7 @@ struct DrawInfo_Helo_t {
 struct DrawInfo_LQM_t {
     BasicDrawInfo_t		basicInfo;
 	int					anim;
-	int					torsoFrame;
-	int					legsFrame;
-	int					torsoTime;
-	int					legsTime;
-	int					lastLegsAngle;
-	int					lastTorsoAngle;
+	LQMPose_t*			pose;
 	int					weaponIndex;
 };
 
@@ -1162,8 +1155,6 @@ struct cgs_t {
 	IGME_data_t		IGME;
 
 };
-
-//==============================================================================
 
 //extern	vmCvar_t		cg_pmove_fixed;
 //extern	vmCvar_t		cg_drawCrosshair;
@@ -1487,8 +1478,6 @@ void ME_SetSide( const char* side );
 void ME_KeyEvent(int key, bool down);
 void ME_MouseEvent(int x, int y);
 void ME_Init_MissionEditor();
-
-//===============================================
 
 // system calls
 int Key_GetCatcher();
@@ -1870,7 +1859,6 @@ public:
 	static void draw_SpeedTape( int value, int stallspeed, int gearspeed, int scale );
 	static void draw_HeadingTape( int value, int targetheading );
 	static void tileClearBox( int x, int y, int w, int h, qhandle_t hShader );
-	static void uI_DrawBannerString2( int x, int y, const char* str, vec4_t color );
 	static void uI_DrawProportionalString2( int x, int y, const char* str, vec4_t color, float sizeScale, qhandle_t charset );
 	static bool polyMeshGeneratedShadow( BasicDrawInfo_t *drawInfo, float *shadowPlane );
 	static void itemPickup( int itemNum );
@@ -1917,16 +1905,14 @@ public:
 	static void planePilot( const refEntity_t *parent, qhandle_t parentModel, int idx );
 	static void calcVrect();
 	static void offsetVehicleView( bool spectator );
+	static void forgetView();
 	static void offsetVehicleViewCFV( bool spectator );
 	static void offsetCockpitView();
 	static int calcFov();
 	static void calcMiscViewValues();
 	static int calcViewValues();
 	static void playBufferedSounds();
-	static void fFARTrail( ClientEntity * cent, const weaponInfo_t *wi );
-	static void missileTrail( ClientEntity * cent, const weaponInfo_t *wi );
 	static void flareTrail( ClientEntity * cent, const weaponInfo_t *wi );
-	static void missileTrail2( ClientEntity * cent, const weaponInfo_t *wi );
 
 private:
 	static int number_spaces[16];

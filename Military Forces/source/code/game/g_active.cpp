@@ -995,7 +995,7 @@ static void ClientThink_real( GameEntity *ent )
 
 	Pmove (&pm);
 
-	// a soldier who comes down too fast is hurt by the landing; under a parachute the sink rate is well below this
+	// an LQM who comes down too fast is hurt by the landing; under a parachute the sink rate is well below this
 	constexpr float landingDamagePerSpeed = 0.45f;
 	if( (availableVehicles[client->vehicle_].cat & CAT_LQM) && sinkBefore > LQM_SAFE_LANDING && client->ps_.velocity[2] > -1.0f && ent->health_ > 0 )
 		Game::damage( ent, nullptr, ent, nullptr, nullptr, static_cast<int>( (sinkBefore - LQM_SAFE_LANDING) * landingDamagePerSpeed ), DAMAGE_NO_PROTECTION, MOD_FALLING, CAT_ANY );

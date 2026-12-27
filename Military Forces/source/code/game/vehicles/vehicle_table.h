@@ -49,8 +49,8 @@ namespace VehicleFamilies
 	VehicleFamily comanche();
 	VehicleFamily mi_24();
 	VehicleFamily mi_35();
-	VehicleFamily sarge();
-	VehicleFamily major();
+	VehicleFamily lqmMan();
+	VehicleFamily lqmWoman();
 	VehicleFamily pbr31mk2();
 	VehicleFamily f_22();
 	VehicleFamily yf_23();

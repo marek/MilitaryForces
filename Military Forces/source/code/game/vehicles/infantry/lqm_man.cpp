@@ -1,13 +1,13 @@
 #include "../vehicle_table.h"
 
-// Sarge
+// male LQM
 static const VehicleEntry entries[] =
 {
 	{ 61,
 	{
-		.descriptiveName = "Sarge",
+		.descriptiveName = "Soldier",
 		.tinyName = "Soldier",
-		.modelName = "sarge",
+		.modelName = "man",
 		.shadowShader = SHADOW_DEFAULT,
 		.gameset = MF_GAMESET_MODERN,
 		.team = MF_TEAM_ANY,
@@ -25,7 +25,7 @@ static const VehicleEntry entries[] =
 	} },
 };
 
-VehicleFamily VehicleFamilies::sarge()
+VehicleFamily VehicleFamilies::lqmMan()
 {
 	return entries;
 }

@@ -174,7 +174,7 @@ float PlaneTasks::comfortableRun( const completeVehicleData_t& veh )
 }
 
 // Whoever is in the way of a run along a heading, now or within the seconds foreseen. Any player with a body
-// counts - an aircraft, a vehicle crossing, a soldier - since a plane that touches anything is lost
+// counts - an aircraft, a vehicle crossing, an LQM - since a plane that touches anything is lost
 const GameEntity* PlaneTasks::trafficOnWay( const Mind& c, const Vec3& from, float yaw, float length, float seconds )
 {
 	GroundPath way( from );

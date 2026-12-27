@@ -87,6 +87,9 @@ void PlayerMove::lqmGroundTrace( )
 	pml.groundPlane = true;
 	pml.walking = true;
 	pm->ps->groundEntityNum = trace.entityNum;
+	// the trace stops a bit below the feet
+	if ( !trace.startsolid && pm->ps->velocity[2] <= 0 )
+		pm->ps->origin[2] = trace.endpos[2];
 }
 
 void PlayerMove::lQMMove( ) 
@@ -221,7 +224,8 @@ void PlayerMove::lQMMove( )
 	VectorCopy( viewdir, pm->ps->vehicleAngles );
 
 	// Return anim
-	pm->ps->vehicleAnim = anim;
+	const bool canFire = std::ranges::any_of( allWeaponSlots, [this]( int slot ) { return slot != WP_FLARE && pm->ps->ammo[slot] > 0; } );
+	pm->ps->vehicleAnim = canFire ? anim & ~A_LQM_NO_AMMO : anim | A_LQM_NO_AMMO;
 
 	// Set velocity
 	VectorCopy(deltavel, pm->ps->velocity);

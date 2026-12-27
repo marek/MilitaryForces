@@ -67,7 +67,7 @@ VehicleDeathImpl( GameEntity* self, GameEntity* inflictor, GameEntity* attacker,
 		obit = modNames[ meansOfDeath ];
 
 	self->client_->sess_.paintTeam_ = 0;
-	// not a wreck being blown up: a boat with a deck has a body soldiers walk into, so contents do not tell
+	// not a wreck being blown up: a boat with a deck has a body LQMs walk into, so contents do not tell
 	if( !self->client_->wreck_ )
 	{
 		Bots::onDeath( self, attacker, meansOfDeath );

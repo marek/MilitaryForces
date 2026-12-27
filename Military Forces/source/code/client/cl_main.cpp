@@ -133,8 +133,6 @@ clientConnection_t	clc;
 clientStatic_t		cls;
 
 static char				cl_reconnectArgs[MAX_OSPATH];
-char				cl_oldGame[MAX_QPATH];
-bool			cl_oldGameSet;
 
 // Structure containing functions exported from refresh DLL
 ClientGame& theCG = ClientGame::getInstance();
@@ -148,7 +146,7 @@ ping_t	cl_pinglist[MAX_PINGREQUESTS];
 
 struct serverStatus_s
 {
-	char string[BIG_INFO_STRING];
+	char string[2 * BIG_INFO_STRING];	// large enough for one line per player on a full server
 	netadr_t address;
 	int time, startTime;
 	bool pending;
@@ -162,8 +160,6 @@ serverStatus_t cl_serverStatusList[MAX_SERVERSTATUSREQUESTS];
 #if defined __USEA3D && defined __A3D_GEOM
 	void hA3Dg_ExportRenderGeom (refexport_t *incoming_re);
 #endif
-
-static int noGameRestart = false;
 
 static void CL_CheckForResend( );
 static void CL_ShowIP_f();
@@ -729,24 +725,14 @@ static void CL_Record_f( ) {
 	if ( CommandSystem::argc() == 2 ) {
 		s = CommandSystem::argv(1);
 		Q_strncpyz( demoName, s, sizeof( demoName ) );
-#ifdef LEGACY_PROTOCOL
-		if(clc.compat)
-			Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, com_legacyprotocol->asInt());
-		else
-#endif
-			Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, com_protocol->asInt());
+		Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, com_protocol->asInt());
 	} else {
 		int		number;
 
 		// scan for a free demo name
 		for ( number = 0 ; number <= 9999 ; number++ ) {
 			CL_DemoFilename( number, demoName, sizeof( demoName ) );
-#ifdef LEGACY_PROTOCOL
-			if(clc.compat)
-				Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, com_legacyprotocol->asInt());
-			else
-#endif
-				Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, com_protocol->asInt());
+			Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, com_protocol->asInt());
 
 			if (!FileSystem::fileExists_HomeData(name))
 				break;	// file doesn't exist
@@ -997,40 +983,19 @@ int Client::walkDemoExt(char *arg, char *name, int *demofile)
 	int i = 0;
 	*demofile = 0;
 
-#ifdef LEGACY_PROTOCOL
-	if(com_legacyprotocol->asInt() > 0)
-	{
-		Com_sprintf(name, MAX_OSPATH, "demos/%s.%s%d", arg, DEMOEXT, com_legacyprotocol->asInt());
-		FileSystem::fOpenFileRead(name, demofile, true);
-		
-		if (*demofile)
-		{
-			Common::printf("Demo file: %s\n", name);
-			return com_legacyprotocol->asInt();
-		}
-	}
-	
-	if(com_protocol->asInt() != com_legacyprotocol->asInt())
-#endif
-	{
-		Com_sprintf(name, MAX_OSPATH, "demos/%s.%s%d", arg, DEMOEXT, com_protocol->asInt());
-		FileSystem::fOpenFileRead(name, demofile, true);
+	Com_sprintf(name, MAX_OSPATH, "demos/%s.%s%d", arg, DEMOEXT, com_protocol->asInt());
+	FileSystem::fOpenFileRead(name, demofile, true);
 
-		if (*demofile)
-		{
-			Common::printf("Demo file: %s\n", name);
-			return com_protocol->asInt();
-		}
+	if (*demofile)
+	{
+		Common::printf("Demo file: %s\n", name);
+		return com_protocol->asInt();
 	}
 
 	Common::printf("Not found: %s\n", name);
 
 	while(demo_protocols[i])
 	{
-#ifdef LEGACY_PROTOCOL
-		if(demo_protocols[i] == com_legacyprotocol->asInt())
-			continue;
-#endif
 		if(demo_protocols[i] == com_protocol->asInt())
 			continue;
 	
@@ -1381,17 +1346,6 @@ void Client::updateGUID( const char *prefix, int prefix_len )
 			prefix, prefix_len ) );
 }
 
-void Client::oldGame()
-{
-	if(cl_oldGameSet)
-	{
-		// change back to previous fs_game
-		cl_oldGameSet = false;
-		CvarSystem::set2("fs_game", cl_oldGame, true);
-		FileSystem::conditionalRestart(clc.checksumFeed, false);
-	}
-}
-
 /*
 =====================
 ClientLoop::disconnect
@@ -1503,11 +1457,6 @@ void ClientLoop::disconnect( bool showMainMenu ) {
 	}
 
 	Client::updateGUID( nullptr, 0 );
-
-	if(!noGameRestart)
-		Client::oldGame();
-	else
-		noGameRestart = false;
 }
 
 
@@ -1578,89 +1527,6 @@ static void CL_RequestMotd( ) {
 #endif
 }
 
-/*
-===================
-CL_RequestAuthorization
-
-Authorization server protocol
------------------------------
-
-All commands are text in Q3 out of band packets (leading 0xff 0xff 0xff 0xff).
-
-Whenever the client tries to get a challenge from the server it wants to
-connect to, it also blindly fires off a packet to the authorize server:
-
-getKeyAuthorize <challenge> <cdkey>
-
-cdkey may be "demo"
-
-
-#OLD The authorize server returns a:
-#OLD 
-#OLD keyAthorize <challenge> <accept | deny>
-#OLD 
-#OLD A client will be accepted if the cdkey is valid and it has not been used by any other IP
-#OLD address in the last 15 minutes.
-
-
-The server sends a:
-
-getIpAuthorize <challenge> <ip>
-
-The authorize server returns a:
-
-ipAuthorize <challenge> <accept | deny | demo | unknown >
-
-A client will be accepted if a valid cdkey was sent by that ip (only) in the last 15 minutes.
-If no response is received from the authorize server after two tries, the client will be let
-in anyway.
-===================
-*/
-#ifndef STANDALONE
-static void CL_RequestAuthorization( void ) {
-	char	nums[64];
-	int		i, j, l;
-	cvar_t	*fs;
-
-	if ( !cls.authorizeServer.port ) {
-		Common::printf( "Resolving %s\n", AUTHORIZE_SERVER_NAME );
-		if ( !Network::stringToAdr( AUTHORIZE_SERVER_NAME, &cls.authorizeServer, NA_IP ) ) {
-			Common::printf( "Couldn't resolve address\n" );
-			return;
-		}
-
-		cls.authorizeServer.port = BigShort( PORT_AUTHORIZE );
-		Common::printf( "%s resolved to %i.%i.%i.%i:%i\n", AUTHORIZE_SERVER_NAME,
-			cls.authorizeServer.ip[0], cls.authorizeServer.ip[1],
-			cls.authorizeServer.ip[2], cls.authorizeServer.ip[3],
-			BigShort( cls.authorizeServer.port ) );
-	}
-	if ( cls.authorizeServer.type == NA_BAD ) {
-		return;
-	}
-
-	// only grab the alphanumeric values from the cdkey, to avoid any dashes or spaces
-	j = 0;
-	l = strlen( cl_cdkey );
-	if ( l > 32 ) {
-		l = 32;
-	}
-	for ( i = 0 ; i < l ; i++ ) {
-		if ( ( cl_cdkey[i] >= '0' && cl_cdkey[i] <= '9' )
-				|| ( cl_cdkey[i] >= 'a' && cl_cdkey[i] <= 'z' )
-				|| ( cl_cdkey[i] >= 'A' && cl_cdkey[i] <= 'Z' )
-			 ) {
-			nums[j] = cl_cdkey[i];
-			j++;
-		}
-	}
-	nums[j] = 0;
-
-	fs = CvarSystem::get ("cl_anonymous", "0", CVAR_INIT|CVAR_SYSTEMINFO );
-
-	Network::outOfBandPrint(NS_CLIENT, cls.authorizeServer, "getKeyAuthorize %i %s", fs->asInt(), nums );
-}
-#endif
 /*
 ======================================================================
 
@@ -1764,7 +1630,6 @@ static void CL_Connect_f( ) {
 	CvarSystem::set( "sv_killserver", "1" );
 	ServerLoop::frame( 0 );
 
-	noGameRestart = true;
 	ClientLoop::disconnect( true );
 	Console::close();
 
@@ -2420,12 +2285,6 @@ static void CL_CheckForResend( ) {
 
 	switch ( clc.state ) {
 	case CA_CONNECTING:
-		// requesting a challenge .. IPv6 users always get in as authorize server supports no ipv6.
-#ifndef STANDALONE
-		if (!com_standalone->asInt() && clc.serverAddress.type == NA_IP && !Sys_IsLANAddress( clc.serverAddress ) )
-			CL_RequestAuthorization();
-#endif
-
 		// The challenge request shall be followed by a client challenge so no malicious server can hijack this connection.
 		// Add the gamename so the server knows we're running the correct game or can reject the client
 		// with a meaningful message
@@ -2440,15 +2299,7 @@ static void CL_CheckForResend( ) {
 
 		Q_strncpyz( info, CvarSystem::infoString( CVAR_USERINFO ), sizeof( info ) );
 		
-#ifdef LEGACY_PROTOCOL
-		if(com_legacyprotocol->asInt() == com_protocol->asInt())
-			clc.compat = true;
-
-		if(clc.compat)
-			Info::setValueForKey(info, "protocol", va("%i", com_legacyprotocol->asInt()));
-		else
-#endif
-			Info::setValueForKey(info, "protocol", va("%i", com_protocol->asInt()));
+		Info::setValueForKey(info, "protocol", va("%i", com_protocol->asInt()));
 		Info::setValueForKey( info, "qport", va("%i", port ) );
 		Info::setValueForKey( info, "challenge", va("%i", clc.challenge ) );
 		
@@ -2510,7 +2361,6 @@ static void CL_InitServerInfo( serverInfo_t *server, netadr_t *address ) {
 	server->maxPing = 0;
 	server->minPing = 0;
 	server->ping = -1;
-	server->game[0] = '\0';
 	server->gameType = 0;
 	server->netType = 0;
 	server->punkbuster = 0;
@@ -2687,52 +2537,14 @@ static void CL_ConnectionlessPacket( netadr_t from, Message *msg ) {
 			
 			if(ver != com_protocol->asInt())
 			{
-#ifdef LEGACY_PROTOCOL
-				if(com_legacyprotocol->asInt() > 0)
-				{
-					// Server is ioq3 but has a different protocol than we do.
-					// Fall back to idq3 protocol.
-					clc.compat = true;
-
-					Common::printf(S_COLOR_YELLOW "Warning: Server reports protocol version %d, "
-						   "we have %d. Trying legacy protocol %d.\n",
-						   ver, com_protocol->asInt(), com_legacyprotocol->asInt());
-				}
-				else
-#endif
-				{
-					Common::printf(S_COLOR_YELLOW "Warning: Server reports protocol version %d, we have %d. "
-						   "Trying anyways.\n", ver, com_protocol->asInt());
-				}
+				Common::printf(S_COLOR_YELLOW "Warning: Server reports protocol version %d, we have %d. "
+					   "Trying anyways.\n", ver, com_protocol->asInt());
 			}
 		}
-#ifdef LEGACY_PROTOCOL
-		else
-			clc.compat = true;
-		
-		if(clc.compat)
+		if(!*c || challenge != clc.challenge)
 		{
-			if(!Network::compareAdr(from, clc.serverAddress))
-			{
-				// This challenge response is not coming from the expected address.
-				// Check whether we have a matching client challenge to prevent
-				// connection hi-jacking.
-			
-				if(!*c || challenge != clc.challenge)
-				{
-					Common::dPrintf("Challenge response received from unexpected source. Ignored.\n");
-					return;
-				}
-			}
-		}
-		else
-#endif
-		{
-			if(!*c || challenge != clc.challenge)
-			{
-				Common::printf("Bad challenge for challengeResponse. Ignored.\n");
-				return;
-			}
+			Common::printf("Bad challenge for challengeResponse. Ignored.\n");
+			return;
 		}
 
 		// start sending challenge response instead of challenge request packets
@@ -2763,32 +2575,23 @@ static void CL_ConnectionlessPacket( netadr_t from, Message *msg ) {
 			return;
 		}
 
-#ifdef LEGACY_PROTOCOL
-		if(!clc.compat)
-#endif
-		{
-			c = CommandSystem::argv(1);
+		c = CommandSystem::argv(1);
 
-			if(*c)
-				challenge = atoi(c);
-			else
-			{
-				Common::printf("Bad connectResponse received. Ignored.\n");
-				return;
-			}
-			
-			if(challenge != clc.challenge)
-			{
-				Common::printf("ConnectResponse with bad challenge received. Ignored.\n");
-				return;
-			}
+		if(*c)
+			challenge = atoi(c);
+		else
+		{
+			Common::printf("Bad connectResponse received. Ignored.\n");
+			return;
 		}
 
-#ifdef LEGACY_PROTOCOL
-		clc.netchan.setup( NS_CLIENT, from, CvarSystem::variableValue("net_qport"), clc.challenge, clc.compat );
-#else
+		if(challenge != clc.challenge)
+		{
+			Common::printf("ConnectResponse with bad challenge received. Ignored.\n");
+			return;
+		}
+
 		clc.netchan.setup( NS_CLIENT, from, CvarSystem::variableValue("net_qport"), clc.challenge, false );
-#endif
 
 		clc.state = CA_CONNECTED;
 		clc.lastPacketSentTime = -9999;		// send first packet immediately
@@ -2813,12 +2616,6 @@ static void CL_ConnectionlessPacket( netadr_t from, Message *msg ) {
 		if ( Network::compareAdr( from, clc.serverAddress ) || Network::compareAdr( from, cls.rconAddress ) ) {
 			Network::outOfBandPrint( NS_CLIENT, from, "%s", CommandSystem::argv(1) );
 		}
-		return;
-	}
-
-	// cd check
-	if ( !Q_stricmp(c, "keyAuthorize") ) {
-		// we don't use these now, so dump them on the floor
 		return;
 	}
 
@@ -3617,7 +3414,6 @@ void ClientLoop::init( ) {
 	{
 		Client::clearState();
 		clc.state = CA_DISCONNECTED;	// no longer CA_UNINITIALIZED
-		cl_oldGameSet = false;
 	}
 
 	cls.realtime = 0;
@@ -3685,10 +3481,6 @@ void ClientLoop::init( ) {
 
 	cl_serverStatusResendTime = CvarSystem::get ("cl_serverStatusResendTime", "750", 0);
 
-	// init autoswitch so the ui will have it correctly even
-	// if the cgame hasn't been started
-	CvarSystem::get ("cg_autoswitch", "1", CVAR_ARCHIVE);
-
 	m_pitch = CvarSystem::get ("m_pitch", "0.022", CVAR_ARCHIVE);
 	m_yaw = CvarSystem::get ("m_yaw", "0.022", CVAR_ARCHIVE);
 	m_forward = CvarSystem::get ("m_forward", "0.25", CVAR_ARCHIVE);
@@ -3733,14 +3525,12 @@ void ClientLoop::init( ) {
 	CvarSystem::get ("name", "UnnamedPlayer", CVAR_USERINFO | CVAR_ARCHIVE );
 	cl_rate = CvarSystem::get ("rate", "100000", CVAR_USERINFO | CVAR_ARCHIVE );
 	CvarSystem::get ("snaps", "40", CVAR_USERINFO | CVAR_ARCHIVE );
-	CvarSystem::get ("model", "sarge", CVAR_USERINFO | CVAR_ARCHIVE );
-	CvarSystem::get ("headmodel", "sarge", CVAR_USERINFO | CVAR_ARCHIVE );
+	CvarSystem::get ("model", "", CVAR_USERINFO | CVAR_ARCHIVE );
+	CvarSystem::get ("headmodel", "", CVAR_USERINFO | CVAR_ARCHIVE );
 	CvarSystem::get ("team_model", "james", CVAR_USERINFO | CVAR_ARCHIVE );
 	CvarSystem::get ("team_headmodel", "*james", CVAR_USERINFO | CVAR_ARCHIVE );
 	CvarSystem::get ("g_redTeam", "Stroggs", CVAR_SERVERINFO | CVAR_ARCHIVE);
 	CvarSystem::get ("g_blueTeam", "Pagans", CVAR_SERVERINFO | CVAR_ARCHIVE);
-	CvarSystem::get ("color1",  "4", CVAR_USERINFO | CVAR_ARCHIVE );
-	CvarSystem::get ("color2", "5", CVAR_USERINFO | CVAR_ARCHIVE );
 	CvarSystem::get ("handicap", "100", CVAR_USERINFO | CVAR_ARCHIVE );
 	CvarSystem::get ("teamtask", "0", CVAR_USERINFO );
 	CvarSystem::get ("sex", "male", CVAR_USERINFO | CVAR_ARCHIVE );
@@ -3903,7 +3693,6 @@ static void CL_SetServerInfo(serverInfo_t *server, const char *info, int ping) {
 			Q_strncpyz(server->hostName,Info::valueForKey(info, "hostname"), MAX_HOSTNAME_LENGTH);
 			Q_strncpyz(server->mapName, Info::valueForKey(info, "mapname"), MAX_NAME_LENGTH);
 			server->maxClients = atoi(Info::valueForKey(info, "sv_maxclients"));
-			Q_strncpyz(server->game,Info::valueForKey(info, "game"), MAX_NAME_LENGTH);
 			server->gameType = atoi(Info::valueForKey(info, "gametype"));
 			server->netType = atoi(Info::valueForKey(info, "nettype"));
 			server->minPing = atoi(Info::valueForKey(info, "minping"));
@@ -4747,69 +4536,4 @@ CL_ShowIP_f
 */
 static void CL_ShowIP_f() {
 	Sys_ShowIP();
-}
-
-/*
-=================
-ClientLoop::cdKeyValidate
-=================
-*/
-bool ClientLoop::cdKeyValidate( const char *key, const char *checksum ) {
-#ifdef STANDALONE
-	return true;
-#else
-	char	ch;
-	byte	sum;
-	char	chs[3];
-	int i, len;
-
-	len = strlen(key);
-	if( len != CDKEY_LEN ) {
-		return false;
-	}
-
-	if( checksum && strlen( checksum ) != CDCHKSUM_LEN ) {
-		return false;
-	}
-
-	sum = 0;
-	// for loop gets rid of conditional assignment warning
-	for (i = 0; i < len; i++) {
-		ch = *key++;
-		switch(tolower(ch)) {
-		case '2':
-		case '3':
-		case '7':
-		case 'a':
-		case 'b':
-		case 'c':
-		case 'd':
-		case 'g':
-		case 'h':
-		case 'j':
-		case 'l':
-		case 'p':
-		case 'r':
-		case 's':
-		case 't':
-		case 'w':
-			sum += ch;
-			continue;
-		default:
-			return false;
-		}
-	}
-
-	sprintf(chs, "%02x", sum);
-	
-	if (checksum && !Q_stricmp(chs, checksum)) {
-		return true;
-	}
-
-	if (!checksum) {
-		return true;
-	}
-
-	return false;
-#endif
 }

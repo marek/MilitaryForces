@@ -10,7 +10,7 @@
 #include <bit>
 #include <cmath>
 
-// what a vehicle is for, which decides whom it fights
+// main task of a vehicle, decides which enemies it fights
 Bots::Role BotSenses::roleOf( int vehicle )
 {
 	const completeVehicleData_t& veh = availableVehicles[vehicle];
@@ -43,8 +43,8 @@ namespace
 {
 	constexpr int passOverTime = 90000;
 
-	// A team mate on foot who wants a lift: a real player may anywhere; a bot is coming this way, or is far from any
-	// pad, where it would otherwise have to walk to take a vehicle. A bot near a pad takes a vehicle there by itself
+	// True if a teammate on foot wants a lift. A real player always does. A bot does when it walks towards this
+	// vehicle or is far from any pad. A bot near a pad takes a vehicle there itself
 	bool wantsLift( GameEntity* ent, GameEntity* walker )
 	{
 		constexpr float padWalk = 1200.0f, walking = 20.0f, towards = 0.7f;
@@ -57,7 +57,7 @@ namespace
 		return BotWorld::padDistance( walker->r.currentOrigin ) > padWalk;
 	}
 
-	// another vehicle is on its way to them now: one lift is enough
+	// true if another bot is already on its way to this walker
 	bool offeredElsewhere( GameEntity* ent, int walker )
 	{
 		constexpr int current = 500;
@@ -185,8 +185,8 @@ void BotSenses::chooseLeader( GameEntity* ent, Bots::State& bot )
 	}
 }
 
-// How much being shot by someone favours them as the next target: 0.4 turns on them readily, 1 ignores them.
-// Breaking off costs the work already put into the current target, so that is weighed against how badly the bot is hurt.
+// How strongly the bot prefers its attacker as the next target: 0.4 = switches easily, 1 = ignores the attacker.
+// Being close to winning the current fight speaks against switching, being badly hurt speaks for it.
 float BotSenses::turnOnAttacker( GameEntity* ent, const Bots::State& bot, int attacker )
 {
 	constexpr float eager = 0.4f, closeFight = 1500.0f, nearlyDead = 0.4f;
@@ -204,35 +204,35 @@ float BotSenses::turnOnAttacker( GameEntity* ent, const Bots::State& bot, int at
 	if( bot.desire == Bots::Goal::Capture || (g_gametype.integer == GT_CTF && current->client_->ps_.objectives) )
 		invested += 0.3f;
 	invested += (who.patience - 0.5f) * 0.3f;
-	// the more hurt, the less it can afford to leave the attacker alone
+	// the more damaged the bot is, the more dangerous its attacker
 	const float danger = (1.0f - mine) * (0.6f + 0.6f * who.caution);
 	return eager + (1.0f - eager) * std::clamp( invested - danger, 0.0f, 1.0f );
 }
 
 namespace
 {
-	// what a vehicle is good against, as weights on the distance to a target (below one: preferred); a kind it
-	// cannot fight at all is no target
+	// How well a vehicle fights each kind of target. The factor is applied to the distance: below 1 = preferred,
+	// below 0 = not set, the more general value is used
 	struct TargetPreference
 	{
-		float	air = 1.0f;	// an aircraft in the air
-		float	airHelo = -1.0f;	// a helicopter in the air, when it differs from any aircraft
-		float	airBomber = -1.0f;	// a bomber in the air, likewise
-		float	ground = 1.0f;	// anything on the ground or water
-		float	parked = -1.0f;	// an aircraft on the ground, when it differs from the rest of the ground
-		bool	noAir = false;	// does not fight aircraft in the air
-		bool	airNeedsMissiles = false;	// fights them only with anti-aircraft missiles aboard
-		bool	noSoldiers = false;	// does not go after people on foot
-		float	reach = 0.0f;	// fights nothing further than this, when set
+		float	air = 1.0f;	// aircraft in the air
+		float	airHelo = -1.0f;	// helicopter in the air, if different from air
+		float	airBomber = -1.0f;	// bomber in the air, if different from air
+		float	ground = 1.0f;	// anything on the ground or on water
+		float	parked = -1.0f;	// aircraft on the ground, if different from ground
+		bool	noAir = false;	// does not attack aircraft in the air
+		bool	airNeedsMissiles = false;	// attacks aircraft in the air only if it carries anti-aircraft missiles
+		bool	noLQMs = false;	// does not attack LQMs
+		float	reach = 0.0f;	// attacks nothing farther away than this, in units (0 = no limit)
 	};
 
 	constexpr TargetPreference fighterTargets = { .air = 1.0f, .airHelo = 0.6f, .airBomber = 0.6f, .ground = 1.6f };
-	constexpr TargetPreference bomberTargets = { .noAir = true, .noSoldiers = true };
+	constexpr TargetPreference bomberTargets = { .noAir = true, .noLQMs = true };
 	constexpr TargetPreference heloTargets = { .air = 3.0f, .airHelo = 1.2f };
 	constexpr TargetPreference tankTargets = { .air = 1.5f, .parked = 0.5f, .airNeedsMissiles = true };
 	constexpr TargetPreference airDefenceTargets = { .ground = 2.0f };
 	constexpr TargetPreference boatTargets = {};
-	constexpr TargetPreference soldierTargets = { .noAir = true, .reach = 1500.0f };
+	constexpr TargetPreference lqmTargets = { .noAir = true, .reach = 1500.0f };
 
 	const TargetPreference& preferenceOf( const Capabilities& can )
 	{
@@ -244,17 +244,17 @@ namespace
 			return can.antiAirVehicle ? airDefenceTargets : tankTargets;
 		if( can.onWater )
 			return boatTargets;
-		return soldierTargets;
+		return lqmTargets;
 	}
 
-	// the weight on the distance to this target, or below zero when it is no target for this vehicle
+	// factor on the distance to this target, below 0 = this vehicle does not attack it
 	float targetWeight( const TargetPreference& p, const completeVehicleData_t& target, bool air, bool antiAir, float dist )
 	{
 		if( p.reach > 0.0f && dist > p.reach )
 			return -1.0f;
 		if( !air )
 		{
-			if( p.noSoldiers && (target.cat & CAT_LQM) )
+			if( p.noLQMs && (target.cat & CAT_LQM) )
 				return -1.0f;
 			return p.parked >= 0.0f && (target.cat & (CAT_PLANE|CAT_HELO)) ? p.parked : p.ground;
 		}
@@ -268,8 +268,8 @@ namespace
 	}
 }
 
-// The enemy most worth fighting: the nearest, weighted by what this vehicle is good against, by who is shooting at
-// it, by the leader's target and by the flag. An enemy out of sight is fought from memory for a while.
+// The best enemy to fight: the nearest, adjusted by what this vehicle fights well, who is shooting at it,
+// the leader's target and the flag. An enemy out of sight is still fought from memory for a while.
 GameEntity* BotSenses::findEnemy( GameEntity* ent, Bots::State& bot, const Capabilities& can )
 {
 	bool harassing[MAX_CLIENTS + 1] = {};
@@ -297,8 +297,8 @@ GameEntity* BotSenses::findEnemy( GameEntity* ent, Bots::State& bot, const Capab
 	return best;
 }
 
-// Who is shooting up the team's vehicles on the ground near here: an aircraft with nothing more pressing goes to
-// their help. A team mate under fire gives its attacker away, so the aircraft knows where to look
+// Finds enemies that shoot the team's ground vehicles nearby, so that an aircraft with nothing more urgent to do
+// can help. The teammate under fire reveals where the attacker is
 void BotSenses::findHarassers( GameEntity* ent, const Capabilities& can, bool* harassing )
 {
 	constexpr int underFireTime = 6000;
@@ -319,8 +319,8 @@ void BotSenses::findHarassers( GameEntity* ent, const Capabilities& can, bool* h
 	}
 }
 
-// someone this bot could fight: alive, in a vehicle of its own, not on its team, and not passing as one of its team
-// in a stolen vehicle still in its paint
+// true for enemies this bot can fight: alive, in their own vehicle, not on its team, and not disguised by a
+// stolen vehicle that still has the team's paint
 bool BotSenses::isOpponent( GameEntity* ent, GameEntity* other )
 {
 	if( other == ent || !alive( other ) || other->client_->sess_.ridingClient_ >= 0 )
@@ -425,7 +425,7 @@ bool BotSenses::onRadar( GameEntity* ent, GameEntity* other, float dist )
 	return !VehicleData::stealthHidden( oc->vehicle_, oc->ps_.timers[TIMER_REVEAL], theLevel.time_, dist, range );
 }
 
-// within range, not hidden by stealth, and nothing in the way
+// within range, not hidden by stealth, and with a free line of sight
 bool BotSenses::inSight( GameEntity* ent, GameEntity* other, float dist, float sightShare )
 {
 	const completeVehicleData_t& veh = availableVehicles[ent->client_->vehicle_];
@@ -437,9 +437,9 @@ bool BotSenses::inSight( GameEntity* ent, GameEntity* other, float dist, float s
 		BotWorld::visible( ent, ent->r.currentOrigin, other );
 }
 
-// In sight is not yet noticed. A contact already watched stays watched; one ahead is noticed; one behind only when the
-// bot looks round, which it does now and then, the better pilots more often. Past the few it can keep track of, a new
-// one is noticed only when nearer than the furthest it is tracking
+// Being in sight is not enough to be noticed. A watched contact stays noticed, one ahead is noticed, one behind
+// only while the bot looks back, which skilled bots do more often. At the limit of watched contacts a new one
+// must be nearer than the farthest watched one
 bool BotSenses::noticed( GameEntity* ent, const Bots::State& bot, const Bots::Seen& seen, const vec3_t where, float dist, const Attention& attention )
 {
 	if( seen.level == Bots::Awareness::Aware && theLevel.time_ - seen.awareTime < trackingTime )
@@ -449,7 +449,7 @@ bool BotSenses::noticed( GameEntity* ent, const Bots::State& bot, const Bots::Se
 	return attention.tracked < attention.limit || dist < attention.furthest;
 }
 
-// within about a hundred degrees either side of the nose
+// within about 100 degrees of the nose on either side
 bool BotSenses::ahead( GameEntity* ent, const vec3_t point )
 {
 	constexpr float sideLimit = -0.2f;
@@ -460,7 +460,7 @@ bool BotSenses::ahead( GameEntity* ent, const vec3_t point )
 	return DotProduct( forward, to ) > sideLimit;
 }
 
-// a look round behind: part of every few seconds, more often for the more skilled
+// true while the bot looks behind, for a moment every few seconds, more often with higher skill
 bool BotSenses::lookingRound( GameEntity* ent, const Bots::State& bot )
 {
 	constexpr int lookFor = 700;
@@ -468,8 +468,8 @@ bool BotSenses::lookingRound( GameEntity* ent, const Bots::State& bot )
 	return (theLevel.time_ + ent->s.number * 397) % period < lookFor;
 }
 
-// how much this opponent is worth fighting, as a distance shortened by everything that makes it the one to go for;
-// below zero when this vehicle cannot fight it
+// Score of an opponent, lower is better: its distance, reduced by everything that makes it a good target.
+// Below 0 = this vehicle cannot fight it
 float BotSenses::targetScore( GameEntity* ent, Bots::State& bot, const Capabilities& can, GameEntity* other, const Contact& contact )
 {
 	GameClient* client = ent->client_;
@@ -637,11 +637,11 @@ void BotSenses::aimAt( GameEntity* ent, Bots::State& bot, const Capabilities& ca
 		!(out.enemy->client_->ps_.ONOFF & OO_LANDED);
 }
 
-// An aircraft with gun turrets is approached from where the fewest of them can bear: each turret only covers
-// its own field. That choice is made out of gun range, where it costs nothing: the fighter flies for a point
-// at gun range on the thinnest side. Inside gun range it does what a person does, which is put the nose on
-// the bomber and shoot; a fighter that goes on circling for a better side there is only a target.
-// Pilots with little cunning do not think of the approach at all
+// An aircraft with gun turrets is approached from the side that the fewest turrets can hit, because each turret
+// covers only its own field. Outside gun range the fighter flies to a point at gun range on that side.
+// Inside gun range it points its nose at the bomber and shoots, because circling on for a better side
+// makes it an easy target.
+// Bots with low cunning skip this approach
 bool BotSenses::turretFlank( GameEntity* ent, const Bots::State& bot, const Bots::Sense& out, bool fighter, float dist, Vec3& target )
 {
 	if( !(fighter && (availableVehicles[out.enemy->client_->vehicle_].flags & VF_GUNSTATIONS) &&
@@ -654,9 +654,9 @@ bool BotSenses::turretFlank( GameEntity* ent, const Bots::State& bot, const Bots
 	return true;
 }
 
-// the direction from a turreted aircraft on which fewer of its gun stations bear than on where this one is now; of
-// the sides equally thinly covered, the one nearest to where it already is. Level first: a turreted bomber's blind
-// side is level (vectoangles pitch: positive is below the bomber)
+// Finds the direction from a turreted aircraft that is covered by fewer guns than the current one. Among equal
+// sides it takes the nearest. Level directions come first, because the blind side of a bomber is level
+// (vectoangles pitch: positive is below the bomber)
 bool BotSenses::thinnestSide( GameEntity* ent, GameEntity* bomber, Vec3& side )
 {
 	const int theirs = bomber->client_->vehicle_;
@@ -684,8 +684,8 @@ bool BotSenses::thinnestSide( GameEntity* ent, GameEntity* bomber, Vec3& side )
 	return fewest < onMe;
 }
 
-// Several of the team on one enemy: each comes in along its own bearing and height, and where they are to go
-// in together it waits at its place until the others are at theirs
+// Several teammates on one enemy each come in from their own direction and height. For a joint attack
+// each one waits at its place until the others are at theirs
 bool BotSenses::teamFlank( GameEntity* ent, const Bots::Sense& out, float dist, Vec3& target )
 {
 	const BotTeam::Assignment& teamJob = BotTeam::of( ent->s.number );
@@ -708,7 +708,7 @@ bool BotSenses::teamFlank( GameEntity* ent, const Bots::Sense& out, float dist, 
 	return false;
 }
 
-// a cunning fighter goes for the place behind and below an aircraft that is not hunting it
+// a cunning fighter moves behind and below an aircraft that is not hunting it
 void BotSenses::cunningApproach( GameEntity* ent, const Bots::State& bot, const Bots::Sense& out, bool fighter, float dist, Vec3& target )
 {
 	const unsigned int enemyCat = availableVehicles[out.enemy->client_->vehicle_].cat;
@@ -871,7 +871,7 @@ void BotSenses::reviewGoal( GameEntity* ent, Bots::State& bot, const Bots::Sense
 	}
 }
 
-// the enemy's weapons reach this vehicle where its own do not reach back: a fight to get out of, or to close
+// true if the enemy can hit this vehicle, but this vehicle's weapons do not reach the enemy
 bool BotSenses::outranged( GameEntity* ent, const Bots::Sense& out )
 {
 	if( !out.enemy || !out.enemy->client_ || out.enemy->client_->vehicle_ < 0 )

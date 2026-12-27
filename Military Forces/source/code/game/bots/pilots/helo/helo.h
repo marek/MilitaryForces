@@ -54,7 +54,7 @@ struct HeloTasks
 	static Status givePadUp( Mind& c );
 
 	static bool missileInbound( Mind& c ) { return c.sense.missile && c.sense.missileTime < 6.0f && !c.landed(); }
-	// only transport helicopters take passengers; attack helicopters leave soldiers to them
+	// only transport helicopters take passengers; attack helicopters leave LQMs to them
 
 	static bool transport( const Mind& c ) { return c.veh.seats > 1 && !(c.veh.cls & CLASS_HELO_ATTACK); }
 

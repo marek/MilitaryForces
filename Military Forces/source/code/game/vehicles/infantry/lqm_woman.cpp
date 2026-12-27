@@ -1,13 +1,13 @@
 #include "../vehicle_table.h"
 
-// Major
+// Anya, the female LQM
 static const VehicleEntry entries[] =
 {
 	{ 62,
 	{
-		.descriptiveName = "Major",
+		.descriptiveName = "Anya",
 		.tinyName = "Soldier",
-		.modelName = "major",
+		.modelName = "woman",
 		.shadowShader = SHADOW_DEFAULT,
 		.gameset = MF_GAMESET_MODERN,
 		.team = MF_TEAM_ANY,
@@ -25,7 +25,7 @@ static const VehicleEntry entries[] =
 	} },
 };
 
-VehicleFamily VehicleFamilies::major()
+VehicleFamily VehicleFamilies::lqmWoman()
 {
 	return entries;
 }
