@@ -10,14 +10,21 @@
 
 constexpr float TERRAIN_ROLL_SPEED = 40.0f;	// units per second, speed limit on open ground away from a runway
 constexpr float NOZZLE_TURN_LOSS = 0.8f;		// fraction of the turn rate lost with the nozzles straight down
-constexpr float WRECK_NOSE_DROP = 40.0f;	// degrees a second the nose of a fast wreck falls
-constexpr float WRECK_NOSE_DROP_MIN = 10.0f;	// and of the slowest one
-constexpr float WRECK_FAST = 600.0f;		// speed from which a wreck's nose falls at the full rate
+constexpr float JET_WRECK_NOSE_DROP = 40.0f;		// degrees per second
+constexpr float JET_WRECK_STEEPEST = 70.0f;			// degrees, steepest dive of a shot down jet
+constexpr float PROPELLER_WRECK_STEEPEST = 45.0f;	// same for a WW1 or WW2 plane
+constexpr float WRECK_GRAVITY = 50.0f;				// units per second squared, real gravity is 43 at our scale
+constexpr float WRECK_LEAST_SPEED = 50.0f;			// units per second, slower planes turn down as if this fast
 
-// degrees a second the nose of a shot down plane falls: a slow plane glides down in a longer arc
-static float wreckNoseDrop( float speed )
+// Pitch of a shot down plane after this frame. WW1 and WW2 planes keep flying and gravity bends their path down
+static float wreckPitch( int vehicle, float pitch, float speed, float seconds )
 {
-	return std::clamp( WRECK_NOSE_DROP * speed / WRECK_FAST, WRECK_NOSE_DROP_MIN, WRECK_NOSE_DROP );
+	const bool jet = ( availableVehicles[vehicle].gameset & MF_GAMESET_MODERN ) != 0;
+	if( pitch >= ( jet ? JET_WRECK_STEEPEST : PROPELLER_WRECK_STEEPEST ) )
+		return pitch;
+	if( jet )
+		return pitch + JET_WRECK_NOSE_DROP * seconds;
+	return pitch + RAD2DEG( WRECK_GRAVITY * cosf( DEG2RAD( pitch ) ) / std::max( speed, WRECK_LEAST_SPEED ) ) * seconds;
 }
 
 
@@ -377,9 +384,7 @@ void PlayerMove::planeMove( )
 	}
 
     if( dead ) {
-		if( pm->ps->vehicleAngles[PITCH] < 70 ) {
-			pm->ps->vehicleAngles[PITCH] += wreckNoseDrop( pm->ps->speed/10 ) * pml.frametime;
-		}
+		pm->ps->vehicleAngles[PITCH] = wreckPitch( pm->vehicle, pm->ps->vehicleAngles[PITCH], pm->ps->speed/10, pml.frametime );
 		AngleVectors( pm->ps->vehicleAngles, pm->ps->velocity, nullptr, nullptr );
 		VectorScale( pm->ps->velocity, (float)pm->ps->speed/10, pm->ps->velocity );
 		// dirty trick to remember bankangle
@@ -605,9 +610,7 @@ void PlayerMove::planeMoveAdvanced( )
 	}
 
     if( dead ) {
-		if( pm->ps->vehicleAngles[PITCH] < 70 ) {
-			pm->ps->vehicleAngles[PITCH] += wreckNoseDrop( pm->ps->speed/10 ) * pml.frametime;
-		}
+		pm->ps->vehicleAngles[PITCH] = wreckPitch( pm->vehicle, pm->ps->vehicleAngles[PITCH], pm->ps->speed/10, pml.frametime );
 		AngleVectors( pm->ps->vehicleAngles, pm->ps->velocity, nullptr, nullptr );
 		VectorScale( pm->ps->velocity, (float)pm->ps->speed/10, pm->ps->velocity );
 		// dirty trick to remember bankangle
