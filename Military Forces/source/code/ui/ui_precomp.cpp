@@ -1569,9 +1569,9 @@ UI_PrecompilerTools::stringizeTokens( Token* tokens, Token* token )
 	strcat(token->string_, "\"");
 	for (t = tokens; t; t = t->next_)
 	{
-		strncat(token->string_, t->string_, k_MAX_TOKEN - strlen(token->string_));
+		strncat(token->string_, t->string_, k_MAX_TOKEN - strlen(token->string_) - 1);
 	} //end for
-	strncat(token->string_, "\"", k_MAX_TOKEN - strlen(token->string_));
+	strncat(token->string_, "\"", k_MAX_TOKEN - strlen(token->string_) - 1);
 	return true;
 }
 
@@ -2725,14 +2725,14 @@ UI_PrecompilerTools::Directive_include::func( SourceFile* source )
 		script = tools_->loadScriptFile(token.string_);
 		if (!script)
 		{
-			strcpy(path, source->includePath_);
-			strcat(path, token.string_);
+			Q_strncpyz(path, source->includePath_, sizeof(path));
+			Q_strcat(path, sizeof(path), token.string_);
 			script = tools_->loadScriptFile(path);
 		} //end if
 	} //end if
 	else if (token.type_ == TT_PUNCTUATION && *token.string_ == '<')
 	{
-		strcpy(path, source->includePath_);
+		Q_strncpyz(path, source->includePath_, sizeof(path));
 		while(tools_->readSourceToken(source, &token))
 		{
 			if (token.linescrossed_ > 0)
@@ -2741,7 +2741,7 @@ UI_PrecompilerTools::Directive_include::func( SourceFile* source )
 				break;
 			} //end if
 			if (token.type_ == TT_PUNCTUATION && *token.string_ == '>') break;
-			strncat(path, token.string_, MAX_QPATH);
+			Q_strcat(path, sizeof(path), token.string_);
 		} //end while
 		if (*token.string_ != '>')
 		{

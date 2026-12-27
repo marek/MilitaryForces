@@ -18,6 +18,12 @@ function(mf_keep_symbols TARGET)
             VERBATIM)
     else()
         target_compile_options(${TARGET} PRIVATE $<$<CONFIG:Release>:-g>)
+        if(APPLE AND MF_LTO)
+            # dsymutil reads the objects of the link, the linker deletes them without a folder for them
+            set(LTO_DIR ${CMAKE_BINARY_DIR}/lto/${TARGET})
+            file(MAKE_DIRECTORY ${LTO_DIR})
+            target_link_options(${TARGET} PRIVATE $<$<CONFIG:Release>:-Wl,-object_path_lto,${LTO_DIR}>)
+        endif()
         add_custom_command(TARGET ${TARGET} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -DFILE=$<TARGET_FILE:${TARGET}> -DOUT=${MF_SYMBOL_DIR} -DCONFIG=$<CONFIG>
                 -P ${CMAKE_SOURCE_DIR}/cmake/utils/split_symbols.cmake

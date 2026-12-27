@@ -229,14 +229,14 @@ vmCvar_t	cg_consoleTextStyle;
 // MFQ3: development cVars
 vmCvar_t	cg_shadowDebug;
 
-struct cvarTable_t {
+struct cgameCvar_t {
 	vmCvar_t	*vmCvar;
 	char		*cvarName;
 	char		*defaultString;
 	int			cvarFlags;
 };
 
-cvarTable_t		cvarTable[] = {
+cgameCvar_t		cvarTable[] = {
 //	{ &cg_pmove_fixed, "cg_pmove_fixed", "1", CVAR_USERINFO | CVAR_ARCHIVE },
 	{ &cg_thirdPersonAngle, "cg_thirdPersonAngle", "0", CVAR_CHEAT },
 //	{ &cg_drawCrosshair, "cg_drawCrosshair", "4", CVAR_ARCHIVE },
@@ -407,7 +407,7 @@ CG_RegisterCvars
 */
 static void CG_RegisterCvars( ) {
 	int			i;
-	cvarTable_t	*cv;
+	cgameCvar_t	*cv;
 	char		var[MAX_TOKEN_CHARS];
 
 	for ( i = 0, cv = cvarTable ; i < cvarTableSize ; i++, cv++ ) {
@@ -446,7 +446,7 @@ CGame::updateCvars
 void CGame::updateCvars( ) 
 {
 	int			i;
-	cvarTable_t	*cv;
+	cgameCvar_t	*cv;
 
 	for ( i = 0, cv = cvarTable ; i < cvarTableSize ; i++, cv++ ) {
 		CvarSystem::update( cv->vmCvar );

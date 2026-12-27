@@ -5679,7 +5679,7 @@ cvars
 ================
 */
 
-struct cvarTable_t {
+struct uiCvar_t {
 	vmCvar_t	*vmCvar;
 	char		*cvarName;
 	char		*defaultString;
@@ -5824,7 +5824,7 @@ static vmCvar_t	ui_availableVehiclesTxt;	// available vehicles text
 static vmCvar_t	ui_mfq3Version;		// version text
 
 // bk001129 - made static to avoid aliasing
-static cvarTable_t		cvarTable[] = {
+static uiCvar_t		cvarTable[] = {
 	{ &ui_ffa_fraglimit, "ui_ffa_fraglimit", "20", CVAR_ARCHIVE },
 	{ &ui_ffa_timelimit, "ui_ffa_timelimit", "0", CVAR_ARCHIVE },
 
@@ -6009,7 +6009,7 @@ Menus::registerCvars
 */
 void Menus::registerCvars( ) {
 	int			i;
-	cvarTable_t	*cv;
+	uiCvar_t	*cv;
 
 	for ( i = 0, cv = cvarTable ; i < cvarTableSize ; i++, cv++ ) {
 		CvarSystem::register_( cv->vmCvar, cv->cvarName, cv->defaultString, cv->cvarFlags );
@@ -6023,7 +6023,7 @@ Menus::updateCvars
 */
 void Menus::updateCvars( ) {
 	int			i;
-	cvarTable_t	*cv;
+	uiCvar_t	*cv;
 
 	for ( i = 0, cv = cvarTable ; i < cvarTableSize ; i++, cv++ ) {
 		CvarSystem::update( cv->vmCvar );

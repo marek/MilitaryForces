@@ -8,7 +8,7 @@
 //level_locals_t	level;
 LevelLocals& theLevel = LevelLocals::getInstance();
 
-struct cvarTable_t {
+struct gameCvar_t {
 	vmCvar_t	*vmCvar;
 	char		*cvarName;
 	char		*defaultString;
@@ -89,7 +89,7 @@ vmCvar_t	mf_version;
 vmCvar_t	mf_mission;
 vmCvar_t	mf_allowNukes;
 
-cvarTable_t		gameCvarTable[] = {
+gameCvar_t		gameCvarTable[] = {
 	// don't override the cheat state set by the system
 	{ &g_cheats, "sv_cheats", "", 0, 0, false },
 
@@ -268,7 +268,7 @@ G_RegisterCvars
 static void G_RegisterCvars() 
 {
 	int			i;
-	cvarTable_t	*cv;
+	gameCvar_t	*cv;
 	bool remapped = false;
 
 	for ( i = 0, cv = gameCvarTable ; i < gameCvarTableSize ; i++, cv++ ) 
@@ -306,7 +306,7 @@ G_UpdateCvars
 static void G_UpdateCvars() 
 {
 	int			i;
-	cvarTable_t	*cv;
+	gameCvar_t	*cv;
 	bool remapped = false;
 
 	for( i = 0, cv = gameCvarTable ; i < gameCvarTableSize ; i++, cv++ )

@@ -3123,7 +3123,7 @@ static bool Field_Complete( )
 {
 	int completionOffset;
 
-	if( matchCount == 0 )
+	if( matchCount == 0 || !completionField )
 		return true;
 
 	completionOffset = strlen( completionField->buffer ) - strlen( completionString );
@@ -3346,7 +3346,7 @@ static bool Field_CompletePlayerNameFinal( bool whitespace )
 {
 	int completionOffset;
 
-	if( matchCount == 0 )
+	if( matchCount == 0 || !completionField )
 		return true;
 
 	completionOffset = strlen( completionField->buffer ) - strlen( completionString );

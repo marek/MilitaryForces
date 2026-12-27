@@ -23,8 +23,6 @@ UI_Memtools::getMemory( unsigned long size )
 	intptr_t *memid;
 
 	ptr = BotImport_GetMemory(size + sizeof(intptr_t));
-	if (!ptr) 
-		return nullptr;
 	memid = static_cast<intptr_t *>(ptr);
 	*memid = MEM_ID;
 	return reinterpret_cast<intptr_t *>(static_cast<char *>(ptr) + sizeof(intptr_t));

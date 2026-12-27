@@ -147,7 +147,7 @@ static void	*rendererLib = nullptr;
 
 ping_t	cl_pinglist[MAX_PINGREQUESTS];
 
-struct serverStatus_s
+struct statusRequest_t
 {
 	char string[2 * BIG_INFO_STRING];	// large enough for one line per player on a full server
 	netadr_t address;
@@ -156,9 +156,8 @@ struct serverStatus_s
 	bool print;
 	bool retrieved;
 };
-using serverStatus_t = serverStatus_s;
 
-serverStatus_t cl_serverStatusList[MAX_SERVERSTATUSREQUESTS];
+statusRequest_t cl_serverStatusList[MAX_SERVERSTATUSREQUESTS];
 
 #if defined __USEA3D && defined __A3D_GEOM
 	void hA3Dg_ExportRenderGeom (refexport_t *incoming_re);
@@ -3830,7 +3829,7 @@ void Client::serverInfoPacket( netadr_t from, Message *msg ) {
 CL_GetServerStatus
 ===================
 */
-static serverStatus_t *CL_GetServerStatus( netadr_t from ) {
+static statusRequest_t *CL_GetServerStatus( netadr_t from ) {
 	int i, oldest, oldestTime;
 
 	for (i = 0; i < MAX_SERVERSTATUSREQUESTS; i++) {
@@ -3862,7 +3861,7 @@ Client::serverStatus
 int Client::serverStatus( const char *serverAddress, char *serverStatusString, int maxLen ) {
 	int i;
 	netadr_t	to;
-	serverStatus_t *serverStatus;
+	statusRequest_t *serverStatus;
 
 	// if no server address then reset all server status requests
 	if ( !serverAddress ) {
@@ -3927,7 +3926,7 @@ static void CL_ServerStatusResponse( netadr_t from, Message *msg ) {
 	char	info[MAX_INFO_STRING];
 	int		i, l, score, ping;
 	int		len;
-	serverStatus_t *serverStatus;
+	statusRequest_t *serverStatus;
 
 	serverStatus = nullptr;
 	for (i = 0; i < MAX_SERVERSTATUSREQUESTS; i++) {
@@ -4473,7 +4472,7 @@ CL_ServerStatus_f
 static void CL_ServerStatus_f() {
 	netadr_t	to, *toptr = nullptr;
 	char		*server;
-	serverStatus_t *serverStatus;
+	statusRequest_t *serverStatus;
 	int			argc;
 	netadrtype_t	family = NA_UNSPEC;
 
