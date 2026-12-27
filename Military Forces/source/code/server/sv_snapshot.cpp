@@ -20,6 +20,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 
+#include <memory>
+#include <vector>
+#include "../qcommon/jobs.h"
 #include "server.h"
 #include "sv_server.h"
 #include "sv_client.h"
@@ -57,6 +60,10 @@ int ServerMain::entityUpdateBits( entityState_t *from, entityState_t *to, bool c
 {
 	byte	buf[1024];
 	Message	msg;
+
+	if ( !create && !forced && !memcmp( from, to, sizeof( *from ) ) ) {
+		return 0;
+	}
 
 	msg = Message( buf, sizeof( buf ) );
 	msg_huffstatsHold++;
@@ -127,6 +134,26 @@ float ServerMain::snapshotEntityWeight( const playerState_t *ps, const vec3_t fo
 	}
 
 	return weight;
+}
+
+// working memory, one per thread. Clear states and action after use
+struct snapshotWork_t {
+	entityState_t		entities[MAX_SNAPSHOT_ENTITIES];
+	entityState_t		*states[MAX_GENTITIES];
+	byte				action[MAX_GENTITIES];
+	snapshotCandidate_t	candidates[MAX_SNAPSHOT_ENTITIES];
+	int					added[MAX_GENTITIES];		// number of the last snapshot each entity was added to
+	int					current;
+};
+
+static snapshotWork_t &SV_SnapshotWork() 
+{
+	static std::unique_ptr<snapshotWork_t> works[Jobs::mostThreads];
+	std::unique_ptr<snapshotWork_t> &work = works[Jobs::thread()];
+	if ( !work ) {
+		work = std::make_unique<snapshotWork_t>();
+	}
+	return *work;
 }
 
 SnapshotEntityTable * SV_Client::entityTable() 
@@ -259,9 +286,10 @@ bytes: updates that do not fit wait and gain priority.
 */
 void SV_Client::emitPacketEntities( SV_Client::ClientSnapshot *frame, Message *msg, bool reset )
 {
-	static entityState_t		*states[MAX_GENTITIES];
-	static byte					action[MAX_GENTITIES];
-	static snapshotCandidate_t	candidates[MAX_SNAPSHOT_ENTITIES];
+	snapshotWork_t				&work = SV_SnapshotWork();
+	entityState_t				**states = work.states;
+	byte						*action = work.action;
+	snapshotCandidate_t			*candidates = work.candidates;
 	SnapshotEntityTable			*table = this->entityTable_;
 	SnapshotEntityTable::SentFrame	*sent;
 	entityState_t				*state;
@@ -285,7 +313,7 @@ void SV_Client::emitPacketEntities( SV_Client::ClientSnapshot *frame, Message *m
 
 	numCandidates = 0;
 	for ( i = 0 ; i < frame->num_entities_ ; i++ ) {
-		state = &theSVS.snapshotEntities_[(frame->first_entity_+i) % theSVS.numSnapshotEntities_];
+		state = &work.entities[i];
 		num = state->number;
 		states[num] = state;
 
@@ -381,7 +409,7 @@ void SV_Client::emitPacketEntities( SV_Client::ClientSnapshot *frame, Message *m
 	}
 
 	for ( i = 0 ; i < frame->num_entities_ ; i++ ) {
-		state = &theSVS.snapshotEntities_[(frame->first_entity_+i) % theSVS.numSnapshotEntities_];
+		state = &work.entities[i];
 		states[state->number] = nullptr;
 	}
 
@@ -552,13 +580,14 @@ int QDECL ServerMain::qsortEntityNumbers( const void *a, const void *b ) {
 SV_AddEntToSnapshot
 ===============
 */
-static void SV_AddEntToSnapshot( SV_Entity *svEnt, EntityBase* gEnt, snapshotEntityNumbers_t *eNums ) 
+static void SV_AddEntToSnapshot( EntityBase* gEnt, snapshotEntityNumbers_t *eNums ) 
 {
 	// if we have already added this entity to this snapshot, don't add again
-	if ( svEnt->snapshotCounter_ == theSV.snapshotCounter_ ) {
+	snapshotWork_t &work = SV_SnapshotWork();
+	if ( work.added[gEnt->s.number] == work.current ) {
 		return;
 	}
-	svEnt->snapshotCounter_ = theSV.snapshotCounter_;
+	work.added[gEnt->s.number] = work.current;
 
 	// if we are full, silently discard entities
 	if ( eNums->numSnapshotEntities == MAX_SNAPSHOT_ENTITIES ) {
@@ -603,6 +632,7 @@ static void SV_AddEntitiesVisibleFromPoint( vec3_t origin,
 	frame->areabytes_ = CollisionModel::writeAreaBits( frame->areabits_, clientarea );
 
 	clientpvs = CollisionModel::clusterPVS (clientcluster);
+	const snapshotWork_t &work = SV_SnapshotWork();
 
 	c_fullsend = 0;
 
@@ -614,12 +644,6 @@ static void SV_AddEntitiesVisibleFromPoint( vec3_t origin,
 		// never send entities that aren't linked in
 		if ( !ent->r.linked ) 
 			continue;
-
-		if (ent->s.number != e) 
-		{
-			Common::dPrintf ("FIXING ENT->S.NUMBER!!!\n");
-			ent->s.number = e;
-		}
 
 		// entities can be flagged to explicitly not be sent to the client
 		if ( ent->r.svFlags & SVF_NOCLIENT ) 
@@ -637,25 +661,17 @@ static void SV_AddEntitiesVisibleFromPoint( vec3_t origin,
 			if ( ent->r.singleClient == frame->ps_.clientNum ) 
 				continue;
 		}
-		// entities can be flagged to be sent to a given mask of clients
-		if ( ent->r.svFlags & SVF_CLIENTMASK ) 
-		{
-			if (frame->ps_.clientNum >= 32)
-				Common::error( ERR_DROP, "SVF_CLIENTMASK: cientNum > 32\n" );
-			if (~ent->r.singleClient & (1 << frame->ps_.clientNum))
-				continue;
-		}
 
 		svEnt = theSV.SVEntityForGameEntity( ent );
 
 		// don't double add an entity through portals
-		if ( svEnt->snapshotCounter_ == theSV.snapshotCounter_ ) 
+		if ( work.added[e] == work.current ) 
 			continue;
 
 		// broadcast entities are always sent
 		if ( ent->r.svFlags & SVF_BROADCAST ) 
 		{
-			SV_AddEntToSnapshot( svEnt, ent, eNums );
+			SV_AddEntToSnapshot( ent, eNums );
 			continue;
 		}
 
@@ -702,7 +718,7 @@ static void SV_AddEntitiesVisibleFromPoint( vec3_t origin,
 		}
 
 		// add it
-		SV_AddEntToSnapshot( svEnt, ent, eNums );
+		SV_AddEntToSnapshot( ent, eNums );
 
 		// if its a portal entity, add everything visible from its camera position
 		if ( ent->r.svFlags & SVF_PORTAL ) 
@@ -741,13 +757,13 @@ void SV_Client::buildClientSnapshot()
 	int							i;
 	EntityBase					*ent;
 	entityState_t				*state;
-	SV_Entity					*svEnt;
 	EntityBase					*clent;
 	int							clientNum;
 	playerState_t				*ps;
 
 	// bump the counter used to prevent double adding
-	theSV.snapshotCounter_++;
+	snapshotWork_t &work = SV_SnapshotWork();
+	work.current++;
 
 	// this is the frame we are creating
 	frame = &this->frames_[ this->netchan_.outgoingSequence() & PACKET_MASK ];
@@ -773,9 +789,7 @@ void SV_Client::buildClientSnapshot()
 	{
 		Common::error( ERR_DROP, "SV_BuildClientSnapshot: bad this" );
 	}
-	svEnt = &theSV.serverEntities_[ clientNum ];
-
-	svEnt->snapshotCounter_ = theSV.snapshotCounter_;
+	work.added[ clientNum ] = work.current;
 
 	// find the this's viewpoint
 	VectorCopy( ps->origin, org );
@@ -800,16 +814,11 @@ void SV_Client::buildClientSnapshot()
 
 	// copy the entity states out
 	frame->num_entities_ = 0;
-	frame->first_entity_ = theSVS.nextSnapshotEntities_;
 	for ( i = 0 ; i < entityNumbers.numSnapshotEntities ; i++ ) 
 	{
 		ent = theSV.getEntityByNum(entityNumbers.snapshotEntities[i]);
-		state = &theSVS.snapshotEntities_[theSVS.nextSnapshotEntities_ % theSVS.numSnapshotEntities_];
+		state = &work.entities[i];
 		*state = ent->s;
-		theSVS.nextSnapshotEntities_++;
-		// this should never hit, map should always be restarted first in ServerLoop::frame
-		if ( theSVS.nextSnapshotEntities_ >= 0x7FFFFFFE ) 
-			Common::error(ERR_FATAL, "svs.nextSnapshotEntities wrapped");
 		frame->num_entities_++;
 	}
 }
@@ -883,6 +892,48 @@ void SV_Client::sendMessageToClient( Message *msg )
 
 /*
 =======================
+SV_Client::writeSnapshot
+
+Runs on many threads, only change this client
+=======================
+*/
+void SV_Client::writeSnapshot( Message *msg ) 
+{
+	msg->setAllowOverflow( true );
+
+	// build the snapshot
+	this->buildClientSnapshot();
+
+	// NOTE, MRE: all server->client messages now acknowledge
+	// let the this know which reliable clientCommands we have received
+	msg->writeLong( this->lastClientCommand_ );
+
+	// (re)send any reliable server commands
+	this->updateServerCommandsToClient( msg );
+
+	// send over all the relevant entityState_t
+	// and the playerState_t
+	this->writeSnapshotToClient( msg );
+}
+
+void SV_Client::sendSnapshot( Message *msg ) 
+{
+#ifdef USE_VOIP
+	this->writeVoipToClient( msg );
+#endif
+
+	// check for overflow
+	if ( msg->overflowed() ) 
+	{
+		Common::printf ("WARNING: msg overflowed for %s\n", this->name_);
+		msg->clear();
+	}
+
+	this->sendMessageToClient( msg );
+}
+
+/*
+=======================
 SV_SendClientSnapshot
 
 Also called by ServerMain::finalMessage
@@ -892,54 +943,36 @@ Also called by ServerMain::finalMessage
 void SV_Client::sendClientSnapshot() 
 {
 	byte		msg_buf[MAX_MSGLEN];
-	Message		msg;
 
-	// build the snapshot
-	this->buildClientSnapshot();
-
-	// bots need to have their snapshots build, but
-	// the query them directly without needing to be sent.
-	// A bot is known by its connection, not by its entity: the entity is made anew at every spawn
-	// and for a moment does not carry the bot flag
+	// Bots read the game state directly and need no snapshot. Check the connection type here, because the
+	// entity is created anew at every spawn and does not have the bot flag for a moment
 	if( this->netchan_.remoteAddress().type == NA_BOT ) 
 		return;
 
-	msg = Message( msg_buf, sizeof(msg_buf) );
-	msg.setAllowOverflow( true );
-
-	// NOTE, MRE: all server->client messages now acknowledge
-	// let the this know which reliable clientCommands we have received
-	msg.writeLong( this->lastClientCommand_ );
-
-	// (re)send any reliable server commands
-	this->updateServerCommandsToClient( &msg );
-
-	// send over all the relevant entityState_t
-	// and the playerState_t
-	this->writeSnapshotToClient( &msg );
-
-#ifdef USE_VOIP
-	this->writeVoipToClient( &msg );
-#endif
-
-	// check for overflow
-	if ( msg.overflowed() ) 
-	{
-		Common::printf ("WARNING: msg overflowed for %s\n", this->name_);
-		msg.clear();
-	}
-
-	this->sendMessageToClient( &msg );
+	Message msg( msg_buf, sizeof(msg_buf) );
+	this->writeSnapshot( &msg );
+	this->sendSnapshot( &msg );
 }
 
 
 /*
 =======================
 ServerMain::sendClientMessages
+
+Built on many threads, sent in order
 =======================
 */
 void ServerMain::sendClientMessages()
 {
+	struct Outgoing
+	{
+		SV_Client*				client;
+		std::unique_ptr<byte[]>	data;
+		Message					msg;
+	};
+	static std::vector<Outgoing> outgoing;
+	size_t due = 0;
+
 	// send a message to each connected client
 	for( int i = 1; i <= sv_maxclients->asInt(); i++ ) 
 	{
@@ -972,9 +1005,21 @@ void ServerMain::sendClientMessages()
 			}
 		}
 
-		// generate and send a new message
-		c->sendClientSnapshot();
+		if( c->netchan_.remoteAddress().type != NA_BOT )
+		{
+			if( due == outgoing.size() )
+				outgoing.push_back( { nullptr, std::make_unique_for_overwrite<byte[]>( MAX_MSGLEN ), {} } );
+			Outgoing& next = outgoing[due++];
+			next.client = c;
+			next.msg = Message( next.data.get(), MAX_MSGLEN );
+		}
 		c->lastSnapshotTime_ = theSVS.time_;
-		c->rateDelayed_ = false;
+	}
+
+	Jobs::forEach( static_cast<int>( due ), []( int i ) { outgoing[i].client->writeSnapshot( &outgoing[i].msg ); } );
+	for( size_t i = 0; i < due; i++ )
+	{
+		outgoing[i].client->sendSnapshot( &outgoing[i].msg );
+		outgoing[i].client->rateDelayed_ = false;
 	}
 }

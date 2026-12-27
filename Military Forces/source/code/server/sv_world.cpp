@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // world.c -- world query functions
 
 #include "server.h"
+#include "../qcommon/jobs.h"
 #include "sv_entity.h"
 #include "sv_server.h"
 
@@ -41,11 +42,6 @@ clipHandle_t ServerMain::clipHandleForEntity( EntityBase* gameEnt )
 	{
 		// explicit hulls in the BSP model
 		return CollisionModel::inlineModel( gameEnt->s.modelindex );
-	}
-	if ( gameEnt->r.svFlags & SVF_CAPSULE ) 
-	{
-		// create a temp capsule from bounding box sizes
-		return CollisionModel::tempBoxModel( gameEnt->r.mins, gameEnt->r.maxs, true );
 	}
 
 	// create a temp tree from bounding box sizes
@@ -78,8 +74,8 @@ struct worldSector_t
 	SV_Entity	*entities;
 };
 
-constexpr int AREA_DEPTH = 4;
-constexpr int AREA_NODES = 64;
+constexpr int AREA_DEPTH = 8;	// levels of the area tree, 8 = 256 areas
+constexpr int AREA_NODES = 1 << (AREA_DEPTH + 1);
 
 worldSector_t	sv_worldSectors[AREA_NODES];
 static int			sv_numworldSectors;
@@ -400,6 +396,8 @@ void GameHost::linkEntity( EntityBase* gameEnt )
 	}
 	
 	// link it in
+	VectorCopy( gameEnt->r.absmin, ent->linkedMins_ );
+	VectorCopy( gameEnt->r.absmax, ent->linkedMaxs_ );
 	ent->worldSector_ = node;
 	ent->nextEntityInWorldSector_ = node->entities;
 	node->entities = ent;
@@ -435,22 +433,16 @@ static void SV_AreaEntities_r( worldSector_t *node, areaParms_t *ap )
 {
 	SV_Entity	*check;
 	SV_Entity	*next;
-	EntityBase*	gcheck;
-	int			count;
-
-	count = 0;
 
 	for ( check = node->entities  ; check ; check = next ) {
 		next = check->nextEntityInWorldSector_;
 
-		gcheck = theSV.GameEntityForSVEntity( check );
-
-		if ( gcheck->r.absmin[0] > ap->maxs[0]
-			|| gcheck->r.absmin[1] > ap->maxs[1]
-			|| gcheck->r.absmin[2] > ap->maxs[2]
-			|| gcheck->r.absmax[0] < ap->mins[0]
-			|| gcheck->r.absmax[1] < ap->mins[1]
-			|| gcheck->r.absmax[2] < ap->mins[2]) 
+		if ( check->linkedMins_[0] > ap->maxs[0]
+			|| check->linkedMins_[1] > ap->maxs[1]
+			|| check->linkedMins_[2] > ap->maxs[2]
+			|| check->linkedMaxs_[0] < ap->mins[0]
+			|| check->linkedMaxs_[1] < ap->mins[1]
+			|| check->linkedMaxs_[2] < ap->mins[2]) 
 		{
 			continue;
 		}
@@ -655,12 +647,19 @@ Moves the given mins/maxs volume through the world from start to end.
 passEntityNum and entities owned by passEntityNum are explicitly not checked.
 ==================
 */
-// how many traces the game has asked for since the server started, for the trace benchmark's rate
-long long gameTraceCount = 0;
+// traces since the server started, read by the trace benchmark
+static struct alignas(64) { long long count; } gameTraceCounts[Jobs::mostThreads];
+
+long long ServerMain::gameTraces() {
+	long long total = 0;
+	for ( const auto &thread : gameTraceCounts )
+		total += thread.count;
+	return total;
+}
 
 void GameHost::trace( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentmask, bool capsule ) 
 {
-	gameTraceCount++;
+	gameTraceCounts[Jobs::thread()].count++;
 	moveclip_t	clip;
 	int			i;
 
@@ -683,23 +682,20 @@ void GameHost::trace( trace_t *results, const vec3_t start, const vec3_t mins, c
 
 	clip.contentmask = contentmask;
 	clip.start = start;
-//	VectorCopy( clip.trace.endpos, clip.end );
 	VectorCopy( end, clip.end );
 	clip.mins = mins;
 	clip.maxs = maxs;
 	clip.passEntityNum = passEntityNum;
 	clip.capsule = capsule;
 
-	// create the bounding box of the entire move
-	// we can limit it to the part of the move not
-	// already clipped off by the world, which can be
-	// a significant savings for line of sight and shot traces
+	// find entities up to the wall, but trace the full move
+	const float *reached = clip.trace.endpos;
 	for ( i=0 ; i<3 ; i++ ) {
 		if ( end[i] > start[i] ) {
 			clip.boxmins[i] = clip.start[i] + clip.mins[i] - 1;
-			clip.boxmaxs[i] = clip.end[i] + clip.maxs[i] + 1;
+			clip.boxmaxs[i] = reached[i] + clip.maxs[i] + 1;
 		} else {
-			clip.boxmins[i] = clip.end[i] + clip.mins[i] - 1;
+			clip.boxmins[i] = reached[i] + clip.mins[i] - 1;
 			clip.boxmaxs[i] = clip.start[i] + clip.maxs[i] + 1;
 		}
 	}

@@ -8,8 +8,7 @@ SV_Entity::SV_Entity() :
 	numClusters_(0),
 	lastCluster_(0),
 	areanum_(0),
-	areanum2_(0),
-	snapshotCounter_(0)
+	areanum2_(0)
 {
 	memset(&baseline_, 0, sizeof(baseline_));
 	for(int & clusternum : clusternums_)

@@ -442,6 +442,7 @@ static bool R_LoadMD3(model_t * mod, int lod, void *buffer, int bufferSize, cons
 			frame->bounds[1][j] = LittleFloat(md3Frame->bounds[1][j]);
 			frame->localOrigin[j] = LittleFloat(md3Frame->localOrigin[j]);
 		}
+		mdvModel->largestRadius = std::max(mdvModel->largestRadius, RadiusFromBounds(frame->bounds[0], frame->bounds[1]));
 	}
 
 	// swap all the tags

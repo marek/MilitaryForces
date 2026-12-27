@@ -18,7 +18,6 @@ inline constexpr int GAME_API_VERSION = 8;
 // special server behaviors
 inline constexpr int SVF_NOCLIENT = 0x00000001; // don't send entity to clients, even if it has effects
 
-inline constexpr int SVF_CLIENTMASK = 0x00000002;
 
 inline constexpr int SVF_BOT = 0x00000008; // set if the entity is a bot
 inline constexpr int SVF_BROADCAST = 0x00000020; // send to all connected clients
@@ -26,10 +25,8 @@ inline constexpr int SVF_PORTAL = 0x00000040; // merge a second pvs at origin2 i
 inline constexpr int SVF_USE_CURRENT_ORIGIN = 0x00000080; // entity->r.currentOrigin instead of entity->s.origin
 											// for link position (missiles and movers)
 inline constexpr int SVF_SINGLECLIENT = 0x00000100; // only send to a single client
-inline constexpr int SVF_NOSERVERINFO = 0x00000200; // don't send CS_SERVERINFO updates to this client
 											// so that it can be updated for ping tools without
 											// lagging clients
-inline constexpr int SVF_CAPSULE = 0x00000400; // use capsule for collision detection instead of bbox
 inline constexpr int SVF_NOTSINGLECLIENT = 0x00000800; // send entity to everyone but one client
 inline constexpr int SVF_DECK = 0x00001000; // box that rotates with r.currentAngles, also clips entities sharing its owner
 											// (entityShared_t->singleClient)

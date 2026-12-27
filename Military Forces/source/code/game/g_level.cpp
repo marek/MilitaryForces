@@ -123,40 +123,10 @@ LevelLocals::addWorld(std::unique_ptr<GameEntity> world)
 	gameEntities_.at(0) = std::move( world );
 }
 
-void
-LevelLocals::removeEntity(GameEntity* entToRemove)
-{
-	// unlink if necessary
-	if ( entToRemove->r.linked ) 
-		GameHost::unlinkEntity( entToRemove );
-
-	// player ents stay there, but empty
-	if( entToRemove->client_ )
-	{
-		int num = entToRemove->s.number;
-		gameEntities_.at(num).reset();
-	}
-	// others are removed
-	else
-	{
-		EntityList::iterator it = gameEntities_.begin();
-		EntityList::iterator itEnd = gameEntities_.end();
-		for( ; it != itEnd; ++it )
-		{
-			if( it->get() == entToRemove )
-			{
-				gameEntities_.erase(it);
-				num_entities_ = gameEntities_.size();
-				break;
-			}
-		}
-	}
-}
-
 GameEntity*
 LevelLocals::getEntity(int entNum)
 {
-	// "no entity" from a trace and anything else out of range is nobody, not a reason to stop the server
+	// an invalid number, such as ENTITYNUM_NONE from a trace, returns nullptr and does not stop the server
 	if( entNum < 0 || static_cast<size_t>(entNum) >= gameEntities_.size() )
 		return nullptr;
 	return static_cast<GameEntity*>(gameEntities_[entNum].get());
@@ -183,8 +153,34 @@ LevelLocals::setPlayerEntity(std::unique_ptr<GameEntity> playerEnt, int clientNu
 {
 	playerEnt->client_ = static_cast<GameClient*>(clients_.at(clientNum).get());
 	playerEnt->s.number = clientNum;
+	GameEntity* fresh = playerEnt.get();
+	GameEntity* old = getEntity( clientNum );
+	if( old )
+	{
+		if( old->r.linked )
+			GameHost::unlinkEntity( old );
+		repoint( old, fresh );
+	}
 	gameEntities_.at(clientNum) = std::move( playerEnt );
-	return static_cast<GameEntity*>(gameEntities_.at(clientNum).get());
+	return fresh;
+}
+
+// A player gets a new entity with every vehicle. Their missiles, bombs and flares in flight, and the locks other
+// players have on them, still point to the old entity. This changes all of them to the new one
+void
+LevelLocals::repoint(const GameEntity* from, GameEntity* to)
+{
+	for( const auto& slot : gameEntities_ )
+	{
+		GameEntity* ent = static_cast<GameEntity*>( slot.get() );
+		if( !ent )
+			continue;
+		for( GameEntity** held : { &ent->parent_, &ent->target_ent_, &ent->enemy_, &ent->activator_, &ent->radio_target_, &ent->fuseTarget_, &ent->tracktarget_ } )
+		{
+			if( *held == from )
+				*held = to;
+		}
+	}
 }
 
 void		

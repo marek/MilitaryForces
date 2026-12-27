@@ -309,6 +309,14 @@ static void Cmd_DevPlace_f( GameEntity *ent )
 	if( !CheatsOk( ent ) )
 		return;
 
+	// argument 7: client to hold, default the caller
+	if( CommandSystem::argc() > 7 )
+	{
+		CommandSystem::argvBuffer( 7, arg, sizeof( arg ) );
+		ent = theLevel.getEntity( atoi( arg ) );
+		if( !ent || !ent->client_ )
+			return;
+	}
 	if( CommandSystem::argc() < 5 )
 	{
 		ent->client_->devHold_ = false;
@@ -1966,7 +1974,7 @@ void ClientCommand( int clientNum )
 	char	cmd[MAX_TOKEN_CHARS];
 
 	ent = theLevel.getEntity(clientNum);
-	if( !ent || !ent->client_ ) 
+	if( !ent || !ent->client_ || ent->client_->pers_.connected_ != GameClient::ClientPersistant::CON_CONNECTED ) 
 		return;		// not fully in game yet
 
 	CommandSystem::argvBuffer( 0, cmd, sizeof( cmd ) );

@@ -469,6 +469,7 @@ public:
 	static void unlinkAllEntities();
 	static clipHandle_t clipHandleForEntity( EntityBase* gameEnt );
 	static void sectorList_f();
+	static long long gameTraces();
 	static void clipToEntity( trace_t *trace, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int entityNum, int contentmask, bool capsule );
 
 public:
@@ -481,8 +482,6 @@ public:
 	static void traceBench_f();
 	static void kickAll_f();
 	static void kickNum_f();
-	static void ban_f( void );
-	static void banNum_f( void );
 	static void rehashBans_f();
 	static void writeBans();
 	static bool delBanEntryFromList( int index );

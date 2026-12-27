@@ -343,7 +343,6 @@ void ServerMain::initGame()
 	
 	// use the current msec count for a random seed
 	// init for this gamestate
-	//VM_Call( gvm, GAME_INIT, svs.time, Common::milliseconds(), restart );
 	theSG.init( theSV.time_, Common::milliseconds() );
 }
 
@@ -379,7 +378,6 @@ bool ServerLoop::gameCommand()
 	if ( theSV.state_ != Server::SS_GAME ) 
 		return false;
 
-	//return (VM_Call( gvm, GAME_CONSOLE_COMMAND )!=0);
 	return theSG.consoleCommand();
 }
 

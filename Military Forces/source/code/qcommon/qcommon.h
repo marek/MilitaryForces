@@ -116,7 +116,7 @@ private:
 
 void MSG_ReportChangeVectors_f( );
 void MSG_InitHuffStats( );
-extern int msg_huffstatsHold;
+extern thread_local int msg_huffstatsHold;
 
 //============================================================================
 

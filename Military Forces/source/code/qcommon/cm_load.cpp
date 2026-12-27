@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "cm_local.h"
 #include "cm_simd.h"
+#include "cm_patch.h"
 
 #ifdef BSPC
 
@@ -44,17 +45,16 @@ void SetPlaneSignbits (cplane_t *out) {
 
 // to allow boxes to be treated as brush models, we allocate
 // some extra indexes along with those needed by the map
-constexpr int BOX_BRUSHES = 1;
-constexpr int BOX_SIDES = 6;
+constexpr int BOX_BRUSHES = Jobs::mostThreads;	// one box for each thread that can run traces
+constexpr int BOX_SIDES = 6 * BOX_BRUSHES;
 constexpr int BOX_LEAFS = 2;
-constexpr int BOX_PLANES = 12;
+constexpr int BOX_PLANES = 12 * BOX_BRUSHES;
 
 #define	LL(x) x=LittleLong(x)
 
 
 clipMap_t	cm;
-int			c_pointcontents;
-int			c_traces, c_brush_traces, c_patch_traces;
+traceMarks_t	cm_marks[Jobs::mostThreads];
 
 
 static byte		*cmod_base;
@@ -64,11 +64,10 @@ cvar_t		*cm_noAreas;
 cvar_t		*cm_noCurves;
 cvar_t		*cm_wideNodeOffset;
 cvar_t		*cm_playerCurveClip;
+cvar_t		*cm_debugSurface;
 #endif
 
-cmodel_t	box_model;
-cplane_t	*box_planes;
-cbrush_t	*box_brush;
+static cmodel_t	box_models[BOX_BRUSHES];
 
 
 
@@ -258,7 +257,7 @@ static void CMod_LoadBrushes( lump_t *l ) {
 
 		CM_BoundBrush( out );
 
-		// pack the side planes four to a block; unused slots hold a plane nothing can cross
+		// pack the side planes four to a block, unused slots get a plane nothing can cross
 		const int blocks = ( out->numsides + 3 ) / 4;
 		out->planeBlocks = blocks ? Hunk::make<float>( blocks * cmPlaneBlockFloats, h_high ) : nullptr;
 		for ( int side = 0 ; side < blocks * 4 ; side++ ) {
@@ -387,6 +386,33 @@ static void CMod_LoadLeafBrushes (lump_t *l)
 
 	for ( i=0 ; i<count ; i++, in++, out++) {
 		*out = LittleLong (*in);
+	}
+}
+
+static void CMod_PackLeaf( cLeaf_t *leaf )
+{
+	// bounds that are slightly too large are fine, the exact test comes later
+	constexpr float brushGrown = SURFACE_CLIP_EPSILON, patchGrown = 2 * SURFACE_CLIP_EPSILON;
+
+	leaf->numPatches = 0;
+	for ( int i = 0 ; i < leaf->numLeafSurfaces ; i++ ) {
+		if ( cm.surfaces[cm.leafsurfaces[leaf->firstLeafSurface + i]] ) {
+			leaf->numPatches++;
+		}
+	}
+
+	cLeafItem_t *items = Hunk::make<cLeafItem_t>( leaf->numLeafBrushes + leaf->numPatches + 1, h_high );
+	leaf->items = items;
+	for ( int i = 0 ; i < leaf->numLeafBrushes ; i++ ) {
+		const int number = cm.leafbrushes[leaf->firstLeafBrush + i];
+		const cbrush_t &brush = cm.brushes[number];
+		*items++ = CM_LeafItem( number, brush.contents, brush.bounds[0], brush.bounds[1], brushGrown );
+	}
+	for ( int i = 0 ; i < leaf->numLeafSurfaces ; i++ ) {
+		const int number = cm.leafsurfaces[leaf->firstLeafSurface + i];
+		if ( const cPatch_t *patch = cm.surfaces[number] ) {
+			*items++ = CM_LeafItem( number, patch->contents, patch->pc->bounds[0], patch->pc->bounds[1], patchGrown );
+		}
 	}
 }
 
@@ -603,6 +629,7 @@ void CollisionModel::loadMap( const char *name, bool clientload, int *checksum )
 	cm_noCurves = CvarSystem::get ("cm_noCurves", "0", CVAR_CHEAT);
 	cm_wideNodeOffset = CvarSystem::get ("cm_wideNodeOffset", "0", CVAR_CHEAT);
 	cm_playerCurveClip = CvarSystem::get ("cm_playerCurveClip", "1", CVAR_ARCHIVE|CVAR_CHEAT );
+	cm_debugSurface = CvarSystem::get ("r_debugSurfaceUpdate", "1", 0);
 #endif
 	Common::dPrintf( "CollisionModel::loadMap( %s, %i )\n", name, clientload );
 
@@ -666,6 +693,13 @@ void CollisionModel::loadMap( const char *name, bool clientload, int *checksum )
 	CMod_LoadVisibility( &header.lumps[LUMP_VISIBILITY] );
 	CMod_LoadPatches( &header.lumps[LUMP_SURFACES], &header.lumps[LUMP_DRAWVERTS] );
 
+	for ( i = 0 ; i < cm.numLeafs ; i++ ) {
+		CMod_PackLeaf( &cm.leafs[i] );
+	}
+	for ( i = 1 ; i < cm.numSubModels ; i++ ) {
+		CMod_PackLeaf( &cm.cmodels[i].leaf );
+	}
+
 	// we are NOT freeing the file, because it is cached for the ref
 	FileSystem::freeFile (buf.v);
 
@@ -702,7 +736,7 @@ cmodel_t	*CollisionWork::clipHandleToModel( clipHandle_t handle ) {
 		return &cm.cmodels[handle];
 	}
 	if ( handle == BOX_MODEL_HANDLE ) {
-		return &box_model;
+		return &box_models[Jobs::thread()];
 	}
 	if ( handle < MAX_SUBMODELS ) {
 		Common::error( ERR_DROP, "CollisionWork::clipHandleToModel: bad handle %i < %i < %i", 
@@ -765,47 +799,68 @@ can just be stored out and get a proper clipping hull structure.
 */
 void CollisionWork::initBoxHull ()
 {
-	int			i;
+	int			i, box;
 	int			side;
-	cplane_t	*p;
-	cbrushside_t	*s;
+	cplane_t	*p, *planes;
+	cbrushside_t	*s, *sides;
+	cbrush_t	*brush;
 
-	box_planes = &cm.planes[cm.numPlanes];
-
-	box_brush = &cm.brushes[cm.numBrushes];
-	box_brush->numsides = 6;
-	box_brush->sides = cm.brushsides + cm.numBrushSides;
-	box_brush->contents = CONTENTS_BODY;
-
-	box_model.leaf.numLeafBrushes = 1;
-//	box_model.leaf.firstLeafBrush = cm.numBrushes;
-	box_model.leaf.firstLeafBrush = cm.numLeafBrushes;
-	cm.leafbrushes[cm.numLeafBrushes] = cm.numBrushes;
-
-	for (i=0 ; i<6 ; i++)
+	for (box=0 ; box<BOX_BRUSHES ; box++)
 	{
-		side = i&1;
+		planes = &cm.planes[cm.numPlanes + box*12];
+		sides = &cm.brushsides[cm.numBrushSides + box*6];
 
-		// brush sides
-		s = &cm.brushsides[cm.numBrushSides+i];
-		s->plane = 	cm.planes + (cm.numPlanes+i*2+side);
-		s->surfaceFlags = 0;
+		brush = &cm.brushes[cm.numBrushes + box];
+		brush->numsides = 6;
+		brush->sides = sides;
+		brush->contents = CONTENTS_BODY;
 
-		// planes
-		p = &box_planes[i*2];
-		p->type = i>>1;
-		p->signbits = 0;
-		VectorClear (p->normal);
-		p->normal[i>>1] = 1;
+		box_models[box].leaf.numLeafBrushes = 1;
+		box_models[box].leaf.firstLeafBrush = cm.numLeafBrushes + box;
+		cm.leafbrushes[cm.numLeafBrushes + box] = cm.numBrushes + box;
 
-		p = &box_planes[i*2+1];
-		p->type = 3 + (i>>1);
-		p->signbits = 0;
-		VectorClear (p->normal);
-		p->normal[i>>1] = -1;
+		for (i=0 ; i<6 ; i++)
+		{
+			side = i&1;
 
-		SetPlaneSignbits( p );
-	}	
+			// brush sides
+			s = &sides[i];
+			s->plane = 	planes + (i*2+side);
+			s->surfaceFlags = 0;
+
+			// planes
+			p = &planes[i*2];
+			p->type = i>>1;
+			p->signbits = 0;
+			VectorClear (p->normal);
+			p->normal[i>>1] = 1;
+
+			p = &planes[i*2+1];
+			p->type = 3 + (i>>1);
+			p->signbits = 0;
+			VectorClear (p->normal);
+			p->normal[i>>1] = -1;
+
+			SetPlaneSignbits( p );
+		}
+
+		cm_marks[box].brushes.assign( cm.numBrushes + BOX_BRUSHES, 0 );
+		cm_marks[box].patches.assign( cm.numSurfaces, 0 );
+		cm_marks[box].current = 0;
+	}
+}
+
+void CollisionModel::printCounts( ) {
+	int			traces = 0, brushes = 0, patches = 0, points = 0;
+
+	for ( traceMarks_t &marks : cm_marks ) {
+		traces += marks.traces;
+		brushes += marks.brushTraces;
+		patches += marks.patchTraces;
+		points += marks.points;
+		marks.traces = marks.brushTraces = marks.patchTraces = marks.points = 0;
+	}
+	Common::printf ("%4i traces  (%ib %ip) %4i points\n", traces, brushes, patches, points);
 }
 
 /*
@@ -818,9 +873,12 @@ Capsules are handled differently though.
 ===================
 */
 clipHandle_t CollisionModel::tempBoxModel( const vec3_t mins, const vec3_t maxs, int capsule ) {
+	const int	box = Jobs::thread();
+	cplane_t	*box_planes = &cm.planes[cm.numPlanes + box*12];
+	cbrush_t	*box_brush = &cm.brushes[cm.numBrushes + box];
 
-	VectorCopy( mins, box_model.mins );
-	VectorCopy( maxs, box_model.maxs );
+	VectorCopy( mins, box_models[box].mins );
+	VectorCopy( maxs, box_models[box].maxs );
 
 	if ( capsule ) {
 		return CAPSULE_MODEL_HANDLE;

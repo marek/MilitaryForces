@@ -44,11 +44,11 @@ This edition is still being worked on. Here is what it brings so far.
 - Rebuilt as one modern C++ program instead of the original collection of separate parts.
 - Brought up to date with ioquake3: years of security, stability and performance fixes, plus modern sound, music formats, voice chat, game controllers and in-game downloads.
 - Stand-alone: you do not need Quake III Arena to play.
-- Runs as a 64-bit program, with a dedicated server for hosting games.
+- Runs as a 64-bit program, with a dedicated server for hosting games. On Intel and AMD it needs a processor with AVX2: Intel from 2013 on, AMD from 2015 on.
 
 ### Graphics
 
-- A modern OpenGL2 renderer by default, with the OpenGL1 still available.
+- A modern OpenGL2 renderer.
 - Proper widescreen support and HUD scaling
 
 ### Network

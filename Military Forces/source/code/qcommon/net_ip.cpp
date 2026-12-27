@@ -80,13 +80,7 @@ static bool	winsockInitialized = false;
 #	include <sys/types.h>
 #	include <sys/time.h>
 #	include <unistd.h>
-#	if !defined(__sun) && !defined(__sgi)
-#		include <ifaddrs.h>
-#	endif
-
-#	ifdef __sun
-#		include <sys/filio.h>
-#	endif
+#	include <ifaddrs.h>
 
 typedef int SOCKET;
 constexpr int INVALID_SOCKET = -1;
@@ -98,16 +92,9 @@ typedef int	ioctlarg_t;
 
 #endif
 
-static bool usingSocks = false;
 int Network::networkingEnabled = 0;
 
 static cvar_t	*net_enabled;
-
-static cvar_t	*net_socksEnabled;
-static cvar_t	*net_socksServer;
-static cvar_t	*net_socksPort;
-static cvar_t	*net_socksUsername;
-static cvar_t	*net_socksPassword;
 
 static cvar_t	*net_ip;
 static cvar_t	*net_ip6;
@@ -118,11 +105,8 @@ static cvar_t	*net_mcast6iface;
 
 static cvar_t	*net_dropsim;
 
-static struct sockaddr	socksRelayAddr;
-
 static SOCKET	ip_socket = INVALID_SOCKET;
 static SOCKET	ip6_socket = INVALID_SOCKET;
-static SOCKET	socks_socket = INVALID_SOCKET;
 static SOCKET	multicast6_socket = INVALID_SOCKET;
 
 // Keep track of currently joined multicast group.
@@ -154,7 +138,6 @@ static int numIP;
 
 
 //=============================================================================
-
 
 /*
 ====================
@@ -551,22 +534,8 @@ static bool NET_GetPacket(netadr_t *net_from, Message *net_message, fd_set *fdr)
 
 			memset( (reinterpret_cast<struct sockaddr_in *>(&from))->sin_zero, 0, 8 );
 		
-			if ( usingSocks && memcmp( &from, &socksRelayAddr, fromlen ) == 0 ) {
-				if ( ret < 10 || net_message->data()[0] != 0 || net_message->data()[1] != 0 || net_message->data()[2] != 0 || net_message->data()[3] != 1 ) {
-					return false;
-				}
-				net_from->type = NA_IP;
-				net_from->ip[0] = net_message->data()[4];
-				net_from->ip[1] = net_message->data()[5];
-				net_from->ip[2] = net_message->data()[6];
-				net_from->ip[3] = net_message->data()[7];
-				net_from->port = *reinterpret_cast<short *>(&net_message->data()[8]);
-				net_message->setReadCount( 10 );
-			}
-			else {
-				Network::sockadrToNetadr( reinterpret_cast<struct sockaddr *>(&from), net_from );
-				net_message->setReadCount( 0 );
-			}
+			Network::sockadrToNetadr( reinterpret_cast<struct sockaddr *>(&from), net_from );
+			net_message->setReadCount( 0 );
 		
 			if( ret >= net_message->maxSize() ) {
 				Common::printf( "Oversize packet from %s\n", Network::adrToString (*net_from) );
@@ -640,8 +609,6 @@ static bool NET_GetPacket(netadr_t *net_from, Message *net_message, fd_set *fdr)
 
 //=============================================================================
 
-static char socksBuf[4096];
-
 /*
 ==================
 Sys_SendPacket
@@ -669,22 +636,10 @@ void Sys_SendPacket( int length, const void *data, netadr_t to ) {
 	memset(&addr, 0, sizeof(addr));
 	Network::netadrToSockadr( &to, reinterpret_cast<struct sockaddr *>(&addr) );
 
-	if( usingSocks && to.type == NA_IP ) {
-		socksBuf[0] = 0;	// reserved
-		socksBuf[1] = 0;
-		socksBuf[2] = 0;	// fragment (not fragmented)
-		socksBuf[3] = 1;	// address type: IPV4
-		*reinterpret_cast<int *>(&socksBuf[4]) = (reinterpret_cast<struct sockaddr_in *>(&addr))->sin_addr.s_addr;
-		*reinterpret_cast<short *>(&socksBuf[8]) = (reinterpret_cast<struct sockaddr_in *>(&addr))->sin_port;
-		memcpy( &socksBuf[10], data, length );
-		ret = sendto( ip_socket, socksBuf, length+10, 0, &socksRelayAddr, sizeof(socksRelayAddr) );
-	}
-	else {
-		if(addr.ss_family == AF_INET)
-			ret = sendto( ip_socket, data, length, 0, reinterpret_cast<struct sockaddr *>(&addr), sizeof(struct sockaddr_in) );
-		else if(addr.ss_family == AF_INET6)
-			ret = sendto( ip6_socket, data, length, 0, reinterpret_cast<struct sockaddr *>(&addr), sizeof(struct sockaddr_in6) );
-	}
+	if(addr.ss_family == AF_INET)
+		ret = sendto( ip_socket, data, length, 0, reinterpret_cast<struct sockaddr *>(&addr), sizeof(struct sockaddr_in) );
+	else if(addr.ss_family == AF_INET6)
+		ret = sendto( ip6_socket, data, length, 0, reinterpret_cast<struct sockaddr *>(&addr), sizeof(struct sockaddr_in6) );
 	if( ret == SOCKET_ERROR ) {
 		int err = socketError;
 
@@ -810,7 +765,6 @@ void Sys_ShowIP() {
 
 
 //=============================================================================
-
 
 /*
 ====================
@@ -1067,173 +1021,6 @@ void Network::leaveMulticast6()
 }
 
 /*
-====================
-NET_OpenSocks
-====================
-*/
-static void NET_OpenSocks( int port ) {
-	struct sockaddr_in	address;
-	struct hostent		*h;
-	int					len;
-	bool			rfc1929;
-	unsigned char		buf[64];
-
-	usingSocks = false;
-
-	Common::printf( "Opening connection to SOCKS server.\n" );
-
-	if ( ( socks_socket = socket( AF_INET, SOCK_STREAM, IPPROTO_TCP ) ) == INVALID_SOCKET ) {
-		Common::printf( "WARNING: NET_OpenSocks: socket: %s\n", NET_ErrorString() );
-		return;
-	}
-
-	h = gethostbyname( net_socksServer->asString() );
-	if ( h == nullptr ) {
-		Common::printf( "WARNING: NET_OpenSocks: gethostbyname: %s\n", NET_ErrorString() );
-		return;
-	}
-	if ( h->h_addrtype != AF_INET ) {
-		Common::printf( "WARNING: NET_OpenSocks: gethostbyname: address type was not AF_INET\n" );
-		return;
-	}
-	address.sin_family = AF_INET;
-	address.sin_addr.s_addr = *reinterpret_cast<int *>(h->h_addr_list[0]);
-	address.sin_port = htons( (short)net_socksPort->asInt() );
-
-	if ( connect( socks_socket, reinterpret_cast<struct sockaddr *>(&address), sizeof( address ) ) == SOCKET_ERROR ) {
-		Common::printf( "NET_OpenSocks: connect: %s\n", NET_ErrorString() );
-		return;
-	}
-
-	// send socks authentication handshake
-	if ( *net_socksUsername->asString() || *net_socksPassword->asString() ) {
-		rfc1929 = true;
-	}
-	else {
-		rfc1929 = false;
-	}
-
-	buf[0] = 5;		// SOCKS version
-	// method count
-	if ( rfc1929 ) {
-		buf[1] = 2;
-		len = 4;
-	}
-	else {
-		buf[1] = 1;
-		len = 3;
-	}
-	buf[2] = 0;		// method #1 - method id #00: no authentication
-	if ( rfc1929 ) {
-		buf[2] = 2;		// method #2 - method id #02: username/password
-	}
-	if ( send( socks_socket, (void *)buf, len, 0 ) == SOCKET_ERROR ) {
-		Common::printf( "NET_OpenSocks: send: %s\n", NET_ErrorString() );
-		return;
-	}
-
-	// get the response
-	len = recv( socks_socket, (void *)buf, 64, 0 );
-	if ( len == SOCKET_ERROR ) {
-		Common::printf( "NET_OpenSocks: recv: %s\n", NET_ErrorString() );
-		return;
-	}
-	if ( len != 2 || buf[0] != 5 ) {
-		Common::printf( "NET_OpenSocks: bad response\n" );
-		return;
-	}
-	switch( buf[1] ) {
-	case 0:	// no authentication
-		break;
-	case 2: // username/password authentication
-		break;
-	default:
-		Common::printf( "NET_OpenSocks: request denied\n" );
-		return;
-	}
-
-	// do username/password authentication if needed
-	if ( buf[1] == 2 ) {
-		int		ulen;
-		int		plen;
-
-		// build the request
-		ulen = strlen( net_socksUsername->asString() );
-		plen = strlen( net_socksPassword->asString() );
-
-		buf[0] = 1;		// username/password authentication version
-		buf[1] = ulen;
-		if ( ulen ) {
-			memcpy( &buf[2], net_socksUsername->asString(), ulen );
-		}
-		buf[2 + ulen] = plen;
-		if ( plen ) {
-			memcpy( &buf[3 + ulen], net_socksPassword->asString(), plen );
-		}
-
-		// send it
-		if ( send( socks_socket, (void *)buf, 3 + ulen + plen, 0 ) == SOCKET_ERROR ) {
-			Common::printf( "NET_OpenSocks: send: %s\n", NET_ErrorString() );
-			return;
-		}
-
-		// get the response
-		len = recv( socks_socket, (void *)buf, 64, 0 );
-		if ( len == SOCKET_ERROR ) {
-			Common::printf( "NET_OpenSocks: recv: %s\n", NET_ErrorString() );
-			return;
-		}
-		if ( len != 2 || buf[0] != 1 ) {
-			Common::printf( "NET_OpenSocks: bad response\n" );
-			return;
-		}
-		if ( buf[1] != 0 ) {
-			Common::printf( "NET_OpenSocks: authentication failed\n" );
-			return;
-		}
-	}
-
-	// send the UDP associate request
-	buf[0] = 5;		// SOCKS version
-	buf[1] = 3;		// command: UDP associate
-	buf[2] = 0;		// reserved
-	buf[3] = 1;		// address type: IPV4
-	*reinterpret_cast<int *>(&buf[4]) = INADDR_ANY;
-	*reinterpret_cast<short *>(&buf[8]) = htons( (short)port );		// port
-	if ( send( socks_socket, (void *)buf, 10, 0 ) == SOCKET_ERROR ) {
-		Common::printf( "NET_OpenSocks: send: %s\n", NET_ErrorString() );
-		return;
-	}
-
-	// get the response
-	len = recv( socks_socket, (void *)buf, 64, 0 );
-	if( len == SOCKET_ERROR ) {
-		Common::printf( "NET_OpenSocks: recv: %s\n", NET_ErrorString() );
-		return;
-	}
-	if( len < 2 || buf[0] != 5 ) {
-		Common::printf( "NET_OpenSocks: bad response\n" );
-		return;
-	}
-	// check completion code
-	if( buf[1] != 0 ) {
-		Common::printf( "NET_OpenSocks: request denied: %i\n", buf[1] );
-		return;
-	}
-	if( buf[3] != 1 ) {
-		Common::printf( "NET_OpenSocks: relay address is not IPV4: %i\n", buf[3] );
-		return;
-	}
-	(reinterpret_cast<struct sockaddr_in *>(&socksRelayAddr))->sin_family = AF_INET;
-	(reinterpret_cast<struct sockaddr_in *>(&socksRelayAddr))->sin_addr.s_addr = *reinterpret_cast<int *>(&buf[4]);
-	(reinterpret_cast<struct sockaddr_in *>(&socksRelayAddr))->sin_port = *reinterpret_cast<short *>(&buf[8]);
-	memset( (reinterpret_cast<struct sockaddr_in *>(&socksRelayAddr))->sin_zero, 0, 8 );
-
-	usingSocks = true;
-}
-
-
-/*
 =====================
 Network::addLocalAddress
 =====================
@@ -1397,9 +1184,6 @@ static void NET_OpenIP( ) {
 			if (ip_socket != INVALID_SOCKET) {
 				CvarSystem::setValue( "net_port", port + i );
 
-				if (net_socksEnabled->asInt())
-					NET_OpenSocks( port + i );
-
 				break;
 			}
 			else
@@ -1465,26 +1249,6 @@ bool Network::getCvars( ) {
 #endif
 	modified += net_mcast6iface->modified();
 	net_mcast6iface->setModified( false );
-
-	net_socksEnabled = CvarSystem::get( "net_socksEnabled", "0", CVAR_LATCH | CVAR_ARCHIVE );
-	modified += net_socksEnabled->modified();
-	net_socksEnabled->setModified( false );
-
-	net_socksServer = CvarSystem::get( "net_socksServer", "", CVAR_LATCH | CVAR_ARCHIVE );
-	modified += net_socksServer->modified();
-	net_socksServer->setModified( false );
-
-	net_socksPort = CvarSystem::get( "net_socksPort", "1080", CVAR_LATCH | CVAR_ARCHIVE );
-	modified += net_socksPort->modified();
-	net_socksPort->setModified( false );
-
-	net_socksUsername = CvarSystem::get( "net_socksUsername", "", CVAR_LATCH | CVAR_ARCHIVE );
-	modified += net_socksUsername->modified();
-	net_socksUsername->setModified( false );
-
-	net_socksPassword = CvarSystem::get( "net_socksPassword", "", CVAR_LATCH | CVAR_ARCHIVE );
-	modified += net_socksPassword->modified();
-	net_socksPassword->setModified( false );
 
 	net_dropsim = CvarSystem::get("net_dropsim", "", CVAR_TEMP);
 
@@ -1554,12 +1318,6 @@ void Network::config( bool enableNetworking ) {
 			closesocket( ip6_socket );
 			ip6_socket = INVALID_SOCKET;
 		}
-
-		if ( socks_socket != INVALID_SOCKET ) {
-			closesocket( socks_socket );
-			socks_socket = INVALID_SOCKET;
-		}
-		
 	}
 
 	if( start )

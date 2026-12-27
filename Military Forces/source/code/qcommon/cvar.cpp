@@ -957,7 +957,7 @@ void CvarSystem::writeVariables(fileHandle_t f)
 
 	for (var = vars_; var; var = var->next_)
 	{
-		if(!var->name_ || Q_stricmp( var->name_, "cl_cdkey" ) == 0)
+		if(!var->name_)
 			continue;
 
 		if( var->flags_ & CVAR_ARCHIVE ) {

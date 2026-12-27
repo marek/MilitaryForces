@@ -35,7 +35,7 @@ bool PlaneTasks::trafficAt( const Mind& c, const vec3_t point, float seconds )
 	constexpr float lookAhead = 3.0f;
 	if( seconds > lookAhead )
 		return false;
-	for( int i = 1; i <= theLevel.maxclients_; i++ )
+	for( const int i : Bots::flying() )
 	{
 		GameEntity* other = theLevel.getEntity( i );
 		if( other == c.ent || !alive( other ) || other->client_->sess_.ridingClient_ >= 0 )

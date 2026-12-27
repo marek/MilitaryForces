@@ -24,7 +24,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "client.h"
 #include "../ui/ui.h"
 #include "../cgame/cg.h"
+#include "../qcommon/jobs.h"
 #include <climits>
+#include <filesystem>
+#include <mutex>
+#include <unordered_set>
 
 #include "../sys/sys_local.h"
 #include "../sys/sys_loadlib.h"
@@ -1104,11 +1108,7 @@ static void CL_PlayDemo_f( ) {
 				break;
 		}
 
-		if(demo_protocols[i] || protocol == com_protocol->asInt()
-#ifdef LEGACY_PROTOCOL
-		   || protocol == com_legacyprotocol->asInt()
-#endif
-		  )
+		if(demo_protocols[i] || protocol == com_protocol->asInt())
 		{
 			Com_sprintf(name, sizeof(name), "demos/%s", arg);
 			FileSystem::fOpenFileRead(name, &clc.demofile, true);
@@ -1142,13 +1142,6 @@ static void CL_PlayDemo_f( ) {
 	clc.state = CA_CONNECTED;
 	clc.demoplaying = true;
 	Q_strncpyz( clc.servername, arg, sizeof( clc.servername ) );
-
-#ifdef LEGACY_PROTOCOL
-	if(protocol <= com_legacyprotocol->asInt())
-		clc.compat = true;
-	else
-		clc.compat = false;
-#endif
 
 	// read demo messages until connected
 	while ( clc.state >= CA_CONNECTED && clc.state < CA_PRIMED ) {
@@ -1416,7 +1409,10 @@ void ClientLoop::disconnect( bool showMainMenu ) {
 		int i;
 		opus_encoder_destroy(clc.opusEncoder);
 		for (i = 0; i < MAX_CLIENTS; i++) {
-			opus_decoder_destroy(clc.opusDecoder[i]);
+			if (clc.opusDecoder[i]) {
+				opus_decoder_destroy(clc.opusDecoder[i]);
+				clc.opusDecoder[i] = nullptr;
+			}
 		}
 		clc.voipCodecInitialized = false;
 	}
@@ -3222,13 +3218,31 @@ void ClientLoop::startHunkUsers( bool rendererOnly ) {
 	}
 }
 
-/*
-============
-CL_RefMalloc
-============
-*/
-static void *CL_RefMalloc( int size ) {
-	return Zone::tagMalloc( size, TAG_RENDERER );
+static void CL_RefForEach( int count, void (*work)( int item, void *data ), void *data ) {
+	Jobs::forEach( count, [work, data]( int item ) { work( item, data ); } );
+}
+
+static void CL_RefReplaceFile( const char *qpath, const void *buffer, int size ) {
+	char part[MAX_QPATH];
+	Com_sprintf( part, sizeof( part ), "%s.part", qpath );
+
+	fileHandle_t f = FileSystem::fOpenFileWrite_HomeData( part );
+	if ( !f ) {
+		return;
+	}
+	const int written = FileSystem::write( buffer, size, f );
+	FileSystem::fCloseFile( f );
+
+	if ( written != size ) {
+		return;
+	}
+
+	const char *home = CvarSystem::variableString( "fs_homedatapath" );
+	std::error_code failed;
+	std::filesystem::rename( FileSystem::buildOSPath( home, BASEGAME, part ), FileSystem::buildOSPath( home, BASEGAME, qpath ), failed );
+	if ( failed ) {
+		Common::dPrintf( "Could not put %s in place\n", qpath );
+	}
 }
 
 int Client::scaledMilliseconds() {
@@ -3252,6 +3266,10 @@ void ClientLoop::initRenderer( ) {
 
 #ifdef USE_RENDERER_DLOPEN
 	cl_renderer = CvarSystem::get("cl_renderer", "opengl2", CVAR_ARCHIVE | CVAR_LATCH);
+
+	// old configs can say opengl1
+	if(!Q_stricmp(cl_renderer->asString(), "opengl1"))
+		CvarSystem::forceReset("cl_renderer");
 
 	Com_sprintf(dllName, sizeof(dllName), "renderer_%s" DLL_EXT, cl_renderer->asString());
 
@@ -3297,6 +3315,8 @@ void ClientLoop::initRenderer( ) {
 	ri.FS_ReadFile = FileSystem::readFile;
 	ri.FS_FreeFile = FileSystem::freeFile;
 	ri.FS_WriteFile = FileSystem::writeFile;
+	ri.FS_ReplaceFile = CL_RefReplaceFile;
+	ri.ForEach = CL_RefForEach;
 	ri.FS_FreeFileList = FileSystem::freeFileList;
 	ri.FS_ListFiles = FileSystem::listFiles;
 	ri.FS_FileIsInPAK = FileSystem::fileIsInPAK;
@@ -3880,13 +3900,7 @@ void Client::serverInfoPacket( netadr_t from, Message *msg ) {
 	// if this isn't the correct gamename, ignore it
 	gamename = Info::valueForKey( infoString, "gamename" );
 
-#ifdef LEGACY_PROTOCOL
-	// gamename is optional for legacy protocol
-	if (com_legacyprotocol->asInt() && !*gamename)
-		gameMismatch = false;
-	else
-#endif
-		gameMismatch = !*gamename || strcmp(gamename, com_gamename->asString()) != 0;
+	gameMismatch = !*gamename || strcmp(gamename, com_gamename->asString()) != 0;
 
 	if (gameMismatch)
 	{
@@ -3897,11 +3911,7 @@ void Client::serverInfoPacket( netadr_t from, Message *msg ) {
 	// if this isn't the correct protocol version, ignore it
 	prot = atoi( Info::valueForKey( infoString, "protocol" ) );
 
-	if(prot != com_protocol->asInt()
-#ifdef LEGACY_PROTOCOL
-	   && prot != com_legacyprotocol->asInt()
-#endif
-	  )
+	if(prot != com_protocol->asInt())
 	{
 		Common::dPrintf( "Different protocol info packet: %s\n", infoString );
 		return;

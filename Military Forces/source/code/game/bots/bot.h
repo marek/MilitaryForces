@@ -176,12 +176,12 @@ public:
 		int		time = 0;	// the manoeuvre planner's heading holds until then
 		float	yaw = 0;
 		float	pitch = 0;
-		int		probeTime = 0;	// when the manoeuvre planner next looks ahead
+		int		probeTime = 0;	// next time the planner looks ahead
 		bool	probeBlocked = false;
-		int		brakeTime = 0;	// slowing for a tight turn until then
-		float	probeWant = 0;	// free distance on the wanted line, at the last look ahead
-		float	probeBest = 0;	// and on the line chosen
-		bool	confined = false;	// in terrain tighter than its turn
+		int		brakeTime = 0;	// slows down for a tight turn until this time
+		float	probeWant = 0;	// free distance in the wanted direction at the last look ahead, in units
+		float	probeBest = 0;	// free distance in the chosen direction, in units
+		bool	confined = false;	// the terrain is narrower than the turning circle
 
 		void reset() { *this = {}; }
 	};
@@ -191,63 +191,66 @@ public:
 	{
 		std::vector<Vec3>	points;
 		size_t	index = 0;
-		int		searchTime = 0;	// when to search for a path again
-		int		skipTime = 0;	// when to look again whether the next waypoint can be gone to directly
-		bool	following = false;	// flying or driving that path now
-		bool	cornerAhead = false;	// the path turns sharply soon
+		int		searchTime = 0;	// next time to search for a path
+		int		skipTime = 0;	// next time to check whether the next waypoint can be reached directly
+		bool	following = false;	// the path is in use
+		bool	cornerAhead = false;	// a sharp turn in the path comes soon
 
 		void reset() { *this = {}; }
 	};
 
-	// noticing it has not moved, and backing out
+	// detects that the vehicle does not move, and drives it backwards out of the spot
 	struct Stuck
 	{
-		vec3_t	lastOrigin = { 0, 0, 0 };	// where it was at the last stuck check
+		vec3_t	lastOrigin = { 0, 0, 0 };	// position at the last check
 		int		checkTime = 0;
-		int		reverseTime = 0;	// backing out of a blocked spot until then
-		int		turn = 0;	// and steering this way meanwhile
+		int		reverseTime = 0;	// drives backwards until this time
+		int		turn = 0;	// steering direction while driving backwards
 
 		void reset() { *this = {}; }
 	};
 
+	// everything one bot remembers from frame to frame, all times are level times in msec
 	struct State
 	{
 		bool	active = false;	// this client is a bot
-		int		vehicle = -1;	// the vehicle it has chosen to fly or drive
-		int		enemy = -1;	// client number of the enemy it is fighting
-		int		enemyTime = 0;	// when to look for an enemy again
-		vec3_t	home = { 0, 0, 0 };	// where it first appeared
+		unsigned int	dice = 1;	// random number state, one per bot because bots think on several threads
+		int		roll() { dice = dice * 1103515245u + 12345u; return static_cast<int>( dice >> 16 & 0x7fff ); }
+		int		vehicle = -1;	// index of the vehicle it has chosen
+		int		enemy = -1;	// client number of its enemy, -1 = none
+		int		enemyTime = 0;	// next time to look for an enemy
+		vec3_t	home = { 0, 0, 0 };	// first spawn position
 		bool	hasHome = false;
-		vec3_t	goal = { 0, 0, 0 };	// where it is roaming to
-		int		goalTime = 0;	// when that goal goes stale
-		int		spawnTime = 0;	// when this life began
-		int		commandTime = 0;	// no further client command (enter, radar, respawn) before then
-		float	aimPhase = 0;	// where the aim wander is in its swing
-		Vec3	handView;	// the view the bot last sent, and when: its hand turns from there
+		vec3_t	goal = { 0, 0, 0 };	// position it is roaming to
+		int		goalTime = 0;	// time that position is given up
+		int		spawnTime = 0;	// time of the last spawn
+		int		commandTime = 0;	// no client command (enter, radar, respawn) before this time
+		float	aimPhase = 0;	// phase of the slow swing of its aiming error
+		Vec3	handView;	// view angles last sent, and the time. The view turns from here at a limited speed
 		int		handTime = 0;
-		bool	wasAlive = false;	// alive in the last frame: a change marks a life's start or end
+		bool	wasAlive = false;	// alive in the last frame, a change means a spawn or a death
 		int		character = 0;	// index of its character
-		Goal	desire = Goal::Roam;	// the goal it is pursuing
-		int		goalEvalTime = 0;	// when the goal is next reviewed
-		int		commitTime = 0;	// a goal just taken is kept until then
+		Goal	desire = Goal::Roam;	// the goal it follows
+		int		goalEvalTime = 0;	// next time to review the goal
+		int		commitTime = 0;	// a new goal is kept until this time
 		int		lastHealth = 0;
-		int		hitTime = 0;	// when it was last hit
-		float	breakYaw = 0;	// the heading to break to when hit by someone unseen
-		int		structure = -1;	// the building chosen to bomb; for a supply helicopter, who was last supplied
+		int		hitTime = 0;	// time of the last hit
+		float	breakYaw = 0;	// direction to turn to when hit by an unseen attacker, in degrees
+		int		structure = -1;	// building to bomb, or for a supply helicopter the client it supplied last
 		int		structureTime = 0;
-		int		lifeScore = 0;	// its score when this life began
+		int		lifeScore = 0;	// score at the last spawn
 		int		badLives = 0;	// lives in a row without scoring
 		std::array<int, 5> ownLives = {};	// lives per kind of vehicle
-		std::array<int, 5> ownFailures = {};	// and how many of them scored nothing
+		std::array<int, 5> ownFailures = {};	// how many of those lives scored nothing
 		int		goalsReached = 0;
 		int		goalsExpired = 0;
-		int		leader = -1;	// client number of the leader it follows
+		int		leader = -1;	// client number of the leader it follows, -1 = none
 		int		leaderTime = 0;
-		bool	teamPlayer = false;	// this life is played alongside a leader
-		int		strandedSince = 0;	// out of fuel and standing still since then
-		int		stillSince = 0;	// riding as a passenger: since when the transport has stood still
-		// a lift offered to a team mate on foot: to whom and since when, waiting beside them since when, last held when;
-		// whom it last passed over, left alone until then (kept across lives)
+		bool	teamPlayer = false;	// fights alongside a leader in this life
+		int		strandedSince = 0;	// time since it has been standing without fuel
+		int		stillSince = 0;	// as a passenger: time since the transport has been standing still
+		// A lift offered to a teammate on foot: client number, start of the offer, start of the wait beside them, time
+		// of last update. passedOver: walker who did not get in, ignored until passedOverUntil, also after a respawn
 		struct Lift
 		{
 			int		walker = -1;
@@ -276,39 +279,49 @@ public:
 		Avoidance	avoid;
 		Path	path;
 		Stuck	stuck;
-		behavior::Memory tree;	// what the behaviour tree remembers between frames
-		const behavior::Tree<Mind>* treeUsed = nullptr;	// the tree that memory belongs to
-		int		turretTime = 0;		// start of the current turret burst, or of the pause after it
+		behavior::Memory tree;	// state of the behaviour tree
+		const behavior::Tree<Mind>* treeUsed = nullptr;	// the tree that this state belongs to
+		int		turretTime = 0;		// start of the current turret burst, or of the pause after the burst
 	};
 
 
-	// what a bot perceives in one frame; worked out afresh each time
+	// what a bot perceives, worked out again each frame
 	struct Sense
 	{
 		GameEntity*	enemy = nullptr;
-		float		enemyDist = 0;	// to the point to aim at, which leads a moving enemy
+		float		enemyDist = 0;	// distance to the point to aim at, which lies ahead of a moving enemy
 		vec3_t		enemyDir = { 0, 0, 0 };
 		vec3_t		enemyAngles = { 0, 0, 0 };
 		bool	enemyAir = false;	// the enemy is an aircraft in the air
-		float		height = 0;	// above the ground or water
+		float		height = 0;	// height above ground or water, in units
 		bool	enemyVisible = false;
-		bool	locked = false;	// someone has a lock on it, or a missile is on its way
-		bool	launched = false;	// a missile is on its way
-		float		health = 1;	// as a share of full health
+		bool	locked = false;	// an enemy has a lock on it or has launched a missile at it
+		bool	launched = false;	// a missile is flying at it
+		float		health = 1;	// fraction of full health
 		GameEntity*	airThreat = nullptr;	// the nearest enemy aircraft in the air
 		float		airThreatDist = 0;
 		Role		role = Role::Fighter;
 		Capabilities	can;	// what its vehicle can do
-		bool	stealth = false;	// flying a stealth aircraft
-		bool	revealed = false;	// and it is showing on radar at the moment
-		bool	underFire = false;	// hit within the last seconds
-		bool	blindsided = false;	// and by someone it is not looking at
-		GameEntity*	missile = nullptr;	// the missile that will arrive first
+		bool	stealth = false;	// its vehicle has stealth
+		bool	revealed = false;	// its stealth vehicle is visible on radar at the moment
+		bool	underFire = false;	// hit in the last few seconds
+		bool	blindsided = false;	// hit by an enemy it is not looking at
+		GameEntity*	missile = nullptr;	// the missile that will hit first
 		float		missileDist = 0;
-		float		missileTime = 0;	// seconds until it does
-		float		missileYaw = 0;	// the direction it comes from
-		bool	duel = false;	// one enemy aircraft and nobody else near
-		bool	outranged = false;	// the enemy's weapons reach it here and its own do not reach back
+		float		missileTime = 0;	// seconds until the missile hits, MissileFlight::NEVER if it does not get here
+		bool		missileOutrun = false;	// the missile will not reach it if it flies straight away now
+		float		missileYaw = 0;	// direction the missile comes from, in degrees
+		bool	duel = false;	// exactly one enemy aircraft and no other enemy near
+		bool	outranged = false;	// the enemy can hit it, but its own weapons do not reach the enemy
+	};
+
+	// result of a look, made on worker threads at the start of the frame. Check the entities again before use
+	struct Look
+	{
+		Sense				sense;
+		std::vector<int>	sighted;	// client numbers of the opponents in sight, reported to the team
+		int					enemy = -1, airThreat = -1, missile = -1;
+		bool				fresh = false;	// made in this frame and not used yet
 	};
 
 	friend struct LandingSteps;
@@ -324,7 +337,7 @@ public:
 	friend class BotOrders;
 
 private:
-	// one bot's frame, and the pilot or driver for the kind of vehicle it is in
+	// one frame of a bot, then the pilot or driver code for its kind of vehicle
 	static void think( GameEntity* ent, State& bot, usercmd_t& cmd );
 	static bool settleLife( GameEntity* ent, State& bot );
 	static void startLife( GameEntity* ent, State& bot );
@@ -342,7 +355,7 @@ private:
 	static bool leaveStoppedRide( GameEntity* ent, State& bot, GameEntity* pilot );
 	static GameEntity* nearestFromSeat( GameEntity* ent, GameEntity* pilot, float reach );
 
-	// senses, weapons, world knowledge and vehicle choice; each is described where it is defined
+	// senses, weapons, map knowledge and vehicle choice, each described at its definition
 	static Goal chooseGoal( GameEntity* ent, State& bot, const Sense& sense );
 	static const Character& character( const State& bot );
 	static float skill( const State& bot );
@@ -369,7 +382,7 @@ private:
 	static void goalAroundHome( GameEntity* ent, State& bot, float radius, unsigned int cat );
 	static int pickVehicle( int teamFlag, bool allowInfantry = true, const Character* who = nullptr, const State* memory = nullptr, int teamKind = -1 );
 	static float failureSensitivity( const Character& who );
-	// what a bot choosing a vehicle goes by
+	// input for the choice of a vehicle
 	struct Choice
 	{
 		unsigned int		cats = 0;
@@ -388,12 +401,18 @@ private:
 	static void fill();
 	static void select( GameEntity* ent, State& bot );
 
-	// one state per client slot; the map's pads, roam points and characters; lives and early crashes per kind of vehicle
+	// state per client slot, map data, and counts of lives and early crashes per kind of vehicle
 	static std::array<State, MAX_CLIENTS + 1> states_;
+	static std::array<Look, MAX_CLIENTS + 1> looks_;
+	static std::array<int, MAX_CLIENTS + 1> enemies_;	// client number of each bot's enemy at the start of the frame
+	static bool canLook( GameEntity* ent, const State& bot );
+	static void lookAll();
 	static int fillTime_;
+	static std::vector<int> flying_;
+	static void listFlying();
 	static std::array<int, 5> kindLives_;
 	static std::array<int, 5> kindCrashes_;
-	// the same per vehicle type: one aircraft may not fit a map its kind otherwise copes with
+	// the same per vehicle type, because a single type can be unsuited to a map
 	static std::array<int, MAX_VEHICLE_TYPES> typeLives_;
 	static std::array<int, MAX_VEHICLE_TYPES> typeCrashes_;
 	static bool unfitHere( int type );
@@ -401,23 +420,22 @@ private:
 	static std::vector<Character> characters_;
 };
 
-// What bots know of the map, the same for all of them: where vehicles refuel and which runway leads there, what is
-// runway, what blocks a line or a body, how much room there is above and below, where the flags stand, and places
-// worth roaming to. Nothing here depends on which bot asks.
+// What bots know about the map, the same for all bots: pads and their runways, obstacles, free height
+// above and below a point, flags, and places to roam to
 class BotWorld
 {
 public:
-	// a place to refuel and rearm, with the runway that leads to it when it has one
+	// a place to refuel and rearm, with its runway if it has one
 	struct Pad
 	{
-		Vec3			center;	// middle of the runway; of the pad itself when there is none
-		Vec3			spot;	// where to stop to be refuelled
+		Vec3			center;	// middle of the runway, or of the pad if there is no runway
+		Vec3			spot;	// where to stop for fuel and ammunition
 		Vec3			axis;	// direction of the runway
-		float			halfLength;	// half the runway's length, 0 without one
+		float			halfLength;	// half the length of the runway in units, 0 = no runway
 		float			z;	// height of the surface
 		bool		runway;	// long enough for a plane to land on
-		unsigned int	category;	// the kinds of vehicle it serves
-		int				team;	// whose it is in a team game
+		unsigned int	category;	// vehicle categories it serves, CAT_ flags
+		int				team;	// owning team in a team game
 	};
 
 	static bool visible( GameEntity* ent, const vec3_t from, GameEntity* target );
@@ -429,7 +447,7 @@ public:
 	static void dropRoamPoint( const Vec3& point, float sky );
 	static bool runwayAt( const vec3_t point, float* surface = nullptr );
 	static float runwayRun( const vec3_t origin, float yaw, float maxDist );
-	// the touchdown point sits this far inside the runway's end: close to it on a short strip, where every unit of roll counts
+	// distance of the touchdown point from the runway's end, shorter on a short runway to leave more room to roll
 	static float thresholdInset( const Pad& pad ) { return pad.halfLength < 600.0f ? 60.0f : 150.0f; }
 	static float approachSlope( const Pad& pad, float dir );
 	// the nearest pad this vehicle can use, passing over those the rearm state says to avoid
@@ -445,8 +463,8 @@ public:
 	static std::vector<Vec3> waterPoints_;	// and those on water
 };
 
-// What a bot does with its weapons: which one for which target, when to fire it, flares, bombs, and what a vehicle
-// is short of. Asks Bots for the bot's character and skill, which decide reaction, aim window and care for team mates.
+// How a bot uses its weapons: choice of weapon, when to fire, flares, bombs, and which supplies a vehicle needs.
+// The bot's character and skill decide reaction time, allowed aiming error and care for teammates.
 class BotWeapons
 {
 public:
@@ -462,8 +480,8 @@ public:
 	static void setRadar( GameEntity* ent, Bots::State& bot, bool air );
 };
 
-// What a bot perceives: what its vehicle is for, who is worth fighting and where they were last seen, who leads it,
-// who rides with it or wants a lift, and the frame's summary of all that. Keeps what it learns in the bot's state.
+// What a bot perceives: enemies worth fighting and where they were last seen, its leader, its passengers and
+// walkers who want a lift. The results are stored in the bot's state.
 class BotSenses
 {
 public:
@@ -474,26 +492,29 @@ public:
 	static int targetOf( GameEntity* leader );
 	static Bots::Role roleOf( int vehicle );
 	static float turnOnAttacker( GameEntity* ent, const Bots::State& bot, int attacker );
-	// A team mate on foot within range who wants a lift from this vehicle, a real player first, or null. The offer is to
-	// one walker at a time and one vehicle per walker; it is withdrawn when they have not come aboard in time (beside
-	// is how near counts as waiting beside them), and that walker is passed over for a while
+	// A teammate on foot within range who wants a lift, a real player first, or null. The bot offers a lift to one
+	// walker at a time, and each walker gets one offer. If they do not get in in time, the offer ends and
+	// the walker is ignored for a while. beside: distance that counts as waiting next to them, in units
 	static GameEntity* walkerNear( GameEntity* ent, Bots::State& bot, float range, float beside );
-	// someone on foot within range who wants a lift and has not turned this vehicle down lately, without making an offer
+	// a walker within range who wants a lift and has not ignored this vehicle lately, makes no offer
 	static GameEntity* liftSeeker( GameEntity* ent, const Bots::State& bot, float range );
 	static int ridersOf( GameEntity* ent );
-	static void sense( GameEntity* ent, Bots::State& bot, Bots::Sense& out );
+	// runs on worker threads, may change only bot and out
+	static void look( GameEntity* ent, Bots::State& bot, Bots::Look& out );
+	static void act( GameEntity* ent, Bots::State& bot, Bots::Look& look );
+	static void tellTeam( GameEntity* ent, Bots::Look& look );
 
 private:
-	// a contact stays watched this long after it was last seen
+	// msec a contact stays watched after it was last seen
 	static constexpr int trackingTime = 3000;
-	// the contacts a bot is keeping its eyes on
+	// how many contacts the bot is watching, the limit, and the distance of the farthest in units
 	struct Attention
 	{
 		int		tracked = 0;
 		int		limit = 3;
 		float	furthest = 0;
 	};
-	// what one opponent is to the bot this frame
+	// an opponent as seen by the bot in this frame
 	struct Contact
 	{
 		float	dist = 0;

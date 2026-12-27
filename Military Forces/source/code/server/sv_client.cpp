@@ -39,12 +39,6 @@ in a subsequent connectResponse command.
 We do this to prevent denial of service attacks that
 flood the server with invalid connection IPs.  With a
 challenge, they must give a valid IP address.
-
-If we are authorizing, a challenge request will cause a packet
-to be sent to the authorize server.
-
-When an authorizeip is returned, a challenge response will be
-sent to that ip.
 =================
 */
 void ServerMain::getChallenge(netadr_t from)
@@ -126,7 +120,6 @@ void ServerMain::getChallenge(netadr_t from)
 		challenge = &theSVS.challenges_[oldest];
 		challenge->clientChallenge_ = clientChallenge;
 		challenge->adr_ = from;
-		challenge->firstTime_ = theSVS.time_;
 		challenge->connected_ = false;
 	}
 
@@ -139,88 +132,6 @@ void ServerMain::getChallenge(netadr_t from)
 	Network::outOfBandPrint(NS_SERVER, challenge->adr_, "challengeResponse %d %d %d",
 			   challenge->challenge_, clientChallenge, com_protocol->asInt());
 }
-
-///*
-//====================
-//SV_AuthorizeIpPacket
-//
-//A packet has been returned from the authorize server.
-//If we have a challenge adr for that ip, send the
-//challengeResponse to it
-//====================
-//*/
-//void SV_AuthorizeIpPacket( netadr_t from ) 
-//{
-//	int		challenge;
-//	int		i;
-//	char	*s;
-//	char	*r;
-//	char	ret[1024];
-//
-//	if ( !Network::compareBaseAdr( from, theSVS.authorizeAddress_ ) ) 
-//	{
-//		Common::printf( "SV_AuthorizeIpPacket: not from authorize server\n" );
-//		return;
-//	}
-//
-//	challenge = atoi( CommandSystem::argv( 1 ) );
-//
-//	for (i = 0 ; i < MAX_CHALLENGES ; i++) {
-//		if ( svs.challenges[i].challenge == challenge ) {
-//			break;
-//		}
-//	}
-//	if ( i == MAX_CHALLENGES ) {
-//		Common::printf( "SV_AuthorizeIpPacket: challenge not found\n" );
-//		return;
-//	}
-//
-//	// send a packet back to the original client
-//	svs.challenges[i].pingTime = svs.time;
-//	s = CommandSystem::argv( 2 );
-//	r = CommandSystem::argv( 3 );			// reason
-//
-//	//if ( !Q_stricmp( s, "demo" ) ) {
-//	//	if ( CvarSystem::variableValue( "fs_restrict" ) ) {
-//	//		// a demo client connecting to a demo server
-//	//		Network::outOfBandPrint( NS_SERVER, svs.challenges[i].adr, 
-//	//			"challengeResponse %i", svs.challenges[i].challenge );
-//	//		return;
-//	//	}
-//	//	// they are a demo client trying to connect to a real server
-//	//	Network::outOfBandPrint( NS_SERVER, svs.challenges[i].adr, "print\nServer is not a demo server\n" );
-//	//	// clear the challenge record so it won't timeout and let them through
-//	//	Com_Memset( &svs.challenges[i], 0, sizeof( svs.challenges[i] ) );
-//	//	return;
-//	//}
-//	if ( !Q_stricmp( s, "accept" ) ) {
-//		Network::outOfBandPrint( NS_SERVER, svs.challenges[i].adr, 
-//			"challengeResponse %i", svs.challenges[i].challenge );
-//		return;
-//	}
-//	if ( !Q_stricmp( s, "unknown" ) ) {
-//		if (!r) {
-//			Network::outOfBandPrint( NS_SERVER, svs.challenges[i].adr, "print\nAwaiting CD key authorization\n" );
-//		} else {
-//			sprintf(ret, "print\n%s\n", r);
-//			Network::outOfBandPrint( NS_SERVER, svs.challenges[i].adr, ret );
-//		}
-//		// clear the challenge record so it won't timeout and let them through
-//		Com_Memset( &svs.challenges[i], 0, sizeof( svs.challenges[i] ) );
-//		return;
-//	}
-//
-//	// authorization failed
-//	if (!r) {
-//		Network::outOfBandPrint( NS_SERVER, svs.challenges[i].adr, "print\nSomeone is using this CD Key\n" );
-//	} else {
-//		sprintf(ret, "print\n%s\n", r);
-//		Network::outOfBandPrint( NS_SERVER, svs.challenges[i].adr, ret );
-//	}
-//
-//	// clear the challenge record so it won't timeout and let them through
-//	Com_Memset( &svs.challenges[i], 0, sizeof( svs.challenges[i] ) );
-//}
 
 /*
 ==================
@@ -404,7 +315,6 @@ void ServerMain::directConnect( netadr_t from )
 
 //			// disconnect the client from the game first so any flags the
 //			// player might have are dropped
-//			VM_Call( gvm, GAME_CLIENT_DISCONNECT, newcl - svs.clients );
 			//
 			goto gotnewcl;
 		}
@@ -516,13 +426,9 @@ gotnewcl:
 	Q_strncpyz( newcl->userinfo_, userinfo, sizeof(newcl->userinfo_) );
 
 	// get the game a chance to reject this connection or modify the userinfo
-	//denied = (char *)VM_Call( gvm, GAME_CLIENT_CONNECT, clientNum, true, false ); // firstTime = true
 	char* denied = theSG.clientConnect( clientNum, true, false );
 	if ( denied ) 
 	{
-		// we can't just use VM_ArgPtr, because that is only valid inside a VM_Call
-		//denied = reinterpret_cast<char*>(VM_ExplicitArgPtr( gvm, (int)denied ));
-
 		Network::outOfBandPrint( NS_SERVER, from, "print\n%s\n", denied );
 		Common::dPrintf ("Game rejected a connection: %s.\n", denied);
 		return;
@@ -638,7 +544,6 @@ void SV_Client::drop( const char *reason )
 
 	// call the prog function for removing a client
 	// this will remove the body, among other things
-	//VM_Call( gvm, GAME_CLIENT_DISCONNECT, this - svs.clients );
 	theSG.clientDisconnect( this->clientNum_ );
 
 	// add the disconnect command
@@ -784,7 +689,6 @@ void SV_Client::enterWorld( usercmd_t *cmd )
 	this->updateConfigstrings();
 
 	// call the game begin function
-	//VM_Call( gvm, GAME_CLIENT_BEGIN, this - svs.clients );
 	theSG.clientBegin( this->clientNum_ );
 }
 
@@ -930,9 +834,6 @@ int SV_Client::writeDownloadToClient( Message *msg )
 	if(!this->download_)
 	{
 		bool idPack = false;
-		#ifndef STANDALONE
-		bool missionPack = false;
-		#endif
 	
  		// Chop off filename extension.
 		Com_sprintf(pakbuf, sizeof(pakbuf), "%s", this->downloadName_);
@@ -960,10 +861,6 @@ int SV_Client::writeDownloadToClient( Message *msg )
 
 						// now that we know the file is referenced,
 						// check whether it's legal to download it.
-#ifndef STANDALONE
-						missionPack = FileSystem::idPak(pakbuf, BASETA, NUM_TA_PAKS);
-						idPack = missionPack;
-#endif
 						idPack = idPack || FileSystem::idPak(pakbuf, (char *)BASEGAME, NUM_ID_PAKS);
 
 						break;
@@ -987,14 +884,6 @@ int SV_Client::writeDownloadToClient( Message *msg )
 			}
 			else if (idPack) {
 				Common::printf("clientDownload: %d : \"%s\" cannot download id pk3 files\n", this->clientNum_, this->downloadName_);
-#ifndef STANDALONE
-				if(missionPack)
-				{
-					Com_sprintf(errorMessage, sizeof(errorMessage), "Cannot autodownload Team Arena file \"%s\"\n"
-									"The Team Arena mission pack can be found in your local game store.", this->downloadName_);
-				}
-				else
-#endif
 				{
 					Com_sprintf(errorMessage, sizeof(errorMessage), "Cannot autodownload id pk3 file \"%s\"", this->downloadName_);
 				}
@@ -1422,11 +1311,6 @@ void SV_Client::userinfoChanged() {
 	}
 	
 #ifdef USE_VOIP
-#ifdef LEGACY_PROTOCOL
-	if(this->compat)
-		this->hasVoip_ = false;
-	else
-#endif
 	{
 		val = Info::valueForKey(this->userinfo_, "cl_voipProtocol");
 		this->hasVoip_ = !Q_stricmp( val, "opus" );
@@ -1466,7 +1350,6 @@ void SV_Client::updateUserinfo_f()
 
 	this->userinfoChanged();
 	// call prog code to allow overrides
-	//VM_Call( gvm, GAME_CLIENT_USERINFO_CHANGED, this - svs.clients );
 	theSG.clientUserInfoChanged( this->clientNum_ );
 }
 
@@ -1556,7 +1439,6 @@ void SV_Client::executeClientCommand( const char *s, bool clientOK )
 		if (!u->name && theSV.state_ == Server::SS_GAME && (this->state_ == SV_Client::CS_ACTIVE || this->state_ == SV_Client::CS_PRIMED)) 
 		{
 			CommandSystem::args_Sanitize();
-			//VM_Call( gvm, GAME_CLIENT_COMMAND, this - svs.clients );
 			theSG.clientCommand( this->clientNum_ );
 		}
 	}
@@ -1639,7 +1521,6 @@ void SV_Client::think( usercmd_t *cmd )
 	if ( this->state_ != SV_Client::CS_ACTIVE ) 
 		return;		// may have been kicked during the last usercmd
 
-	//VM_Call( gvm, GAME_CLIENT_THINK, this - svs.clients );
 	theSG.clientThink( this->clientNum_ );
 }
 
@@ -2009,7 +1890,6 @@ void SV_Client::executeClientMessage( Message *msg )
 SV_Client::ClientSnapshot::ClientSnapshot() :
 	areabytes_(0),
 	num_entities_(0),
-	first_entity_(0),
 	messageSent_(0),
 	messageAcked_(0),
 	messageSize_(0)

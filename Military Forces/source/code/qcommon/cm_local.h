@@ -26,6 +26,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../game/q_shared.h"
 #include "qcommon.h"
 #include "cm_polylib.h"
+#include "jobs.h"
+#include <vector>
 
 inline constexpr int MAX_SUBMODELS = 256;
 inline constexpr int BOX_MODEL_HANDLE = 255;
@@ -37,6 +39,14 @@ struct cNode_t {
 	int			children[2];		// negative numbers are leafs
 };
 
+// bounds are slightly larger than the brush or patch
+struct alignas(16) cLeafItem_t {
+	vec3_t		mins;
+	int			contents;
+	vec3_t		maxs;
+	int			number;				// index of the brush or patch
+};
+
 struct cLeaf_t {
 	int			cluster;
 	int			area;
@@ -46,6 +56,9 @@ struct cLeaf_t {
 
 	int			firstLeafSurface;
 	int			numLeafSurfaces;
+
+	const cLeafItem_t	*items;		// brushes first, then patches, nullptr for the box of an entity
+	int			numPatches;
 };
 
 struct cmodel_s {
@@ -66,13 +79,11 @@ struct cbrush_t {
 	vec3_t		bounds[2];
 	int			numsides;
 	cbrushside_t	*sides;
-	int			checkcount;		// to avoid repeated testings
 	float		*planeBlocks;	// side planes packed four to a block for the SIMD trace, null when not packed
 };
 
 
 struct cPatch_t {
-	int			checkcount;				// to avoid repeated testings
 	int			surfaceFlags;
 	int			contents;
 	struct patchCollide_s	*pc;
@@ -130,7 +141,6 @@ struct clipMap_t {
 	cPatch_t	**surfaces;			// non-patches will be NULL
 
 	int			floodvalid;
-	int			checkcount;					// incremented on each trace
 };
 
 
@@ -139,11 +149,38 @@ struct clipMap_t {
 inline constexpr double SURFACE_CLIP_EPSILON = (0.125);
 
 extern	clipMap_t	cm;
-extern	int			c_pointcontents;
-extern	int			c_traces, c_brush_traces, c_patch_traces;
+
+inline cLeafItem_t CM_LeafItem( int number, int contents, const vec3_t mins, const vec3_t maxs, float grown )
+{
+	cLeafItem_t	item;
+
+	for ( int i = 0 ; i < 3 ; i++ ) {
+		item.mins[i] = mins[i] - grown;
+		item.maxs[i] = maxs[i] + grown;
+	}
+	item.contents = contents;
+	item.number = number;
+	return item;
+}
+
+// marks the brushes and patches a trace has already tested, one per thread
+struct alignas(64) traceMarks_t {
+	std::vector<int>	brushes;
+	std::vector<int>	patches;
+	int			current;		// number of the current trace
+	int			traces, brushTraces, patchTraces, points;
+
+	bool	first( std::vector<int> &seen, int number ) {
+		const bool fresh = seen[number] != current;
+		seen[number] = current;
+		return fresh;
+	}
+};
+extern	traceMarks_t	cm_marks[Jobs::mostThreads];
+extern	cvar_t		*cm_debugSurface;	// store the last patch that was hit, to draw it
 extern	cvar_t		*cm_noAreas;
 extern	cvar_t		*cm_noCurves;
-extern	cvar_t		*cm_wideNodeOffset;	// 1: a flat 2048 box offset at angled split planes, for comparison
+extern	cvar_t		*cm_wideNodeOffset;	// 1 = always use an offset of 2048 units at angled split planes, to compare results
 extern	cvar_t		*cm_playerCurveClip;
 
 // cm_test.c
@@ -158,6 +195,7 @@ struct sphere_t
 };
 
 struct traceWork_t {
+	traceMarks_t	*marks;		// marks of the thread that runs this trace
 	vec3_t		start;
 	vec3_t		end;
 	vec3_t		size[2];	// size of the box being swept through the model
@@ -184,7 +222,7 @@ struct leafList_s {
 using leafList_t = leafList_s;
 
 
-// helpers the collision files share; their signatures use types only these files know
+// helpers shared by the collision files. Their signatures use types only these files know
 class CollisionWork
 {
 public:

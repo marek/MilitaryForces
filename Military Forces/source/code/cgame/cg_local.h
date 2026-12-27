@@ -122,7 +122,7 @@ inline constexpr int RD_AIR_LOW_FRIEND = 13;
 inline constexpr int RD_AIR_LOW_UNKNOWN = 14;
 inline constexpr int RD_MAX_ICONS = 15;
 
-inline constexpr int MAX_RADAR_TARGETS = 32;
+inline constexpr int MAX_RADAR_TARGETS = 256;
 
 // MFD
 enum MFD_Modes {

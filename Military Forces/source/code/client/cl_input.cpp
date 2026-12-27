@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "client.h"
 #include "../ui/ui.h"
 #include "../cgame/cg.h"
+#include <algorithm>
 
 unsigned	frame_msec;
 static int			old_com_frameTime;
@@ -175,6 +176,8 @@ float Client::keyState( kbutton_t *key ) {
 			msec += com_frameTime - key->downtime;
 		}
 		key->downtime = com_frameTime;
+		// two frames can be in the same millisecond
+		msec = std::max( msec, 1 );
 	}
 
 #if 0

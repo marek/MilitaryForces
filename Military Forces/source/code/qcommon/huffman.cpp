@@ -29,35 +29,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 static int			bloc = 0;
 
-void	Huff_putBit( int bit, byte *fout, int *offset) {
-	bloc = *offset;
-	if ((bloc&7) == 0) {
-		fout[(bloc>>3)] = 0;
-	}
-	fout[(bloc>>3)] |= bit << (bloc&7);
-	bloc++;
-	*offset = bloc;
-}
-
-int		Huff_getBloc()
-{
-	return bloc;
-}
-
-void	Huff_setBloc(int _bloc)
-{
-	bloc = _bloc;
-}
-
-int		Huff_getBit( byte *fin, int *offset) {
-	int t;
-	bloc = *offset;
-	t = (fin[(bloc>>3)] >> (bloc&7)) & 0x1;
-	bloc++;
-	*offset = bloc;
-	return t;
-}
-
 /* Add a bit to the output file (buffered) */
 static void add_bit (char bit, byte *fout) {
 	if ((bloc&7) == 0) {
@@ -278,30 +249,6 @@ int Huff_Receive (node_t *node, int *ch, byte *fin) {
 	return (*ch = node->symbol);
 }
 
-/* Get a symbol */
-void Huff_offsetReceive (node_t *node, int *ch, byte *fin, int *offset, int maxoffset) {
-	bloc = *offset;
-	while (node && node->symbol == INTERNAL_NODE) {
-		if (bloc >= maxoffset) {
-			*ch = 0;
-			*offset = maxoffset + 1;
-			return;
-		}
-		if (get_bit(fin)) {
-			node = node->right;
-		} else {
-			node = node->left;
-		}
-	}
-	if (!node) {
-		*ch = 0;
-		return;
-//		Common::error(ERR_DROP, "Illegal tree!");
-	}
-	*ch = node->symbol;
-	*offset = bloc;
-}
-
 /* Send the prefix code for this node */
 static void send(node_t *node, node_t *child, byte *fout, int maxoffset) {
 	if (node->parent) {
@@ -332,12 +279,6 @@ void HuffmanTree::transmit( int ch, byte *fout, int maxoffset ) {
 	} else {
 		send(this->loc[ch], nullptr, fout, maxoffset);
 	}
-}
-
-void HuffmanTree::offsetTransmit( int ch, byte *fout, int *offset, int maxoffset ) {
-	bloc = *offset;
-	send(this->loc[ch], nullptr, fout, maxoffset);
-	*offset = bloc;
 }
 
 void Huff_Decompress(Message *mbuf, int offset) {
@@ -391,8 +332,6 @@ void Huff_Decompress(Message *mbuf, int offset) {
 	mbuf->setSize( cch + offset );
 	Com_Memcpy(mbuf->data() + offset, seq, cch);
 }
-
-extern 	int oldsize;
 
 void Huff_Compress(Message *mbuf, int offset) {
 	int			i, ch, size;

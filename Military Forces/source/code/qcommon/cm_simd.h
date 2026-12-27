@@ -6,7 +6,7 @@
 // without optimisation the small wrappers below are real calls and cost more than they save
 #if defined(CM_NO_SIMD) || (defined(_MSC_VER) && defined(_DEBUG)) || (!defined(_MSC_VER) && !defined(__OPTIMIZE__))
 #define CM_SIMD 0
-#elif defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
+#elif defined(__SSE2__) || defined(_M_X64)
 #include <emmintrin.h>
 #define CM_SIMD 1
 

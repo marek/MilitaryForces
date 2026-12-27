@@ -29,49 +29,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // this is for determining if we have an asm version of a C function
 #define idx64 0
 
-#ifdef Q3_VM
-
-#define id386 0
-#define idppc 0
-#define idppc_altivec 0
-#define idsparc 0
-
-#else
-
-#if (defined _M_IX86 || defined __i386__) && !defined(C_ONLY)
-#define id386 1
-#else
-#define id386 0
-#endif
-
-#if (defined(powerc) || defined(powerpc) || defined(ppc) || \
-	defined(__ppc) || defined(__ppc__)) && !defined(C_ONLY)
-#define idppc 1
-#if defined(__VEC__)
-#define idppc_altivec 1
-#ifdef __APPLE__  // Apple's GCC does this differently than the FSF.
-#define VECCONST_UINT8(a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p) \
-	(vector unsigned char) (a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p)
-#else
-#define VECCONST_UINT8(a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p) \
-	(vector unsigned char) {a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p}
-#endif
-#else
-#define idppc_altivec 0
-#endif
-#else
-#define idppc 0
-#define idppc_altivec 0
-#endif
-
-#if defined(__sparc__) && !defined(C_ONLY)
-#define idsparc 1
-#else
-#define idsparc 0
-#endif
-
-#endif
-
 // for windows fastcall option
 #define QDECL
 #define QCALL
@@ -99,7 +56,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #undef idx64
 #define idx64 1
 #define ARCH_STRING "x86_64"
-#define HAVE_VM_COMPILED
 #elif defined(__aarch64__) || defined(__ARM64__) || defined (_M_ARM64)
 #define ARCH_STRING "arm64"
 #endif
@@ -125,10 +81,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define ID_INLINE __inline
 #define PATH_SEP '\\'
 
-#if defined( _M_IX86 ) || defined( __i386__ )
-#define ARCH_STRING "x86"
-#define HAVE_VM_COMPILED
-#elif defined(__arm__) || defined(_M_ARM)
+#if defined(__arm__) || defined(_M_ARM)
 #define ARCH_STRING "arm"
 #endif
 
@@ -147,20 +100,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define ID_INLINE inline
 #define PATH_SEP '/'
 
-#ifdef __ppc__
-#define ARCH_STRING "ppc"
-#define Q3_BIG_ENDIAN
-#define HAVE_VM_COMPILED
-#elif defined __i386__
-#define ARCH_STRING "x86"
-#define Q3_LITTLE_ENDIAN
-#define HAVE_VM_COMPILED
-#elif defined __x86_64__
+#if defined __x86_64__
 #undef idx64
 #define idx64 1
 #define ARCH_STRING "x86_64"
 #define Q3_LITTLE_ENDIAN
-#define HAVE_VM_COMPILED
 #elif defined __aarch64__
 #define ARCH_STRING "arm64"
 #define Q3_LITTLE_ENDIAN
@@ -190,23 +134,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #if defined(__x86_64__) || defined(__amd64__)
 # define ARCH_STRING "x86_64"
-# define HAVE_VM_COMPILED
-#elif defined(__i386__)
-# define ARCH_STRING "x86"
-# define HAVE_VM_COMPILED
 #elif defined(__aarch64__)
 # define ARCH_STRING "arm64"
 #elif defined(__arm__)
 # define ARCH_STRING "arm"
-# define HAVE_VM_COMPILED
-#elif defined(__powerpc64__) || defined(__ppc64__)
-# define ARCH_STRING "ppc64"
-# define HAVE_VM_COMPILED
-#elif defined(__powerpc__) || defined(__ppc__)
-# define ARCH_STRING "ppc"
-# define HAVE_VM_COMPILED
-#elif defined(__alpha__)
-# define ARCH_STRING "alpha"
 #endif
 
 #if defined __x86_64__
@@ -246,16 +177,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define ID_INLINE inline
 #define PATH_SEP '/'
 
-#ifdef __i386__
-#define ARCH_STRING "x86"
-#define HAVE_VM_COMPILED
-#elif defined __amd64__
+#if defined __amd64__
 #undef idx64
 #define idx64 1
 #define ARCH_STRING "x86_64"
-#define HAVE_VM_COMPILED
-#elif defined __axp__
-#define ARCH_STRING "alpha"
 #endif
 
 #if BYTE_ORDER == BIG_ENDIAN
@@ -263,51 +188,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #else
 #define Q3_LITTLE_ENDIAN
 #endif
-
-#define DLL_EXT ".so"
-
-#endif
-
-//================================================================= SUNOS ===
-
-#ifdef __sun
-
-#include <stdint.h>
-#include <sys/byteorder.h>
-
-#define OS_STRING "solaris"
-#define ID_INLINE inline
-#define PATH_SEP '/'
-
-#ifdef __i386__
-#define ARCH_STRING "x86"
-#define HAVE_VM_COMPILED
-#elif defined __sparc
-#define ARCH_STRING "sparc"
-#define HAVE_VM_COMPILED
-#endif
-
-#if defined( _BIG_ENDIAN )
-#define Q3_BIG_ENDIAN
-#elif defined( _LITTLE_ENDIAN )
-#define Q3_LITTLE_ENDIAN
-#endif
-
-#define DLL_EXT ".so"
-
-#endif
-
-//================================================================== IRIX ===
-
-#ifdef __sgi
-
-#define OS_STRING "irix"
-#define ID_INLINE __inline
-#define PATH_SEP '/'
-
-#define ARCH_STRING "mips"
-
-#define Q3_BIG_ENDIAN // SGI's MIPS are always big endian
 
 #define DLL_EXT ".so"
 
@@ -326,20 +206,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define Q3_LITTLE_ENDIAN
 
 #define DLL_EXT ".wasm"
-
-#endif
-
-//================================================================== Q3VM ===
-
-#ifdef Q3_VM
-
-#define OS_STRING "q3vm"
-#define ID_INLINE
-#define PATH_SEP '/'
-
-#define ARCH_STRING "bytecode"
-
-#define DLL_EXT ".qvm"
 
 #endif
 

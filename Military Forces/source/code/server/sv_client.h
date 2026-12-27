@@ -81,7 +81,6 @@ public:
 		byte			areabits_[MAX_MAP_AREA_BYTES];// portalarea visibility bits
 		playerState_t	ps_;
 		int				num_entities_;
-		int				first_entity_;				// into the circular sv_packet_entities[]
 													// the entities MUST be in increasing state number
 													// order, otherwise the delta compression will fail
 		int				messageSent_;				// time the message was transmitted
@@ -209,6 +208,8 @@ public:
 	void updateServerCommandsToClient( Message *msg );
 	void sendMessageToClient( Message *msg );
 	void sendClientSnapshot();
+	void writeSnapshot( Message *msg );
+	void sendSnapshot( Message *msg );
 	void closeDownload();
 	void updateVoipIgnore( const char *idstr, bool ignore );
 	bool clientCommand( Message *msg );

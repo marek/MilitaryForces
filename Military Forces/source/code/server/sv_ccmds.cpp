@@ -461,7 +461,7 @@ void ServerMain::traceBench_f()
 	}
 	// what the game itself has been asking for, before the benchmark adds its own
 	{
-		extern long long gameTraceCount;
+		const long long gameTraceCount = ServerMain::gameTraces();
 		static long long lastCount = 0;
 		static int lastTime = 0;
 		const int now = System::milliseconds();

@@ -2797,11 +2797,7 @@ bool FileSystem::comparePaks( char *neededpaks, int len, bool dlstring ) {
 		havepak = false;
 
 		// never autodownload any of the id paks
-		if(FileSystem::idPak(fs_serverReferencedPakNames[i], BASEGAME, NUM_ID_PAKS)
-#ifndef STANDALONE
-				|| FileSystem::idPak(fs_serverReferencedPakNames[i], BASETA, NUM_TA_PAKS)
-#endif
-			)
+		if(FileSystem::idPak(fs_serverReferencedPakNames[i], BASEGAME, NUM_ID_PAKS))
 		{
 			continue;
 		}

@@ -29,7 +29,6 @@ struct LevelLocals
 	void			resetClientsAndEntities();// reset client and entity lists (prepare for use)
 
 	GameEntity*		addEntity(std::unique_ptr<GameEntity> newEnt);	// add a new ent to the list, isClient = true for players only
-	void			removeEntity(GameEntity* entToRemove);
 	void			addWorld(std::unique_ptr<GameEntity> world);
 
 	GameEntity*		spawnEntity();
@@ -39,6 +38,7 @@ struct LevelLocals
 
 	GameClient*		createNewClient(int clientNum);
 	GameEntity*		setPlayerEntity(std::unique_ptr<GameEntity> playerEnt, int clientNum);
+	void			repoint(const GameEntity* from, GameEntity* to);
 
 	void			createEntityFromSpawnFields(SpawnFieldHolder* sfh, spawn_t* s);
 	void			createItemFromSpawnFields(SpawnFieldHolder* sfh, gitem_t* item);

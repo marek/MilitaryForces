@@ -177,7 +177,6 @@ int R_ComputeLOD( trRefEntity_t *ent ) {
 	float radius;
 	float flod, lodscale;
 	float projectedRadius;
-	mdvFrame_t *frame;
 	mdrHeader_t *mdr;
 	mdrFrame_t *mdrframe;
 	int lod;
@@ -204,12 +203,8 @@ int R_ComputeLOD( trRefEntity_t *ent ) {
 		}
 		else
 		{
-			//frame = ( md3Frame_t * ) ( ( ( unsigned char * ) tr.currentModel->md3[0] ) + tr.currentModel->md3[0]->ofsFrames );
-			frame = tr.currentModel->mdv[0]->frames;
-
-			frame += ent->e.frame;
-
-			radius = RadiusFromBounds( frame->bounds[0], frame->bounds[1] );
+			// radius over all frames, otherwise the LOD flickers
+			radius = tr.currentModel->mdv[0]->largestRadius;
 		}
 
 		if ( ( projectedRadius = ProjectRadius( radius, ent->e.origin ) ) != 0 )

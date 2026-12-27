@@ -111,6 +111,7 @@ list(TRANSFORM CLIENT_SOURCES PREPEND "${SOURCE_DIR}/client/")
 
 set(SYSTEM_SOURCES
     ${SOURCE_DIR}/sys/sys_main.cpp
+    ${SOURCE_DIR}/sys/sys_processor.cpp
     ${SOURCE_DIR}/sys/con_log.cpp
     ${SOURCE_DIR}/qcommon/net_ip.cpp)
 
@@ -126,5 +127,10 @@ set(SDL_RENDERER_SOURCES
 if(NOT MSVC)
     set_source_files_properties(
         ${SOURCE_DIR}/qcommon/cm_trace.cpp ${SOURCE_DIR}/qcommon/cm_test.cpp ${SOURCE_DIR}/qcommon/cm_patch.cpp
-        PROPERTIES COMPILE_OPTIONS "-O2")
+        PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
+endif()
+
+# the CPU check must run on old CPUs
+if(NOT MSVC AND ARCH STREQUAL "x86_64")
+    set_source_files_properties(${SOURCE_DIR}/sys/sys_processor.cpp PROPERTIES COMPILE_OPTIONS "-march=x86-64;-fno-lto")
 endif()

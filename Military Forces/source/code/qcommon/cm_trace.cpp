@@ -235,6 +235,39 @@ static void CM_TestBoxInBrush( traceWork_t *tw, cbrush_t *brush ) {
 
 
 
+// bounds and contents of a trace, used to skip leaf items that it cannot touch
+struct leafSearch_t {
+	explicit leafSearch_t( const traceWork_t *tw ) : contents( tw->contents ) {
+		for ( int i = 0 ; i < 3 ; i++ ) {
+			low[i] = tw->bounds[0][i];
+			high[i] = tw->bounds[1][i];
+		}
+#if CM_SIMD
+		mins = Float4::load( low );
+		maxs = Float4::load( high );
+#endif
+	}
+
+	bool meets( const cLeafItem_t &item ) const {
+		if ( !( item.contents & contents ) ) {
+			return false;
+		}
+#if CM_SIMD
+		// only 3 of 4 values are used
+		return !( ( Float4::lessMask( maxs, Float4::load( item.mins ) ) | Float4::lessMask( Float4::load( item.maxs ), mins ) ) & 7 );
+#else
+		return high[0] >= item.mins[0] && high[1] >= item.mins[1] && high[2] >= item.mins[2] &&
+			low[0] <= item.maxs[0] && low[1] <= item.maxs[1] && low[2] <= item.maxs[2];
+#endif
+	}
+
+	int			contents;
+	float		low[4] = {}, high[4] = {};
+#if CM_SIMD
+	Float4		mins, maxs;
+#endif
+};
+
 /*
 ================
 CM_TestInLeaf
@@ -242,24 +275,25 @@ CM_TestInLeaf
 */
 static void CM_TestInLeaf( traceWork_t *tw, cLeaf_t *leaf ) {
 	int			k;
-	int			brushnum;
-	cbrush_t	*b;
 	cPatch_t	*patch;
 
-	// test box position against all brushes in the leaf
-	for (k=0 ; k<leaf->numLeafBrushes ; k++) {
-		brushnum = cm.leafbrushes[leaf->firstLeafBrush+k];
-		b = &cm.brushes[brushnum];
-		if (b->checkcount == cm.checkcount) {
-			continue;	// already checked this brush in another leaf
+	if ( !leaf->items ) {
+		cbrush_t *box = &cm.brushes[cm.leafbrushes[leaf->firstLeafBrush]];
+		if ( box->contents & tw->contents ) {
+			CM_TestBoxInBrush( tw, box );
 		}
-		b->checkcount = cm.checkcount;
+		return;
+	}
 
-		if ( !(b->contents & tw->contents)) {
+	// test box position against all brushes in the leaf
+	const cLeafItem_t	*item = leaf->items;
+	const leafSearch_t	search( tw );
+	for (k=0 ; k<leaf->numLeafBrushes ; k++, item++) {
+		if ( !search.meets( *item ) || !tw->marks->first( tw->marks->brushes, item->number ) ) {
 			continue;
 		}
-		
-		CM_TestBoxInBrush( tw, b );
+
+		CM_TestBoxInBrush( tw, &cm.brushes[item->number] );
 		if ( tw->trace.allsolid ) {
 			return;
 		}
@@ -271,20 +305,13 @@ static void CM_TestInLeaf( traceWork_t *tw, cLeaf_t *leaf ) {
 #else
 	if ( !cm_noCurves->asInt() ) {
 #endif //BSPC
-		for ( k = 0 ; k < leaf->numLeafSurfaces ; k++ ) {
-			patch = cm.surfaces[ cm.leafsurfaces[ leaf->firstLeafSurface + k ] ];
-			if ( !patch ) {
+		for ( k = 0 ; k < leaf->numPatches ; k++, item++ ) {
+			// no box check for patches here
+			if ( !(item->contents & tw->contents) || !tw->marks->first( tw->marks->patches, item->number ) ) {
 				continue;
 			}
-			if ( patch->checkcount == cm.checkcount ) {
-				continue;	// already checked this brush in another leaf
-			}
-			patch->checkcount = cm.checkcount;
 
-			if ( !(patch->contents & tw->contents)) {
-				continue;
-			}
-			
+			patch = cm.surfaces[ item->number ];
 			if ( CollisionWork::positionTestInPatchCollide( tw, patch->pc ) ) {
 				tw->trace.startsolid = tw->trace.allsolid = true;
 				tw->trace.fraction = 0;
@@ -429,12 +456,12 @@ static void CM_PositionTest( traceWork_t *tw ) {
 	ll.lastLeaf = 0;
 	ll.overflowed = false;
 
-	cm.checkcount++;
+	tw->marks->current++;
 
 	CollisionWork::boxLeafnums_r( &ll, 0 );
 
 
-	cm.checkcount++;
+	tw->marks->current++;
 
 	// test the contents of the leafs
 	for (i=0 ; i < ll.count ; i++) {
@@ -463,7 +490,7 @@ CM_TraceThroughPatch
 static void CM_TraceThroughPatch( traceWork_t *tw, cPatch_t *patch ) {
 	float		oldFrac;
 
-	c_patch_traces++;
+	tw->marks->patchTraces++;
 
 	oldFrac = tw->trace.fraction;
 
@@ -501,7 +528,7 @@ static void CM_TraceThroughBrush( traceWork_t *tw, cbrush_t *brush ) {
 		return;
 	}
 
-	c_brush_traces++;
+	tw->marks->brushTraces++;
 
 	getout = false;
 	startout = false;
@@ -698,46 +725,25 @@ CM_TraceThroughLeaf
 */
 static void CM_TraceThroughLeaf( traceWork_t *tw, cLeaf_t *leaf ) {
 	int			k;
-	int			brushnum;
-	cbrush_t	*b;
-	cPatch_t	*patch;
 
-#if CM_SIMD
-	// the trace bounds grown by the clip epsilon once, compared with each brush's bounds three axes at a time
-	const float traceLow[4] = { tw->bounds[0][0], tw->bounds[0][1], tw->bounds[0][2], 0.0f };
-	const float traceHigh[4] = { tw->bounds[1][0], tw->bounds[1][1], tw->bounds[1][2], 0.0f };
-	const Float4 traceMins = Float4::load( traceLow ), traceMaxs = Float4::load( traceHigh );
-	const Float4 epsilon = Float4::splat( SURFACE_CLIP_EPSILON );
-#endif
+	// entity box, moves on every trace
+	if ( !leaf->items ) {
+		cbrush_t *box = &cm.brushes[cm.leafbrushes[leaf->firstLeafBrush]];
+		if ( leafSearch_t( tw ).meets( CM_LeafItem( 0, box->contents, box->bounds[0], box->bounds[1], SURFACE_CLIP_EPSILON ) ) ) {
+			CM_TraceThroughBrush( tw, box );
+		}
+		return;
+	}
 
 	// trace line against all brushes in the leaf
-	for ( k = 0 ; k < leaf->numLeafBrushes ; k++ ) {
-		brushnum = cm.leafbrushes[leaf->firstLeafBrush+k];
-
-		b = &cm.brushes[brushnum];
-		if ( b->checkcount == cm.checkcount ) {
-			continue;	// already checked this brush in another leaf
-		}
-		b->checkcount = cm.checkcount;
-
-		if ( !(b->contents & tw->contents) ) {
+	const cLeafItem_t	*item = leaf->items;
+	const leafSearch_t	search( tw );
+	for ( k = 0 ; k < leaf->numLeafBrushes ; k++, item++ ) {
+		if ( !search.meets( *item ) || !tw->marks->first( tw->marks->brushes, item->number ) ) {
 			continue;
 		}
 
-#if CM_SIMD
-		// bounds[0] and bounds[1] are six floats in a row; the fourth lane of each load is ignored
-		const Float4 brushMins = Float4::load( b->bounds[0] ), brushMaxs = Float4::load( b->bounds[1] );
-		if ( ( Float4::lessMask( traceMaxs, brushMins - epsilon ) | Float4::lessMask( brushMaxs + epsilon, traceMins ) ) & 7 ) {
-			continue;
-		}
-#else
-		if ( !CollisionWork::boundsIntersect( tw->bounds[0], tw->bounds[1],
-					b->bounds[0], b->bounds[1] ) ) {
-			continue;
-		}
-#endif
-
-		CM_TraceThroughBrush( tw, b );
+		CM_TraceThroughBrush( tw, &cm.brushes[item->number] );
 		if ( !tw->trace.fraction ) {
 			return;
 		}
@@ -749,21 +755,12 @@ static void CM_TraceThroughLeaf( traceWork_t *tw, cLeaf_t *leaf ) {
 #else
 	if ( !cm_noCurves->asInt() ) {
 #endif
-		for ( k = 0 ; k < leaf->numLeafSurfaces ; k++ ) {
-			patch = cm.surfaces[ cm.leafsurfaces[ leaf->firstLeafSurface + k ] ];
-			if ( !patch ) {
+		for ( k = 0 ; k < leaf->numPatches ; k++, item++ ) {
+			if ( !search.meets( *item ) || !tw->marks->first( tw->marks->patches, item->number ) ) {
 				continue;
 			}
-			if ( patch->checkcount == cm.checkcount ) {
-				continue;	// already checked this patch in another leaf
-			}
-			patch->checkcount = cm.checkcount;
 
-			if ( !(patch->contents & tw->contents) ) {
-				continue;
-			}
-			
-			CM_TraceThroughPatch( tw, patch );
+			CM_TraceThroughPatch( tw, cm.surfaces[ item->number ] );
 			if ( !tw->trace.fraction ) {
 				return;
 			}
@@ -1205,12 +1202,11 @@ static void CM_Trace( trace_t *results, const vec3_t start, const vec3_t end, co
 
 	cmod = CollisionWork::clipHandleToModel( model );
 
-	cm.checkcount++;		// for multi-check avoidance
-
-	c_traces++;				// for statistics, may be zeroed
-
 	// fill in a default trace
 	Com_Memset( &tw, 0, sizeof(tw) );
+	tw.marks = &cm_marks[Jobs::thread()];
+	tw.marks->current++;		// for multi-check avoidance
+	tw.marks->traces++;			// for statistics, may be zeroed
 	tw.trace.fraction = 1;	// assume it goes the entire distance until shown otherwise
 	VectorCopy(origin, tw.modelOrigin);
 

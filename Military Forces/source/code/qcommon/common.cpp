@@ -21,10 +21,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 // common.c -- misc functions used in client and server
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include "../game/q_shared.h"
 #include "qcommon.h"
+#include "jobs.h"
 #include <csetjmp>
 #ifndef _WIN32
 #include <netinet/in.h>
@@ -41,10 +43,10 @@ constexpr int MAX_NUM_ARGVS = 50;
 // the hunk has to hold a full server (the snapshot store of 63 players is 67 MB), a map and every vehicle's
 // models: a full game measured 127 MB. A smaller value saved in an old config is raised to the minimum
 constexpr int MIN_DEDICATED_COMHUNKMEGS = 256;
-#define DEF_COMHUNKMEGS 	512
+constexpr int MAX_COMMEGS = 2047;	// must fit in an int
+#define DEF_COMHUNKMEGS 	1024
 #define MIN_COMHUNKMEGS		DEF_COMHUNKMEGS
-#define DEF_COMZONEMEGS		48
-#define DEF_COMHUNKMEGS_S	XSTRING(DEF_COMHUNKMEGS)
+#define DEF_COMZONEMEGS		256
 #define DEF_COMZONEMEGS_S	XSTRING(DEF_COMZONEMEGS)
 
 
@@ -64,7 +66,6 @@ cvar_t	*com_timescale;
 static cvar_t	*com_fixedtime;
 cvar_t	*com_journal;
 cvar_t	*com_maxfps;
-cvar_t	*com_altivec;
 cvar_t *Common::com_timedemo;
 cvar_t	*com_sv_running;
 cvar_t	*com_cl_running;
@@ -182,6 +183,11 @@ void QDECL Common::printf( const char *fmt, ... ) {
 	Q_vsnprintf (msg, sizeof(msg), fmt, argptr);
 	va_end (argptr);
 
+	if ( Jobs::thread() ) {
+		Jobs::printLater( msg );
+		return;
+	}
+
 	noteMissingResource( msg );
 
 	if ( rd_buffer ) {
@@ -279,7 +285,15 @@ void QDECL Common::error( int code, const char *fmt, ... ) {
 	static int	lastErrorTime;
 	static int	errorCount;
 	int			currentTime;
-	bool	restartClient;
+
+	// longjmp only works on the main thread
+	if ( Jobs::working() ) {
+		char	message[MAXPRINTMSG];
+		va_start (argptr,fmt);
+		Q_vsnprintf (message, sizeof(message),fmt,argptr);
+		va_end (argptr);
+		throw Jobs::Error{ code, message };
+	}
 
 	if(com_errorEntered)
 		System::error("recursive error after: %s", com_errorMessage);
@@ -311,11 +325,6 @@ void QDECL Common::error( int code, const char *fmt, ... ) {
 
 	if (code != ERR_DISCONNECT && code != ERR_NEED_CD)
 		CvarSystem::set("com_errorMessage", com_errorMessage);
-
-	restartClient = com_gameClientRestarting && !( com_cl_running && com_cl_running->asInt() );
-
-	com_gameRestarting = false;
-	com_gameClientRestarting = false;
 
 	if (code == ERR_DISCONNECT || code == ERR_SERVERDISCONNECT) {
 		ServerLoop::shutdown( "Server disconnected" );
@@ -878,9 +887,11 @@ void Zone::free( void *ptr ) {
 	}
 
 	zone->used -= block->size;
+#ifndef NDEBUG
 	// set the block to something that should cause problems
 	// if it is referenced...
 	Com_Memset( ptr, 0xaa, block->size - sizeof( *block ) );
+#endif
 
 	block->tag = 0;		// mark as free
 	
@@ -1432,7 +1443,7 @@ static void Com_InitZoneMemory( ) {
 	if ( cv->asInt() < DEF_COMZONEMEGS ) {
 		s_zoneTotal = 1024 * 1024 * DEF_COMZONEMEGS;
 	} else {
-		s_zoneTotal = cv->asInt() * 1024 * 1024;
+		s_zoneTotal = std::min( cv->asInt(), MAX_COMMEGS ) * 1024 * 1024;
 	}
 
 	mainzone = static_cast<memzone_t *>(calloc( s_zoneTotal, 1 ));
@@ -1544,10 +1555,11 @@ static void Com_InitHunkMemory( ) {
 	}
 
 	// allocate the stack based hunk allocator
-	cv = CvarSystem::get( "com_hunkMegs", DEF_COMHUNKMEGS_S, CVAR_LATCH | CVAR_ARCHIVE );
+	const bool dedicated = com_dedicated && com_dedicated->asInt();
+	cv = CvarSystem::get( "com_hunkMegs", va( "%i", dedicated ? MIN_DEDICATED_COMHUNKMEGS : DEF_COMHUNKMEGS ), CVAR_LATCH | CVAR_ARCHIVE );
 	CvarSystem::setDescription(cv, "The size of the hunk memory segment");
 
-	if (com_dedicated && com_dedicated->asInt()) {
+	if (dedicated) {
 		nMinAlloc = MIN_DEDICATED_COMHUNKMEGS;
 		pMsg = "Minimum com_hunkMegs for a dedicated server is %i, allocating %i megs.\n";
 	}
@@ -1560,7 +1572,7 @@ static void Com_InitHunkMemory( ) {
 		s_hunkTotal = 1024 * 1024 * nMinAlloc;
 	    Common::printf(pMsg, nMinAlloc, s_hunkTotal / (1024 * 1024));
 	} else {
-		s_hunkTotal = cv->asInt() * 1024 * 1024;
+		s_hunkTotal = std::min( cv->asInt(), MAX_COMMEGS ) * 1024 * 1024;
 	}
 
 	s_hunkData = static_cast<byte *>(calloc( s_hunkTotal + 31, 1 ));
@@ -2367,253 +2379,17 @@ static void Com_ExecuteCfg()
 }
 
 /*
-==================
-Common::gameRestart
-
-Change to a new mod properly with cleaning up cvars before switching.
-==================
-*/
-
-void Common::gameRestart(int checksumFeed, bool disconnect)
-{
-	// make sure no recursion can be triggered
-	if(!com_gameRestarting && com_fullyInitialized)
-	{
-		com_gameRestarting = true;
-		com_gameClientRestarting = com_cl_running->asInt();
-
-		// Kill server if we have one
-		if(com_sv_running->asInt())
-			ServerLoop::shutdown("Game directory changed");
-
-		if(com_gameClientRestarting)
-		{
-			if(disconnect)
-				ClientLoop::disconnect(false);
-				
-			ClientLoop::shutdown("Game directory changed", disconnect, false);
-		}
-
-		FileSystem::restart(checksumFeed);
-	
-		// Clean out any user and VM created cvars
-		CvarSystem::restart(true);
-		Com_ExecuteCfg();
-
-		if(disconnect)
-		{
-			// We don't want to change any network settings if gamedir
-			// change was triggered by a connect to server because the
-			// new network settings might make the connection fail.
-			Network::restart_f();
-		}
-
-		if(com_gameClientRestarting)
-		{
-			ClientLoop::init();
-			ClientLoop::startHunkUsers(false);
-		}
-		
-		com_gameRestarting = false;
-		com_gameClientRestarting = false;
-	}
-}
-
-/*
-==================
-Com_GameRestart_f
-
-Expose possibility to change current running mod to the user
-==================
-*/
-
-static void Com_GameRestart_f()
-{
-	CvarSystem::set("fs_game", CommandSystem::argv(1));
-
-	Common::gameRestart(0, true);
-}
-
-#ifndef STANDALONE
-
-// TTimo: centralizing the cl_cdkey stuff after I discovered a buffer overflow problem with the dedicated server version
-//   not sure it's necessary to have different defaults for regular and dedicated, but I don't want to risk it
-//   https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=470
-#ifndef DEDICATED
-char	cl_cdkey[34] = "                                ";
-#else
-char	cl_cdkey[34] = "123456789";
-#endif
-
-/*
-=================
-Com_ReadCDKey
-=================
-*/
-void Com_ReadCDKey( const char *filename ) {
-	fileHandle_t	f;
-	char			buffer[33];
-	char			fbuffer[MAX_OSPATH];
-
-	Com_sprintf(fbuffer, sizeof(fbuffer), "%s/q3key", filename);
-
-	FileSystem::baseDir_FOpenFileRead( fbuffer, &f );
-	if ( !f ) {
-		Com_Memset( cl_cdkey, '\0', 17 );
-		return;
-	}
-
-	Com_Memset( buffer, 0, sizeof(buffer) );
-
-	FileSystem::read( buffer, 16, f );
-	FileSystem::fCloseFile( f );
-
-	Q_strlwr(buffer);
-
-	if (ClientLoop::cdKeyValidate(buffer, NULL)) {
-		Q_strncpyz( cl_cdkey, buffer, 17 );
-	} else {
-		Com_Memset( cl_cdkey, '\0', 17 );
-	}
-}
-
-/*
-=================
-Com_AppendCDKey
-=================
-*/
-void Com_AppendCDKey( const char *filename ) {
-	fileHandle_t	f;
-	char			buffer[33];
-	char			fbuffer[MAX_OSPATH];
-
-	Com_sprintf(fbuffer, sizeof(fbuffer), "%s/q3key", filename);
-
-	FileSystem::baseDir_FOpenFileRead( fbuffer, &f );
-	if (!f) {
-		Com_Memset( &cl_cdkey[16], '\0', 17 );
-		return;
-	}
-
-	Com_Memset( buffer, 0, sizeof(buffer) );
-
-	FileSystem::read( buffer, 16, f );
-	FileSystem::fCloseFile( f );
-
-	if (ClientLoop::cdKeyValidate(buffer, NULL)) {
-		strcat( &cl_cdkey[16], buffer );
-	} else {
-		Com_Memset( &cl_cdkey[16], '\0', 17 );
-	}
-}
-
-#ifndef DEDICATED
-/*
-=================
-Com_WriteCDKey
-=================
-*/
-static void Com_WriteCDKey( const char *filename, const char *ikey ) {
-	fileHandle_t	f;
-	char			fbuffer[MAX_OSPATH];
-	char			key[17];
-#ifndef _WIN32
-	mode_t			savedumask;
-#endif
-
-
-	Com_sprintf(fbuffer, sizeof(fbuffer), "%s/q3key", filename);
-
-
-	Q_strncpyz( key, ikey, 17 );
-
-	if(!ClientLoop::cdKeyValidate(key, NULL) ) {
-		return;
-	}
-
-#ifndef _WIN32
-	savedumask = umask(0077);
-#endif
-	f = FileSystem::baseDir_FOpenFileWrite_HomeState( fbuffer );
-	if ( !f ) {
-		Common::printf ("Couldn't write CD key to %s.\n", fbuffer );
-		goto out;
-	}
-
-	Q_strlwr(key);
-
-	FileSystem::write( key, 16, f );
-
-	FileSystem::printf( f, "\n// generated by " PRODUCT_NAME ", do not modify\r\n" );
-	FileSystem::printf( f, "// Do not give this file to ANYONE.\r\n" );
-	FileSystem::printf( f, "// id Software and Activision will NOT ask you to send this file to them.\r\n");
-
-	FileSystem::fCloseFile( f );
-out:
-#ifndef _WIN32
-	umask(savedumask);
-#else
-	;
-#endif
-}
-#endif
-
-#endif // STANDALONE
-
-static void Com_DetectAltivec()
-{
-	// Only detect if user hasn't forcibly disabled it.
-	if (com_altivec->asInt()) {
-		static bool altivec = false;
-		static bool detected = false;
-		if (!detected) {
-			altivec = !!( System::getProcessorFeatures( ) & CF_ALTIVEC );
-			detected = true;
-		}
-
-		if (!altivec) {
-			CvarSystem::set( "com_altivec", "0" );  // we don't have it! Disable support!
-		}
-	}
-}
-
-/*
 =================
 Com_DetectSSE
 Find out whether we have SSE support for Q_ftol function
 =================
 */
 
-#if id386 || idx64
+#if idx64
 
 static void Com_DetectSSE()
 {
-#if !idx64
-	cpuFeatures_t feat;
-	
-	feat = System::getProcessorFeatures();
-
-	if(feat & CF_SSE)
-	{
-		if(feat & CF_SSE2)
-			Q_SnapVector = qsnapvectorsse;
-		else
-			Q_SnapVector = qsnapvectorx87;
-
-		Q_ftol = qftolsse;
-#endif
-
-		Common::printf("SSE instruction set enabled\n");
-#if !idx64
-	}
-	else
-	{
-		Q_ftol = qftolx87;
-		Q_SnapVector = qsnapvectorx87;
-
-		Common::printf("SSE instruction set not available\n");
-	}
-#endif
+	Common::printf("SSE instruction set enabled\n");
 }
 
 #else
@@ -2704,7 +2480,6 @@ void Common::init( char *commandLine ) {
 	CommandSystem::addCommand ("changeVectors", MSG_ReportChangeVectors_f );
 	CommandSystem::addCommand ("writeconfig", Com_WriteConfig_f );
 	CommandSystem::setCommandCompletionFunc( "writeconfig", CommandSystem::completeCfgName );
-	CommandSystem::addCommand("game_restart", Com_GameRestart_f);
 
 	Com_ExecuteCfg();
 
@@ -2729,7 +2504,6 @@ void Common::init( char *commandLine ) {
 	//
 	// init commands and vars
 	//
-	com_altivec = CvarSystem::get ("com_altivec", "1", CVAR_ARCHIVE);
 #ifdef __EMSCRIPTEN__
 	// Under Emscripten the browser handles throttling the frame rate.
 	// Manual framerate throttling interacts poorly with Emscripten's
@@ -2739,6 +2513,7 @@ void Common::init( char *commandLine ) {
 	com_maxfps = CvarSystem::get ("com_maxfps", "85", CVAR_ARCHIVE);
 #endif
 	com_blood = CvarSystem::get ("com_blood", "1", CVAR_ARCHIVE);
+	Jobs::init();
 
 	com_logfile = CvarSystem::get ("logfile", "0", CVAR_TEMP );
 
@@ -3211,15 +2986,7 @@ void Common::frame( ) {
 	//
 	if ( com_showtrace->asInt() ) {
 	
-		extern	int c_traces, c_brush_traces, c_patch_traces;
-		extern	int	c_pointcontents;
-
-		Common::printf ("%4i traces  (%ib %ip) %4i points\n", c_traces,
-			c_brush_traces, c_patch_traces, c_pointcontents);
-		c_traces = 0;
-		c_brush_traces = 0;
-		c_patch_traces = 0;
-		c_pointcontents = 0;
+		CollisionModel::printCounts();
 	}
 
 	Com_ReadFromPipe( );
@@ -3233,6 +3000,7 @@ Common::shutdown
 =================
 */
 void Common::shutdown () {
+	Jobs::shutdown();
 	if (logfile) {
 		FileSystem::fCloseFile (logfile);
 		logfile = 0;

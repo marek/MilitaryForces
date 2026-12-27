@@ -733,8 +733,21 @@ static void CG_DevStatus_f( ) {
 		ps->stats[STAT_LOCKINFO], ps->tracktarget, ps->vehicleAnim, -ps->velocity[2], ps->speed, ps->throttle, ps->timers[TIMER_GEAR], ps->timers[TIMER_GEARANIM] );
 }
 
+// same name twice puts it back
+static void CG_DevRemap_f( ) {
+	if( !CvarSystem::variableIntegerValue( "sv_cheats" ) || CommandSystem::argc() != 3 ) {
+		Common::printf( "dev_remap <shader> <drawn as> needs cheats (devmap)\n" );
+		return;
+	}
+	// argv has only one buffer
+	char shader[MAX_QPATH];
+	Q_strncpyz( shader, CGame::argv( 1 ), sizeof( shader ) );
+	refExport.RemapShader( shader, CGame::argv( 2 ), "0" );
+}
+
 static consoleCommand_t	commands[] = {
 	{ "dev_status", CG_DevStatus_f },
+	{ "dev_remap", CG_DevRemap_f },
 	{ "where", MissionHud::whereCommand },
 	{ "dev_vehicle", CG_DevVehicle_f },
 	{ "testgun", CGame::testGun_f },

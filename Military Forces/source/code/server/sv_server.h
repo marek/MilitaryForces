@@ -41,7 +41,6 @@ struct Server
 	int				restartedServerId_;			// serverId before a map_restart
 	int				checksumFeed_;				// the feed key that we use to compute the pure checksum strings
 	int				checksumFeedServerId_;		// the serverId associated with the current checksumFeed (always <= serverId)
-	int				snapshotCounter_;			// incremented for each snapshot built
 	int				timeResidual_;				// <= 1000 / sv_frame->value
 	int				nextFrameTime_;				// when time > nextFrameTime, process world
 	cmodel_t*		models_[MAX_MODELS];
@@ -80,7 +79,6 @@ struct ServerStatic
 		int			clientChallenge_;		// challenge number coming from the client
 		int			time_;				// time the last packet was sent to the autherize server
 		int			pingTime_;			// time the challenge response was sent to client
-		int			firstTime_;			// time the adr was first used, for authorize timeout checks
 		bool		wasrefused_;
 		bool		connected_;
 	};
@@ -106,15 +104,11 @@ struct ServerStatic
 //	SV_Client*		clients_;					// [sv_maxclients->asInt()];
 	SVClientList	svClients_;					// replaces former clients_ member
 
-	int				numSnapshotEntities_;		// sv_maxclients->asInt()*PACKET_BACKUP*MAX_PACKET_ENTITIES
-	int				nextSnapshotEntities_;		// next snapshotEntities to use
-	entityState_t*	snapshotEntities_;			// [numSnapshotEntities]
 	int				nextHeartbeatTime_;
 	int				masterResolveTime_[MAX_MASTER_SERVERS]; // next svs.time that server should do dns lookup for master server
 	Challenge		challenges_[k_MAX_CHALLENGES];// to prevent invalid IPs from connecting
 	netadr_t		redirectAddress_;			// for rcon return messages
 
-	netadr_t		authorizeAddress_;			// for rcon return messages
 
 protected:
 					ServerStatic();

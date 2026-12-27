@@ -227,7 +227,7 @@ void HeloTasks::avoidTraffic( const Mind& c, ContextMap& map, float speed )
 	constexpr float lookAhead = 2.0f, room = 60.0f, nearby = 1500.0f, blocked = 2.0f;
 	const Vec3 here( c.ent->r.currentOrigin );
 	const float own = radiusOf( c.client->vehicle_ );
-	for( int i = 1; i <= theLevel.maxclients_; i++ )
+	for( const int i : Bots::flying() )
 	{
 		GameEntity* other = theLevel.getEntity( i );
 		if( other == c.ent || !alive( other ) || other->client_->sess_.ridingClient_ >= 0 )

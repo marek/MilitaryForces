@@ -94,6 +94,7 @@ char *MF_ClientConnect( int clientNum, bool firstTime, bool isBot )
 
 	GameEntity	*ent = theLevel.getEntity(clientNum);//  &g_entities[ clientNum ];
 	ent->client_ = theLevel.getClient(clientNum);// level.clients + clientNum;
+	ent->s.number = clientNum;
 
 	client->pers_.connected_ = GameClient::ClientPersistant::CON_CONNECTING;
 
@@ -267,7 +268,8 @@ void MF_ClientSpawn( int clientNum, long cs_flags )
 		fresh = std::make_unique<GameEntity>();	// not chosen yet.. just spectator 
 		break;
 	}
-	GameEntity* ent = theLevel.setPlayerEntity( std::move( fresh ), clientNum );
+	// a waiting player keeps the current entity
+	GameEntity* ent = theLevel.getEntity( clientNum );
 
 	// set client
 	GameClient* client = theLevel.getClient(clientNum);
@@ -323,11 +325,27 @@ void MF_ClientSpawn( int clientNum, long cs_flags )
 	{
 		spawn_origin = Vec3( missionStart->origin );
 		spawn_angles = Vec3( missionStart->angles );
-		client->spawnHoldTime_ = 0;
-		client->spawnedTime_ = theLevel.time_;
 	}
 	else 
 	{
+		// the player's own body would block the point
+		if( ent && ent->r.linked )
+			GameHost::unlinkEntity( ent );
+
+		// waits a moment for an occupied point, so campers cannot block it
+		// (someone who only just spawned there is leaving, so keep waiting for them)
+		const bool heldLongEnough = client->spawnHoldTime_ && theLevel.time_ > client->spawnHoldTime_ + spawnHoldLimit;
+		const auto mustWait = [&]() {
+			bool freshOccupant = false;
+			return SpotWouldTelefrag( spawnPoint, vehIndex, &freshOccupant ) && (!heldLongEnough || freshOccupant);
+		};
+		const auto wait = [&]() {
+			if( !client->spawnHoldTime_ )
+				client->spawnHoldTime_ = theLevel.time_;
+			client->ps_.pm_flags |= PMF_VEHICLESELECT;
+			client->respawnTime_ = theLevel.time_ + 1000;
+		};
+
 		if ( client->sess_.sessionTeam_ == ClientBase::TEAM_SPECTATOR || 
 			(client->sess_.sessionTeam_ != ClientBase::TEAM_SPECTATOR &&
 			(vehIndex < 0 || vehIndex >= bg_numberOfVehicles)) ) 
@@ -342,6 +360,13 @@ void MF_ClientSpawn( int clientNum, long cs_flags )
 							client->sess_.sessionTeam_, 
 							client->pers_.teamState_.state_, 
 							spawn_origin, spawn_angles, vehIndex);
+			// aircraft spawn in the air, no need to wait
+			if( !(availableVehicles[vehIndex].cat & (CAT_PLANE|CAT_HELO)) && mustWait() )
+			{
+				client->ps_.pm_flags &= ~PMF_VEHICLESPAWN;
+				wait();
+				return;
+			}
 		} 
 		else 
 		{
@@ -370,41 +395,30 @@ void MF_ClientSpawn( int clientNum, long cs_flags )
 						Common::printf(S_COLOR_YELLOW "WARNING: Couldn't find a spawn point after over 25 tries (Check mf_lvcat?) \n");
 					client->ps_.pm_flags &= ~PMF_VEHICLESPAWN;
 					if( occupied ) 
-					{
-						if( !client->spawnHoldTime_ )
-							client->spawnHoldTime_ = theLevel.time_;
-						client->ps_.pm_flags |= PMF_VEHICLESELECT;
-						client->respawnTime_ = theLevel.time_ + 1000;
-					}
+						wait();
 					return;
 					break;
 				}
 
 				// Tim needs to prevent bots from spawning at the initial point
 				// on q3dm0...
-				if ( ( spawnPoint->flags_ & FL_NO_BOTS ) && ( ent->r.svFlags & SVF_BOT ) )
+				if ( ( spawnPoint->flags_ & FL_NO_BOTS ) && ent && ( ent->r.svFlags & SVF_BOT ) )
 					continue;	// try again
 				
 				// just to be symetric, we have a nohumans option...
-				if ( ( spawnPoint->flags_ & FL_NO_HUMANS ) && !( ent->r.svFlags & SVF_BOT ) ) 
+				if ( ( spawnPoint->flags_ & FL_NO_HUMANS ) && ent && !( ent->r.svFlags & SVF_BOT ) ) 
 					continue;	// try again
 
 				// check for category on this spawn point
 				if( !(spawnPoint->ent_category_ & availableVehicles[vehIndex].cat) ) 
 					continue;
 
-				// hold an occupied spawn only for a moment, so campers cannot block it
-				// (someone who only just spawned there is leaving, so keep waiting for them)
-				const bool heldLongEnough = client->spawnHoldTime_ && theLevel.time_ > client->spawnHoldTime_ + spawnHoldLimit;
-				bool freshOccupant = false;
-				if( SpotWouldTelefrag( spawnPoint, vehIndex, &freshOccupant ) && (!heldLongEnough || freshOccupant) ) 
+				if( mustWait() ) 
 				{
 					occupied = true;
 					continue;
 				}
 				
-				client->spawnHoldTime_ = 0;
-				client->spawnedTime_ = theLevel.time_;
 				break;
 
 			} while ( true );
@@ -428,6 +442,7 @@ void MF_ClientSpawn( int clientNum, long cs_flags )
 		}
 	}
 
+	ent = theLevel.setPlayerEntity( std::move( fresh ), clientNum );
 	client->pers_.teamState_.state_ = GameClient::ClientPersistant::PlayerTeamState::TEAM_ACTIVE;
 
 	// toggle the teleport bit so the client knows to not lerp
@@ -459,6 +474,7 @@ void MF_ClientSpawn( int clientNum, long cs_flags )
 	client->clear();
 	client->ps_.pm_flags = menuFlags;
 	client->ps_.commandTime = commandTime;
+	client->spawnedTime_ = theLevel.time_;
 
 	client->pers_ = saved;
 	client->sess_ = savedSess;

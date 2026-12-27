@@ -238,6 +238,9 @@ void PlayerMove::lQMMove( )
 		if((anim & A_LQM_CROUCH) && (anim & A_LQM_EJECT)) 
 			pm->ps->vehicleAnim &= ~A_LQM_JUMP;
 	}
+	// steep slopes count as ground too
+	else if(pml.groundPlane)
+		pm->ps->vehicleAnim &= ~A_LQM_CHUTE;
 	stepSlideMove_LQM();
 }
 

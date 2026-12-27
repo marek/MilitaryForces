@@ -89,12 +89,6 @@ void SV_Client::updateConfigstrings()
 		if(!this->csUpdated_[index])
 			continue;
 
-		// do not always send server info to all clients
-		EntityBase* gentity = theSV.getEntityByNum(this->clientNum_);
-		if ( index == CS_SERVERINFO && gentity &&
-			(gentity->r.svFlags & SVF_NOSERVERINFO) ) {
-			continue;
-		}
 		this->sendConfigstring( index );
 		this->csUpdated_[index] = false;
 	}
@@ -139,11 +133,6 @@ void GameHost::setConfigstring( int index, const char *val )
 					client->csUpdated_[ index ] = true;
 				continue;
 			}
-
-			// do not always send server info to all clients
-			EntityBase* gentity = theSV.getEntityByNum(client->clientNum_);
-			if( index == CS_SERVERINFO && gentity && (gentity->r.svFlags & SVF_NOSERVERINFO) ) 
-				continue;
 
 			client->sendConfigstring( index );
 		}
@@ -295,7 +284,6 @@ static void SV_Startup()
 
 	//theSVS.clients_ = reinterpret_cast<SV_Client*>(Zone::malloc (sizeof(SV_Client) * sv_maxclients->asInt() ));
 	theSVS.initClients(sv_maxclients->asInt());	// initializes clients to 0 (will be allocated once they join)
-	theSVS.numSnapshotEntities_ = sv_maxclients->asInt() * 2 * MAX_SNAPSHOT_ENTITIES;
 	theSVS.initialized_ = true;
 
 	// Don't respect sv_killserver unless a server is actually running
@@ -340,9 +328,6 @@ void ServerMain::changeMaxClients()
 		return;
 
 	theSVS.changeMaxNumClients( sv_maxclients->asInt(), count );
-	
-	// allocate New snapshot entities
-	theSVS.numSnapshotEntities_ = sv_maxclients->asInt() * 2 * MAX_SNAPSHOT_ENTITIES;
 }
 
 /*
@@ -431,11 +416,6 @@ void ServerMain::spawnServer( char *server, bool killBots )
 	// clear pak references
 	FileSystem::clearPakReferences(0);
 
-	// allocate the snapshot entities on the hunk
-	theSVS.snapshotEntities_ = reinterpret_cast<entityState_t*>(
-					Hunk::alloc( sizeof(entityState_t)*theSVS.numSnapshotEntities_, h_high ));
-	theSVS.nextSnapshotEntities_ = 0;
-
 	// toggle the server bit so clients can detect that a
 	// server has changed
 	theSVS.snapFlagServerBit_ ^= SNAPFLAG_SERVERCOUNT;
@@ -496,7 +476,6 @@ void ServerMain::spawnServer( char *server, bool killBots )
 	// run a few frames to allow everything to settle
 	for ( i = 0 ;i < 3 ; i++ ) 
 	{
-		//VM_Call( gvm, GAME_RUN_FRAME, svs.time );
 		theSG.gameRunFrame( theSV.time_ );
 		theSV.time_ += 100;
 		theSVS.time_ += 100;
@@ -532,7 +511,6 @@ void ServerMain::spawnServer( char *server, bool killBots )
 			}
 
 			// connect the client again
-			//denied = reinterpret_cast<char*>(VM_ExplicitArgPtr( gvm, VM_Call( gvm, GAME_CLIENT_CONNECT, i, false, isBot ) ));	// firstTime = false
 			denied = theSG.clientConnect( i, false, isBot );
 			if ( denied ) 
 			{
@@ -560,7 +538,6 @@ void ServerMain::spawnServer( char *server, bool killBots )
 					cl->deltaMessage_ = -1;
 					cl->lastSnapshotTime_ = 0;	// generate a snapshot immediately
 
-					//VM_Call( gvm, GAME_CLIENT_BEGIN, i );
 					theSG.clientBegin( i );
 				}
 			}
@@ -568,7 +545,6 @@ void ServerMain::spawnServer( char *server, bool killBots )
 	}	
 
 	// run another frame to allow things to look at all the players
-	//VM_Call( gvm, GAME_RUN_FRAME, svs.time );
 	theSG.gameRunFrame( theSV.time_ );
 	theSV.time_ += 100;
 	theSVS.time_ += 100;

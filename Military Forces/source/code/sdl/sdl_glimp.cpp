@@ -57,6 +57,8 @@ static cvar_t *r_allowResize; // make window resizable
 static cvar_t *r_centerWindow;
 static cvar_t *r_sdlDriver;
 static cvar_t *r_glDebug;
+static cvar_t *r_monitor;		// 0 = system default, 1 and up as in r_monitors
+static cvar_t *r_gpu;			// empty = the system's choice
 
 constexpr int GLIMP_DEBUG_OUTPUT_SYNCHRONOUS = 0x8242;
 constexpr int GLIMP_DEBUG_OUTPUT = 0x92E0;
@@ -71,21 +73,14 @@ static cvar_t *r_preferOpenGLES;
 int qglMajorVersion, qglMinorVersion;
 int qglesMajorVersion, qglesMinorVersion;
 
-void (APIENTRYP qglActiveTextureARB) (GLenum texture);
-void (APIENTRYP qglClientActiveTextureARB) (GLenum texture);
-void (APIENTRYP qglMultiTexCoord2fARB) (GLenum target, GLfloat s, GLfloat t);
-
 void (APIENTRYP qglLockArraysEXT) (GLint first, GLsizei count);
-void (APIENTRYP qglUnlockArraysEXT) ();
 
 #define GLE(ret, name, ...) name##proc * qgl##name = NULL;
 QGL_1_1_PROCS;
-QGL_1_1_FIXED_FUNCTION_PROCS;
 QGL_DESKTOP_1_1_PROCS;
-QGL_DESKTOP_1_1_FIXED_FUNCTION_PROCS;
 QGL_ES_1_1_PROCS;
-QGL_ES_1_1_FIXED_FUNCTION_PROCS;
 QGL_1_3_PROCS;
+QGL_DESKTOP_1_3_PROCS;
 QGL_1_5_PROCS;
 QGL_2_0_PROCS;
 QGL_3_0_PROCS;
@@ -273,7 +268,7 @@ GLimp_GetProcAddresses
 Get addresses for OpenGL functions.
 ===============
 */
-static bool GLimp_GetProcAddresses( bool fixedFunction ) {
+static bool GLimp_GetProcAddresses( ) {
 	bool success = true;
 	const char *version;
 
@@ -312,44 +307,26 @@ static bool GLimp_GetProcAddresses( bool fixedFunction ) {
 		sscanf( version, "%d.%d", &qglMajorVersion, &qglMinorVersion );
 	}
 
-	if ( fixedFunction ) {
-		if ( QGL_VERSION_ATLEAST( 1, 1 ) ) {
-			QGL_1_1_PROCS;
-			QGL_1_1_FIXED_FUNCTION_PROCS;
-			QGL_DESKTOP_1_1_PROCS;
-			QGL_DESKTOP_1_1_FIXED_FUNCTION_PROCS;
-		} else if ( qglesMajorVersion == 1 && qglesMinorVersion >= 1 ) {
-			// OpenGL ES 1.1 (2.0 is not backward compatible)
-			QGL_1_1_PROCS;
-			QGL_1_1_FIXED_FUNCTION_PROCS;
-			QGL_ES_1_1_PROCS;
-			QGL_ES_1_1_FIXED_FUNCTION_PROCS;
-			// error so this doesn't segfault due to NULL desktop GL functions being used
-			Common::error( ERR_FATAL, "Unsupported OpenGL Version: %s", version );
-		} else {
-			Common::error( ERR_FATAL, "Unsupported OpenGL Version (%s), OpenGL 1.1 is required", version );
-		}
-	} else {
-		if ( QGL_VERSION_ATLEAST( 2, 0 ) ) {
-			QGL_1_1_PROCS;
-			QGL_DESKTOP_1_1_PROCS;
-			QGL_1_3_PROCS;
-			QGL_1_5_PROCS;
-			QGL_2_0_PROCS;
-		} else if ( QGLES_VERSION_ATLEAST( 2, 0 ) ) {
-			QGL_1_1_PROCS;
-			QGL_ES_1_1_PROCS;
-			QGL_1_3_PROCS;
-			QGL_1_5_PROCS;
-			QGL_2_0_PROCS;
+	if ( QGL_VERSION_ATLEAST( 2, 0 ) ) {
+		QGL_1_1_PROCS;
+		QGL_DESKTOP_1_1_PROCS;
+		QGL_1_3_PROCS;
+		QGL_DESKTOP_1_3_PROCS;
+		QGL_1_5_PROCS;
+		QGL_2_0_PROCS;
+	} else if ( QGLES_VERSION_ATLEAST( 2, 0 ) ) {
+		QGL_1_1_PROCS;
+		QGL_ES_1_1_PROCS;
+		QGL_1_3_PROCS;
+		QGL_1_5_PROCS;
+		QGL_2_0_PROCS;
 
-			qglClearDepth = GLimp_GLES_ClearDepth;
-			qglDepthRange = GLimp_GLES_DepthRange;
-			qglDrawBuffer = GLimp_GLES_DrawBuffer;
-			qglPolygonMode = GLimp_GLES_PolygonMode;
-		} else {
-			Common::error( ERR_FATAL, "Unsupported OpenGL Version (%s), OpenGL 2.0 is required", version );
-		}
+		qglClearDepth = GLimp_GLES_ClearDepth;
+		qglDepthRange = GLimp_GLES_DepthRange;
+		qglDrawBuffer = GLimp_GLES_DrawBuffer;
+		qglPolygonMode = GLimp_GLES_PolygonMode;
+	} else {
+		Common::error( ERR_FATAL, "Unsupported OpenGL Version (%s), OpenGL 2.0 is required", version );
 	}
 
 	if ( QGL_VERSION_ATLEAST( 3, 0 ) || QGLES_VERSION_ATLEAST( 3, 0 ) ) {
@@ -377,12 +354,10 @@ static void GLimp_ClearProcAddresses( ) {
 	qglesMinorVersion = 0;
 
 	QGL_1_1_PROCS;
-	QGL_1_1_FIXED_FUNCTION_PROCS;
 	QGL_DESKTOP_1_1_PROCS;
-	QGL_DESKTOP_1_1_FIXED_FUNCTION_PROCS;
 	QGL_ES_1_1_PROCS;
-	QGL_ES_1_1_FIXED_FUNCTION_PROCS;
 	QGL_1_3_PROCS;
+	QGL_DESKTOP_1_3_PROCS;
 	QGL_1_5_PROCS;
 	QGL_2_0_PROCS;
 	QGL_3_0_PROCS;
@@ -406,7 +381,7 @@ static void GLimp_ClearProcAddresses( ) {
 GLimp_SetMode
 ===============
 */
-static int GLimp_SetMode(int mode, bool fullscreen, bool noborder, bool fixedFunction)
+static int GLimp_SetMode(int mode, bool fullscreen, bool noborder)
 {
 	struct GLimp_ContextType {
 		int profileMask;
@@ -744,7 +719,7 @@ static int GLimp_SetMode(int mode, bool fullscreen, bool noborder, bool fixedFun
 				continue;
 			}
 
-			if ( !GLimp_GetProcAddresses( fixedFunction ) )
+			if ( !GLimp_GetProcAddresses( ) )
 			{
 				ri.Printf( PRINT_ALL, "GLimp_GetProcAddresses() for %s context failed\n", contextName );
 				GLimp_ClearProcAddresses();
@@ -860,7 +835,7 @@ static int GLimp_SetMode(int mode, bool fullscreen, bool noborder, bool fixedFun
 GLimp_StartDriverAndSetMode
 ===============
 */
-static bool GLimp_StartDriverAndSetMode(int mode, bool fullscreen, bool noborder, bool gl3Core)
+static bool GLimp_StartDriverAndSetMode(int mode, bool fullscreen, bool noborder)
 {
 	rserr_t err;
 
@@ -891,7 +866,7 @@ static bool GLimp_StartDriverAndSetMode(int mode, bool fullscreen, bool noborder
 		fullscreen = false;
 	}
 	
-	err = static_cast<rserr_t>(GLimp_SetMode(mode, fullscreen, noborder, gl3Core));
+	err = static_cast<rserr_t>(GLimp_SetMode(mode, fullscreen, noborder));
 
 	switch ( err )
 	{
@@ -963,14 +938,8 @@ static void GLimp_InitDebugOutput( )
 	ri.Printf( PRINT_ALL, "...using GL debug output (%s)\n", khr ? "GL_KHR_debug" : "GL_ARB_debug_output" );
 }
 
-static void GLimp_InitExtensions( bool fixedFunction )
+static void GLimp_InitExtensions( )
 {
-	if ( !r_allowExtensions->asInt() )
-	{
-		ri.Printf( PRINT_ALL, "* IGNORING OPENGL EXTENSIONS *\n" );
-		return;
-	}
-
 	ri.Printf( PRINT_ALL, "Initializing OpenGL extensions\n" );
 
 	glConfig.textureCompression = TC_NONE;
@@ -1149,7 +1118,7 @@ This routine is responsible for initializing the OS specific portions
 of OpenGL
 ===============
 */
-void GLimp_Init( bool fixedFunction )
+void GLimp_Init( bool )
 {
 	ri.Printf( PRINT_DEVELOPER, "Glimp_Init( )\n" );
 
@@ -1171,13 +1140,13 @@ void GLimp_Init( bool fixedFunction )
 	ri.Sys_GLimpInit( );
 
 	// Create the window and set up the context
-	if(GLimp_StartDriverAndSetMode(r_mode->asInt(), r_fullscreen->asInt(), r_noborder->asInt(), fixedFunction))
+	if(GLimp_StartDriverAndSetMode(r_mode->asInt(), r_fullscreen->asInt(), r_noborder->asInt()))
 		goto success;
 
 	// Try again, this time in a platform specific "safe mode"
 	ri.Sys_GLimpSafeInit( );
 
-	if(GLimp_StartDriverAndSetMode(r_mode->asInt(), r_fullscreen->asInt(), false, fixedFunction))
+	if(GLimp_StartDriverAndSetMode(r_mode->asInt(), r_fullscreen->asInt(), false))
 		goto success;
 
 	// Finally, try the default screen resolution
@@ -1186,7 +1155,7 @@ void GLimp_Init( bool fixedFunction )
 		ri.Printf( PRINT_ALL, "Setting r_mode %d failed, falling back on r_mode %d\n",
 				r_mode->asInt(), R_MODE_FALLBACK );
 
-		if(GLimp_StartDriverAndSetMode(R_MODE_FALLBACK, false, false, fixedFunction))
+		if(GLimp_StartDriverAndSetMode(R_MODE_FALLBACK, false, false))
 			goto success;
 	}
 
@@ -1194,10 +1163,6 @@ void GLimp_Init( bool fixedFunction )
 	ri.Error( ERR_FATAL, "GLimp_Init() - could not load OpenGL subsystem" );
 
 success:
-	// These values force the UI to disable driver selection
-	glConfig.driverType = GLDRV_ICD;
-	glConfig.hardwareType = GLHW_GENERIC;
-
 	// Only using SDL_SetWindowBrightness to determine if hardware gamma is supported
 	glConfig.deviceSupportsGamma = !r_ignorehwgamma->asInt() &&
 		SDL_SetWindowBrightness( SDL_window, 1.0f ) >= 0;
@@ -1241,7 +1206,7 @@ success:
 	}
 
 	// initialize extensions
-	GLimp_InitExtensions( fixedFunction );
+	GLimp_InitExtensions( );
 	GLimp_InitDebugOutput();
 
 	ri.Cvar_Get( "r_availableModes", "", CVAR_ROM );

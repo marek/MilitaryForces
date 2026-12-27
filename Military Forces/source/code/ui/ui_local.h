@@ -502,9 +502,6 @@ struct uiStatic_t {
 	bool		debug;
 	qhandle_t		whiteShader;
 	qhandle_t		charset;
-	qhandle_t		charsetProp;
-	qhandle_t		charsetPropGlow;
-	qhandle_t		charsetPropB;
 	qhandle_t		cursor;
 	float				scale;
 	float				bias;
@@ -528,8 +525,8 @@ inline constexpr int MAX_STATUSLENGTH = 64;
 inline constexpr int MAX_LISTBOXWIDTH = 59;
 inline constexpr double UI_FONT_THRESHOLD = 0.1;
 inline constexpr int MAX_DISPLAY_SERVERS = 2048;
-inline constexpr int MAX_SERVERSTATUS_LINES = 128;
-inline constexpr int MAX_SERVERSTATUS_TEXT = 1024;
+inline constexpr int MAX_SERVERSTATUS_LINES = 384;	// enough for a full server and its settings
+inline constexpr int MAX_SERVERSTATUS_TEXT = 16384;
 inline constexpr int MAX_FOUNDPLAYER_SERVERS = 16;
 inline constexpr int TEAM_MEMBERS = 5;
 inline constexpr int GAMES_ALL = 0;
@@ -539,7 +536,6 @@ inline constexpr int GAMES_TOURNEY = 3;
 inline constexpr int GAMES_CTF = 4;
 inline constexpr int MAPS_PER_TIER = 3;
 inline constexpr int MAX_TIERS = 16;
-inline constexpr int MAX_MODS = 64;
 inline constexpr int MAX_DEMOS = 256;
 inline constexpr int MAX_MOVIES = 256;
 inline constexpr int MAX_PLAYERMODELS = 256;

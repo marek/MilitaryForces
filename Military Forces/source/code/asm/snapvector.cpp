@@ -20,14 +20,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 
-#include "qasm-inline.h"
 #include "../game/q_shared.h"
 
-#if defined (__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 
 /*
  * GNU inline asm version of qsnapvector
- * See MASM snapvector.asm for commentary
  */
 
 static unsigned char ssemask[16] Q_ALIGN(16) =
@@ -53,25 +51,6 @@ void qsnapvectorsse(vec3_t vec)
 		: "memory", "%xmm0", "%xmm1", "%xmm2"
 	);
 	
-}
-
-#define QROUNDX87(src) \
-	"flds " src "\n" \
-	"fistpl " src "\n" \
-	"fildl " src "\n" \
-	"fstps " src "\n"	
-
-void qsnapvectorx87(vec3_t vec)
-{
-	__asm__ volatile
-	(
-		QROUNDX87("(%0)")
-		QROUNDX87("4(%0)")
-		QROUNDX87("8(%0)")
-		:
-		: "r" (vec)
-		: "memory"
-	);
 }
 
 #endif

@@ -169,7 +169,7 @@ SelectNearestDeathmatchSpawnPoint
 Find the spot that we DON'T want to use
 ================
 */
-constexpr int MAX_SPAWN_POINTS = 128;
+constexpr int MAX_SPAWN_POINTS = 256;
 
 /*
 ================
@@ -372,10 +372,6 @@ void respawn( GameEntity *ent )
 {
 	int clientNum = ent->s.number;
 
-	// delete old entity
-	theLevel.removeEntity( ent );
-
-	// spawn new one
 	MF_ClientSpawn( clientNum, 0 );
 }
 
@@ -388,10 +384,6 @@ void switch_vehicle( GameEntity *ent )
 {
 	int clientNum = ent->s.number;
 
-	// delete old entity
-	theLevel.removeEntity( ent );
-
-	// spawn new one
 	MF_ClientSpawn( clientNum, CS_NOKILL | CS_LASTPOS );
 }
 

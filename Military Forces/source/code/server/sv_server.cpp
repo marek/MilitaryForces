@@ -12,7 +12,6 @@ Server::Server() :
 	restartedServerId_(0),
 	checksumFeed_(0),
 	checksumFeedServerId_(0),
-	snapshotCounter_(0),
 	timeResidual_(0),
 	nextFrameTime_(0),
 	entityParsePoint_(nullptr),
@@ -41,7 +40,6 @@ Server::clear()
 	restartedServerId_ = 0;
 	checksumFeed_ = 0;
 	checksumFeedServerId_ = 0;
-	snapshotCounter_ = 0;
 	timeResidual_ = 0;
 	nextFrameTime_ = 0;
 	entityParsePoint_ = nullptr;
@@ -110,7 +108,6 @@ ServerStatic::Challenge::Challenge() :
 	clientChallenge_(0),
 	time_(0),
 	pingTime_(0),
-	firstTime_(0),
 	wasrefused_(false),
 	connected_(false)
 {
@@ -121,9 +118,6 @@ ServerStatic::ServerStatic() :
 	time_(0),
 	snapFlagServerBit_(0),
 	//clients_(0),
-	numSnapshotEntities_(0),
-	nextSnapshotEntities_(0),
-	snapshotEntities_(nullptr),
 	nextHeartbeatTime_(0)
 {
 }
@@ -147,15 +141,11 @@ ServerStatic::clear()
 	//clients_ = 0;
 	clearClients();
 
-	numSnapshotEntities_ = 0;
-	nextSnapshotEntities_ = 0;
-	snapshotEntities_ = nullptr;
 	nextHeartbeatTime_ = 0;
 	memset( masterResolveTime_, 0, sizeof(masterResolveTime_) );
 
 	memset( challenges_, 0, sizeof(challenges_) );
 	memset( &redirectAddress_, 0, sizeof(redirectAddress_) );	
-	memset( &authorizeAddress_, 0, sizeof(authorizeAddress_) );
 }
 
 void

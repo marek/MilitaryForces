@@ -1634,7 +1634,7 @@ const char *CG_FeederItemText(float feederID, int index, int column, qhandle_t *
 
 			// Status
 			case 2:
-				if ( cg.snap->ps.stats[ STAT_CLIENTS_READY ] & ( 1 << sp->client ) )
+				if ( sp->client < 16 && ( cg.snap->ps.stats[ STAT_CLIENTS_READY ] & ( 1 << sp->client ) ) )	// the mask is a 16-bit stat
 				{
 					return "Ready";
 				}

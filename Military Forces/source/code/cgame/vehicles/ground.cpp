@@ -707,10 +707,11 @@ void CGame::drawGV(DrawInfo_GV_t* drawInfo)
 			
 			CGame::positionRotatedEntityOnTag( &part[BP_GV_WHEEL+ii], &part[BP_GV_BODY], veh->handle[BP_GV_BODY], gv_tags[BP_GV_WHEEL+ii] );
 
-			// The wheel follows the ground a little while the body rides on its springs: up into its arch when the
-			// body sinks, down after the ground when it rises. Only as far as an arch has room for, and eased, so a
-			// wheel neither jumps about nor comes through the body
-			if( veh->wheelRadius > 0 && drawInfo->basicInfo.entityNum >= 0 && drawInfo->basicInfo.entityNum < MAX_GENTITIES && ii < 6 )
+			// A wheel follows the ground a little while the body moves on its springs: up into the wheel arch when the body
+			// sinks, down when it rises. The movement is limited to the room in the arch and smoothed, so a wheel does not
+			// jump or poke through the body. Beyond wheelSeen (units, without zoom) the movement is smaller than a pixel
+			constexpr float wheelSeen = 4000.0f;
+			if( Distance( part[BP_GV_WHEEL+ii].origin, cg.refdef.vieworg ) * tanf( DEG2RAD( cg.refdef.fov_x * 0.5f ) ) < wheelSeen && veh->wheelRadius > 0 && drawInfo->basicInfo.entityNum >= 0 && drawInfo->basicInfo.entityNum < MAX_GENTITIES && ii < 6 )
 			{
 				constexpr float wheelUp = 0.8f, wheelDown = 1.4f, reach = 4.0f, easing = 10.0f;
 				static float settled[MAX_GENTITIES][6];
@@ -720,8 +721,8 @@ void CGame::drawGV(DrawInfo_GV_t* drawInfo)
 				VectorMA( part[BP_GV_WHEEL+ii].origin, -( veh->wheelRadius + reach ), up, bottom );
 				trace_t ground;
 				CGame::trace( &ground, top, nullptr, nullptr, bottom, drawInfo->basicInfo.entityNum, MASK_SOLID );
-				float wanted = -wheelDown;		// nothing under it: it hangs
-				// in the water a wheel does not hang: the air in its tyre holds it up in its arch
+				float wanted = -wheelDown;		// no ground below, the wheel hangs down
+				// in water the air in the tyre pushes the wheel up instead
 				constexpr float buoyed = 0.3f;
 				if( CGame::pointContents( part[BP_GV_WHEEL+ii].origin, drawInfo->basicInfo.entityNum ) & MASK_WATER )
 					wanted = buoyed;

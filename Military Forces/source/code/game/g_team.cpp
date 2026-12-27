@@ -713,7 +713,7 @@ SelectRandomDeathmatchSpawnPoint
 go to a random point that doesn't telefrag
 ================
 */
-constexpr int MAX_TEAM_SPAWN_POINTS = 32;
+constexpr int MAX_TEAM_SPAWN_POINTS = 256;
 static GameEntity *SelectRandomTeamSpawnPoint( int teamstate, ClientBase::eTeam team, int idx ) 
 {
 	GameEntity	*spot;
@@ -770,6 +770,9 @@ static GameEntity *SelectRandomTeamSpawnPoint( int teamstate, ClientBase::eTeam 
 	// kind at all falls back to any
 	if ( !count ) 
 	{
+		// few maps have first-spawn points
+		if( teamstate == GameClient::ClientPersistant::PlayerTeamState::TEAM_BEGIN )
+			return SelectRandomTeamSpawnPoint( GameClient::ClientPersistant::PlayerTeamState::TEAM_ACTIVE, team, idx );
 		if( !takenCount )
 			return Game::find( nullptr, FOFS(classname_), classname);
 		// a plane will start in the air above the point: the one with the most open sky over it. A helicopter
@@ -858,7 +861,7 @@ void TeamplayInfoMessage( GameEntity *ent )
 	int			h;
 	int			clients[TEAM_MAXOVERLAY];
 
-	if ( ! ent->client_->pers_.teamInfo_ )
+	if ( ! ent->client_->pers_.teamInfo_ || ( ent->r.svFlags & SVF_BOT ) )
 		return;
 
 	// figure out what client should be on the display

@@ -101,7 +101,7 @@ GameEntity* BotSenses::liftSeeker( GameEntity* ent, const Bots::State& bot, floa
 
 GameEntity* BotSenses::walkerNear( GameEntity* ent, Bots::State& bot, float range, float beside )
 {
-	// time to get there and time to wait there
+	// msec to reach the walker / to wait beside them
 	constexpr int offerTime = 30000, waitTime = 12000;
 	Bots::State::Lift& lift = bot.lift;
 	GameEntity* walker = liftSeeker( ent, bot, range );
@@ -129,23 +129,23 @@ GameEntity* BotSenses::walkerNear( GameEntity* ent, Bots::State& bot, float rang
 	return walker;
 }
 
-// the leader this bot follows, while that leader lives
+// the leader this bot follows, or null if that leader is dead
 GameEntity* BotSenses::leaderOf( const Bots::State& bot )
 {
 	GameEntity* leader = bot.leader >= 0 ? theLevel.getEntity( bot.leader ) : nullptr;
 	return alive( leader ) ? leader : nullptr;
 }
 
-// who a leader is fighting: a bot's chosen enemy, a real player's locked target
+// who a leader is fighting: the chosen enemy of a bot, the locked target of a real player
 int BotSenses::targetOf( GameEntity* leader )
 {
 	if( Bots::isBot( leader->s.number ) )
-		return Bots::states_[leader->s.number].enemy;
+		return Bots::enemies_[leader->s.number];
 	return leader->tracktarget_ && leader->tracktarget_->client_ ? leader->tracktarget_->s.number : -1;
 }
 
-// A team player picks someone to fight alongside: a real player first, otherwise a bot of the same kind that is
-// not following anyone itself. The lower client number leads, so two bots never follow each other.
+// A team player picks someone to fight alongside: a real player first, otherwise a bot of the same kind that
+// does not follow anyone. The lower client number leads, so two bots never follow each other.
 void BotSenses::chooseLeader( GameEntity* ent, Bots::State& bot )
 {
 	constexpr float humanRange = 9000.0f;
@@ -170,7 +170,7 @@ void BotSenses::chooseLeader( GameEntity* ent, Bots::State& bot )
 		const float dist = Distance( ent->r.currentOrigin, other->r.currentOrigin );
 		if( human )
 		{
-			// keep up with a real player in the same element: air with air, surface with surface
+			// stay with a real player of the same kind: aircraft with aircraft, surface vehicles with surface vehicles
 			if( flyer != ((cat & (CAT_PLANE|CAT_HELO)) != 0) || dist > humanRange )
 				continue;
 		}
@@ -332,8 +332,8 @@ bool BotSenses::isOpponent( GameEntity* ent, GameEntity* other )
 	return !(other->client_->sess_.paintTeam_ == ent->client_->sess_.sessionTeam_ && !other->client_->ruseBlown_);
 }
 
-// How many contacts the bot is keeping its eyes on, and the furthest of them. A bot keeps track of a few at once;
-// a new one past that is noticed only when nearer than the furthest it is tracking
+// Counts the contacts the bot is watching and finds the farthest. A bot watches only a few at once. When the
+// limit is reached, it notices a new contact only if it is nearer than the farthest one
 BotSenses::Attention BotSenses::attentionOf( GameEntity* ent, const Bots::State& bot )
 {
 	constexpr float patientWatcher = 0.6f;
@@ -350,15 +350,15 @@ BotSenses::Attention BotSenses::attentionOf( GameEntity* ent, const Bots::State&
 	return attention;
 }
 
-// Where an opponent is, as far as this bot knows: seen now, given away by shooting, told by the team, or remembered.
-// False when it knows nothing of it. Each contact's awareness rises with what gives it away and fades with time
+// Where an opponent is as far as this bot knows: seen, revealed by shooting, reported by the team or remembered.
+// False if nothing is known. The awareness of a contact rises when it reveals itself and fades with time
 bool BotSenses::locate( GameEntity* ent, Bots::State& bot, GameEntity* other, const Attention& attention, Contact& contact )
 {
 	GameClient* client = ent->client_;
 	const int i = other->s.number;
 	Bots::Seen& seen = bot.seen[i];
 	contact.dist = Distance( ent->r.currentOrigin, other->r.currentOrigin );
-	// being shot gives the shooter away: the bot knows roughly where its attacker is, seen or not
+	// an attacker reveals itself: the bot knows roughly where it is, even without seeing it
 	constexpr int grudgeTime = 8000;
 	contact.attackedBy = client->lasthurt_client_ == i && theLevel.time_ < bot.hitTime + grudgeTime;
 	if( contact.attackedBy || contact.harassing )
@@ -367,24 +367,25 @@ bool BotSenses::locate( GameEntity* ent, Bots::State& bot, GameEntity* other, co
 		seen.time = theLevel.time_;
 		seen.level = std::max( seen.level, Bots::Awareness::Suspicious );
 	}
-	if( inSight( ent, other, contact.dist, Bots::handicap( bot ).sightShare ) && noticed( ent, bot, seen, other->r.currentOrigin, contact.dist, attention ) )
+	// cheap check first, inSight() costs a trace
+	if( noticed( ent, bot, seen, other->r.currentOrigin, contact.dist, attention ) && inSight( ent, other, contact.dist, Bots::handicap( bot ).sightShare ) )
 	{
 		VectorCopy( other->r.currentOrigin, seen.position );
 		seen.time = seen.awareTime = theLevel.time_;
 		seen.level = Bots::Awareness::Aware;
-		BotTeam::report( client->sess_.sessionTeam_, i, other->r.currentOrigin );
+		Bots::looks_[ent->s.number].sighted.push_back( i );
 		return true;
 	}
 	if( seen.level == Bots::Awareness::Aware && theLevel.time_ - seen.awareTime >= trackingTime )
 		seen.level = Bots::Awareness::Suspicious;
-	// a radar contact shows where it is, not what it is doing
+	// a radar contact reveals the position only, so it counts as suspicious and not as seen
 	if( onRadar( ent, other, contact.dist ) )
 	{
 		VectorCopy( other->r.currentOrigin, seen.position );
 		seen.time = theLevel.time_;
 		seen.level = std::max( seen.level, Bots::Awareness::Suspicious );
 	}
-	// what a team mate saw, once word of it has got round
+	// position reported by a teammate, arrives after a delay
 	vec3_t told;
 	int toldTime;
 	if( BotTeam::known( client->sess_.sessionTeam_, i, told, toldTime ) && toldTime > seen.time )
@@ -398,7 +399,7 @@ bool BotSenses::locate( GameEntity* ent, Bots::State& bot, GameEntity* other, co
 		seen.level = Bots::Awareness::Unaware;
 		return false;
 	}
-	// remembered, not seen: counts as further away, and is forgotten once the bot gets there and finds nothing
+	// A remembered enemy counts as farther away. If the bot gets there and finds nothing, it forgets the enemy
 	contact.dist = Distance( ent->r.currentOrigin, seen.position ) * 1.5f;
 	if( contact.dist < 300 )
 	{
@@ -409,8 +410,8 @@ bool BotSenses::locate( GameEntity* ent, Bots::State& bot, GameEntity* other, co
 	return true;
 }
 
-// on this bot's radar as on a player's: the radar on in the mode for that kind of target, inside its range, and not
-// hidden by stealth
+// Same rules as for a player's radar: switched on, in the right mode (air or ground), within range,
+// and the target not hidden by stealth
 bool BotSenses::onRadar( GameEntity* ent, GameEntity* other, float dist )
 {
 	const playerState_t& ps = ent->client_->ps_;
@@ -485,21 +486,20 @@ float BotSenses::targetScore( GameEntity* ent, Bots::State& bot, const Capabilit
 	const BotTeam::Assignment& teamJob = BotTeam::of( ent->s.number );
 	const bool attackedBy = contact.attackedBy;
 	float score = contact.dist * preference;
-	// stay with the current target unless another is clearly better
+	// keep the current target unless another one is clearly better
 	if( i == bot.enemy )
 		score *= 0.7f;
-	// whoever is shooting at it pulls hard, unless that means giving up a fight that is nearly won
+	// strongly prefer an attacker, unless the bot has nearly won its current fight
 	if( attackedBy )
 		score *= BotSenses::turnOnAttacker( ent, bot, i );
-	// fight what the leader is fighting
+	// prefer the leader's target
 	if( leaderTarget == i )
 		score *= 0.35f;
-	// whoever is shooting up the team's vehicles on the ground nearby: the better the team player, the sooner
-	// it drops what it was doing for them
+	// prefer enemies that shoot the team's ground vehicles nearby, more so with higher teamwork
 	if( contact.harassing )
 		score *= 0.7f - 0.4f * Bots::character( bot ).teamwork;
-	// the team's plan: the enemy it was sent for; for a guard or an escort, whoever is near what it guards and
-	// nobody far from it; for air cover, aircraft over the place it covers
+	// Orders of the team: the assigned enemy. For a guard or escort, enemies near what it guards and none far away.
+	// For air cover, aircraft over the covered place
 	if( teamJob.job != BotTeam::Job::None )
 	{
 		constexpr float guardedNear = 2500.0f, guardedFar = 5000.0f;
@@ -514,15 +514,18 @@ float BotSenses::targetScore( GameEntity* ent, Bots::State& bot, const Capabilit
 				score *= 2.0f;
 		}
 	}
-	// whoever carries our flag comes before everyone
+	// the enemy carrying our flag comes first
 	if( g_gametype.integer == GT_CTF && (oc->ps_.objectives & (client->sess_.sessionTeam_ == ClientBase::TEAM_RED ? OB_REDFLAG : OB_BLUEFLAG)) )
 		score *= 0.15f;
 	return score;
 }
 
-// everything a bot knows this frame: its enemy and where to aim, its own state, missiles, aircraft about, and its goal
-void BotSenses::sense( GameEntity* ent, Bots::State& bot, Bots::Sense& out )
+void BotSenses::look( GameEntity* ent, Bots::State& bot, Bots::Look& look )
 {
+	const auto numberOf = []( const GameEntity* seen ) { return seen ? seen->s.number : -1; };
+	look.sense = Bots::Sense{};
+	look.sighted.clear();
+	Bots::Sense& out = look.sense;
 	const Capabilities can = Capabilities::of( ent->client_->vehicle_ );
 	trackEnemy( ent, bot, can, out );
 	if( out.enemy )
@@ -536,21 +539,55 @@ void BotSenses::sense( GameEntity* ent, Bots::State& bot, Bots::Sense& out )
 	findAirThreat( ent, out );
 	out.duel = out.enemy && out.enemyAir && foesNear( ent ) == 1 && ((out.can.runway && !out.can.groundStrike) || out.can.gunship);
 	out.outranged = outranged( ent, out );
-	reviewGoal( ent, bot, out );
+	look.enemy = numberOf( out.enemy );
+	look.airThreat = numberOf( out.airThreat );
+	look.missile = numberOf( out.missile );
+	look.fresh = true;
 }
 
-// the enemy to fight, looked for now and then; with none of its own it takes its leader's. One out of sight is kept
-// while it is remembered
+void BotSenses::tellTeam( GameEntity* ent, Bots::Look& look )
+{
+	for( const int i : look.sighted )
+		BotTeam::report( ent->client_->sess_.sessionTeam_, i, theLevel.getEntity( i )->r.currentOrigin );
+	look.sighted.clear();
+}
+
+// the entities can be dead or removed since the look, so check them again
+void BotSenses::act( GameEntity* ent, Bots::State& bot, Bots::Look& look )
+{
+	Bots::Sense& s = look.sense;
+	look.fresh = false;
+	const auto still = []( int number )
+	{
+		GameEntity* seen = theLevel.getEntity( number );
+		return alive( seen ) ? seen : nullptr;
+	};
+	s.airThreat = still( look.airThreat );
+	if( look.enemy >= 0 && !(s.enemy = still( look.enemy )) )
+	{
+		bot.enemy = -1;
+		s.enemyVisible = s.enemyAir = s.duel = s.outranged = false;
+	}
+	if( look.missile >= 0 )
+	{
+		GameEntity* missile = theLevel.getEntity( look.missile );
+		s.missile = missile && missile->inuse_ && missile->s.eType == ET_MISSILE && missile->tracktarget_ == ent ? missile : nullptr;
+	}
+	reviewGoal( ent, bot, s );
+}
+
+// Looks for an enemy from time to time. Without its own enemy the bot takes its leader's. An enemy out of sight
+// is kept as long as the bot remembers it
 void BotSenses::trackEnemy( GameEntity* ent, Bots::State& bot, const Capabilities& can, Bots::Sense& out )
 {
 	if( theLevel.time_ >= bot.enemyTime )
 	{
 		GameEntity* enemy = BotSenses::findEnemy( ent, bot, can );
 		bot.enemy = enemy ? enemy->s.number : -1;
-		// with no enemy of its own it takes its leader's
-		if( !enemy && bot.leader >= 1 && Bots::isBot( bot.leader ) && Bots::states_[bot.leader].enemy >= 0 )
-			bot.enemy = Bots::states_[bot.leader].enemy;
-		bot.enemyTime = theLevel.time_ + (700 + (rand() % 300)) * ThinkRate::slowdown( ent, bot );
+		// without its own enemy, take the leader's
+		if( !enemy && bot.leader >= 1 && Bots::isBot( bot.leader ) && Bots::enemies_[bot.leader] >= 0 )
+			bot.enemy = Bots::enemies_[bot.leader];
+		bot.enemyTime = theLevel.time_ + (700 + (bot.roll() % 300)) * ThinkRate::slowdown( ent, bot );
 	}
 	if( bot.enemy >= 0 )
 	{
@@ -578,8 +615,8 @@ void BotSenses::trackEnemy( GameEntity* ent, Bots::State& bot, const Capabilitie
 	}
 }
 
-// Where to aim and fly: ahead of a moving enemy by the flight time of the gun's shot, or to the side of a turreted
-// bomber where its guns bear least, or the bearing the team gave, or behind and below an aircraft that is not hunting it
+// Sets the point to aim and fly at: ahead of a moving enemy by the flight time of a shot, the side of a bomber
+// with the fewest guns, the direction the team assigned, or behind and below an unaware aircraft
 void BotSenses::aimAt( GameEntity* ent, Bots::State& bot, const Capabilities& can, Bots::Sense& out )
 {
 	const bool fighter = can.runway && !can.groundStrike;
@@ -685,7 +722,7 @@ void BotSenses::cunningApproach( GameEntity* ent, const Bots::State& bot, const 
 	}
 }
 
-// where it was over the last six seconds, for the crash record
+// records its position of the last six seconds for the crash log
 void BotSenses::recordTrail( GameEntity* ent, Bots::State& bot )
 {
 	if( theLevel.time_ < bot.trailTime )
@@ -696,7 +733,7 @@ void BotSenses::recordTrail( GameEntity* ent, Bots::State& bot )
 	bot.trailTime = theLevel.time_ + 1000;
 }
 
-// its own vehicle: what it can do, how hurt, locked on or launched at, stealthy and whether showing
+// state of its own vehicle: abilities, damage, locks and missiles on it, stealth and whether radar can see it
 void BotSenses::ownState( GameEntity* ent, const Capabilities& can, Bots::Sense& out )
 {
 	GameClient* client = ent->client_;
@@ -710,21 +747,21 @@ void BotSenses::ownState( GameEntity* ent, const Capabilities& can, Bots::Sense&
 	out.revealed = ps.timers[TIMER_REVEAL] > theLevel.time_;
 }
 
-// hit: remember when, and which way to break if this is the first hit in a while
+// when hit, store the time, and which way to turn if this is the first hit in a while
 void BotSenses::noticeHits( GameEntity* ent, Bots::State& bot, Bots::Sense& out )
 {
 	const playerState_t& ps = ent->client_->ps_;
 	if( ent->health_ < bot.lastHealth - 2 )
 	{
 		if( theLevel.time_ > bot.hitTime + 4000 )
-			bot.breakYaw = ps.vehicleAngles[YAW] + (rand() & 1 ? 80.0f : -80.0f);
+			bot.breakYaw = ps.vehicleAngles[YAW] + (bot.roll() & 1 ? 80.0f : -80.0f);
 		bot.hitTime = theLevel.time_;
 	}
 	bot.lastHealth = ent->health_;
 	out.underFire = bot.hitTime && theLevel.time_ < bot.hitTime + 2500;
 	if( out.underFire )
 	{
-		// blindsided: shot at by someone it is not looking towards
+		// hit by an enemy that it is not looking at
 		bool seen = false;
 		if( out.enemy && out.enemyVisible )
 		{
@@ -761,10 +798,10 @@ void BotSenses::findMissile( GameEntity* ent, Bots::Sense& out )
 	}
 }
 
-// the nearest enemy aircraft in the air: what surface vehicles hide from
+// the nearest enemy aircraft in the air, surface vehicles hide from it
 void BotSenses::findAirThreat( GameEntity* ent, Bots::Sense& out )
 {
-	for( int i = 1; i <= theLevel.maxclients_; i++ )
+	for( const int i : Bots::flying() )
 	{
 		GameEntity* other = theLevel.getEntity( i );
 		if( other == ent || !alive( other ) || other->client_->sess_.ridingClient_ >= 0 )
@@ -782,7 +819,7 @@ void BotSenses::findAirThreat( GameEntity* ent, Bots::Sense& out )
 	}
 }
 
-// enemies within five thousand units: one alone in the air is a duel
+// enemies within 5000 units, a single one in the air makes it a duel
 int BotSenses::foesNear( GameEntity* ent )
 {
 	int foes = 0;
@@ -799,7 +836,7 @@ int BotSenses::foesNear( GameEntity* ent )
 	return foes;
 }
 
-// the goal is reviewed once a second, but a goal just taken is kept for a few seconds unless something forces the matter
+// The goal is reviewed about once a second. A new goal is kept for a few seconds unless there is an emergency
 void BotSenses::reviewGoal( GameEntity* ent, Bots::State& bot, const Bots::Sense& out )
 {
 	GameClient* client = ent->client_;

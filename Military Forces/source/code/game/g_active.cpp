@@ -1007,6 +1007,9 @@ static void ClientThink_real( GameEntity *ent )
 		VectorCopy( client->devHoldOrigin_, client->ps_.origin );
 		VectorCopy( client->devHoldAngles_, client->ps_.vehicleAngles );
 		VectorClear( client->ps_.velocity );
+		// otherwise it hits what is ahead at once
+		client->ps_.speed = 0;
+		client->ps_.throttle = client->ps_.fixed_throttle = client->devHoldThrottle_;
 	}
 
 	// save pmove results for vehicle

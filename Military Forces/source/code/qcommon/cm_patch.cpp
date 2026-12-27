@@ -1222,9 +1222,6 @@ static void CM_TracePointThroughPatchCollide( traceWork_t *tw, const struct patc
 	int			i, j, k;
 	float		offset;
 	float		d1, d2;
-#ifndef BSPC
-	static cvar_t *cv;
-#endif //BSPC
 
 #ifndef BSPC
 	if ( !cm_playerCurveClip->asInt() || !tw->isPoint ) {
@@ -1282,10 +1279,7 @@ static void CM_TracePointThroughPatchCollide( traceWork_t *tw, const struct patc
 		if ( j == facet->numBorders ) {
 			// we hit this facet
 #ifndef BSPC
-			if (!cv) {
-				cv = CvarSystem::get( "r_debugSurfaceUpdate", "1", 0 );
-			}
-			if (cv->asInt()) {
+			if ( cm_debugSurface->asInt() && !Jobs::thread() ) {
 				debugPatchCollide = pc;
 				debugFacet = facet;
 			}
@@ -1366,9 +1360,6 @@ void CollisionWork::traceThroughPatchCollide( traceWork_t *tw, const struct patc
 	facet_t	*facet;
 	float plane[4] = {0, 0, 0, 0}, bestplane[4] = {0, 0, 0, 0};
 	vec3_t startp, endp;
-#ifndef BSPC
-	static cvar_t *cv;
-#endif //BSPC
 
 	if ( !CollisionWork::boundsIntersect( tw->bounds[0], tw->bounds[1],
 				pc->bounds[0], pc->bounds[1] ) ) {
@@ -1469,10 +1460,7 @@ void CollisionWork::traceThroughPatchCollide( traceWork_t *tw, const struct patc
 					enterFrac = 0;
 				}
 #ifndef BSPC
-				if (!cv) {
-					cv = CvarSystem::get( "r_debugSurfaceUpdate", "1", 0 );
-				}
-				if (cv && cv->asInt()) {
+				if ( cm_debugSurface->asInt() && !Jobs::thread() ) {
 					debugPatchCollide = pc;
 					debugFacet = facet;
 				}

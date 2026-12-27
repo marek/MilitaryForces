@@ -21,6 +21,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../game/q_shared.h"
 #include "qcommon.h"
+#include <algorithm>
 
 static huffman_t		msgHuff;
 
@@ -29,7 +30,7 @@ static bool			msgInit = false;
 static int pcount[256];
 
 static cvar_t			*msg_huffstats;
-int				msg_huffstatsHold;
+thread_local int	msg_huffstatsHold;
 static int		msg_huffCounts[256];
 
 /*
@@ -41,9 +42,62 @@ Handles byte ordering and avoids alignment errors
 ==============================================================================
 */
 
-int oldsize = 0;
-
 static void MSG_initHuffman();
+
+// fast table, long codes use the tree
+constexpr int huffLookBits = 11;
+struct huffCode_t { uint64_t bits; int length; };
+struct huffLook_t { short symbol; short length; };		// length 0 = not in the table
+static huffCode_t	msgCodes[256];
+static huffLook_t	msgLooks[1 << huffLookBits];
+
+// clears each new byte
+static void MSG_PutBits( byte *data, int *offset, uint64_t bits, int length ) {
+	int		at = *offset;
+
+	while ( length > 0 ) {
+		const int shift = at & 7;
+		const int take = std::min( 8 - shift, length );
+		if ( !shift ) {
+			data[at >> 3] = 0;
+		}
+		data[at >> 3] |= static_cast<byte>( ( bits & ( ( 1u << take ) - 1 ) ) << shift );
+		bits >>= take;
+		at += take;
+		length -= take;
+	}
+	*offset = at;
+}
+
+// at the end of the message offset goes past end
+static int MSG_GetSymbol( const byte *data, int *offset, int end ) {
+	int		at = *offset;
+	unsigned	look = 0;
+
+	for ( int i = 0 ; i < 3 && ( ( at >> 3 ) + i ) << 3 < end ; i++ ) {
+		look |= static_cast<unsigned>( data[( at >> 3 ) + i] ) << ( 8 * i );
+	}
+	const huffLook_t &found = msgLooks[( look >> ( at & 7 ) ) & ( ( 1 << huffLookBits ) - 1 )];
+	if ( found.length && at + found.length <= end ) {
+		*offset = at + found.length;
+		return found.symbol;
+	}
+
+	const node_t *node = msgHuff.decompressor.tree;
+	while ( node && node->symbol == INTERNAL_NODE ) {
+		if ( at >= end ) {
+			*offset = end + 1;
+			return 0;
+		}
+		node = ( data[at >> 3] >> ( at & 7 ) ) & 1 ? node->right : node->left;
+		at++;
+	}
+	if ( !node ) {
+		return 0;
+	}
+	*offset = at;
+	return node->symbol;
+}
 
 Message::Message( byte *data, int length ) : data_( data ), maxSize_( length ) {
 	if (!msgInit) {
@@ -98,13 +152,10 @@ bit functions
 =============================================================================
 */
 
-int	overflows;
-
 // negative bit values include signs
 void Message::writeBits( int value, int bits ) {
 	int	i;
 
-	oldsize += bits;
 
 	if ( this->overflowed_ ) {
 		return;
@@ -150,10 +201,8 @@ void Message::writeBits( int value, int bits ) {
 				this->overflowed_ = true;
 				return;
 			}
-			for( i = 0; i < nbits; i++ ) {
-				Huff_putBit( (value & 1), this->data_, &this->bit_ );
-				value = (value >> 1);
-			}
+			MSG_PutBits( this->data_, &this->bit_, static_cast<unsigned int>( value ), nbits );
+			value = (value >> nbits);
 			bits = bits - nbits;
 		}
 		if ( bits ) {
@@ -161,13 +210,13 @@ void Message::writeBits( int value, int bits ) {
 				if ( msg_huffstats && msg_huffstats->asInt() && !msg_huffstatsHold ) {
 					msg_huffCounts[value & 0xff]++;
 				}
-				msgHuff.compressor.offsetTransmit( (value & 0xff), this->data_, &this->bit_, this->maxSize_ << 3 );
-				value = (value >> 8);
-
-				if ( this->bit_ >= this->maxSize_ << 3 ) {
+				const huffCode_t &code = msgCodes[value & 0xff];
+				if ( this->bit_ + code.length >= this->maxSize_ << 3 ) {
 					this->overflowed_ = true;
 					return;
 				}
+				MSG_PutBits( this->data_, &this->bit_, code.bits, code.length );
+				value = (value >> 8);
 			}
 		}
 		this->curSize_ = (this->bit_ >> 3) + 1;
@@ -234,14 +283,15 @@ int Message::readBits( int bits ) {
 				return 0;
 			}
 			for(i=0;i<nbits;i++) {
-				value |= (Huff_getBit(this->data_, &this->bit_)<<i);
+				value |= ((this->data_[this->bit_ >> 3] >> (this->bit_ & 7)) & 1) << i;
+				this->bit_++;
 			}
 			bits = bits - nbits;
 		}
 		if (bits) {
 //			fp = fopen("c:\\netchan.bin", "a");
 			for(i=0;i<bits;i+=8) {
-				Huff_offsetReceive (msgHuff.decompressor.tree, &get, this->data_, &this->bit_, this->curSize_<<3);
+				get = MSG_GetSymbol( this->data_, &this->bit_, this->curSize_<<3 );
 //				fwrite(&get, 1, 1, fp);
 				value = static_cast<unsigned int>(value) | (static_cast<unsigned int>(get)<<(i+nbits));
 
@@ -405,11 +455,9 @@ int Message::readByte() {
 }
 
 int Message::lookaheadByte() {
-	const int bloc = Huff_getBloc();
 	const int readcount = this->readCount_;
 	const int bit = this->bit_;
 	int c = this->readByte();
-	Huff_setBloc(bloc);
 	this->readCount_ = readcount;
 	this->bit_ = bit;
 	return c;
@@ -666,7 +714,6 @@ void Message::writeDeltaUsercmdKey( int key, usercmd_t *from, usercmd_t *to ) {
 		from->buttons == to->buttons &&
 		from->weapon == to->weapon) {
 			this->writeBits( 0, 1 );				// no change
-			oldsize += 7;
 			return;
 	}
 	key ^= to->serverTime;
@@ -811,7 +858,7 @@ netField_t	entityStateFields[] =
 { NETF(eFlags), 32 },
 { NETF(otherEntityNum), -(GENTITYNUM_BITS+1) },
 { NETF(ONOFF), 32 },
-{ NETF(clientNum), 8 },
+{ NETF(clientNum), 9 },
 { NETF(angles[1]), NETF_ANG },
 { NETF(pos.trDuration), 32 },
 { NETF(apos.trType), 8 },
@@ -943,7 +990,6 @@ bool Message::writeEntity( struct entityState_s *from, struct entityState_s *to,
 
 	this->writeByte( lc );	// # of changes
 
-	oldsize += numFields;
 	mask = 0;
 
 	for ( i = 0, field = entityStateFields ; i < lc ; i++, field++ ) {
@@ -967,7 +1013,6 @@ bool Message::writeEntity( struct entityState_s *from, struct entityState_s *to,
 
 			if (fullFloat == 0.0f) {
 					this->writeBits( 0, 1 );
-					oldsize += FLOAT_INT_BITS;
 			} else {
 				this->writeBits( 1, 1 );
 				if ( trunc == fullFloat && trunc + FLOAT_INT_BIAS >= 0 && 
@@ -1223,7 +1268,7 @@ netField_t	playerStateFields[] =
 { PSF(externalEventTime), 32 },	
 { PSF(eventParms[0]), 8 },	
 { PSF(eventParms[1]), 8 },	
-{ PSF(clientNum), 8 },	
+{ PSF(clientNum), 9 },	
 { PSF(viewangles[2]), 0 },	
 { PSF(vehicleAngles[0]), 0 },	
 { PSF(vehicleAngles[1]), 0 },	
@@ -1277,7 +1322,6 @@ void Message::writeDeltaPlayerstate( struct playerState_s *from, struct playerSt
 
 	this->writeByte( lc );	// # of changes
 
-	oldsize += numFields - lc;
 
 	for ( i = 0, field = playerStateFields ; i < lc ; i++, field++ ) {
 		fromF = reinterpret_cast<int *>( reinterpret_cast<byte *>(from) + field->offset );
@@ -1351,7 +1395,6 @@ void Message::writeDeltaPlayerstate( struct playerState_s *from, struct playerSt
 
 	if (!statsbits && !persistantbits && !ammobits && !timerbits && !vwepBits) {
 		this->writeBits( 0, 1 );	// no change
-		oldsize += 5;// 4 ?
 		return;
 	}
 	this->writeBits( 1, 1 );	// changed
@@ -1837,6 +1880,21 @@ static void MSG_initHuffman() {
 		for (j=0;j<msg_hData[i];j++) {
 			msgHuff.compressor.addRef( static_cast<byte>(i) );			// Do update
 			msgHuff.decompressor.addRef( static_cast<byte>(i) );			// Do update
+		}
+	}
+
+	for ( i = 0 ; i < 256 ; i++ ) {
+		huffCode_t &code = msgCodes[i];
+		code = {};
+		// the last bit found is sent first
+		for ( const node_t *node = msgHuff.compressor.loc[i] ; node->parent ; node = node->parent ) {
+			code.bits = ( code.bits << 1 ) | ( node->parent->right == node ? 1u : 0u );
+			code.length++;
+		}
+		if ( code.length <= huffLookBits ) {
+			for ( j = 0 ; j < 1 << ( huffLookBits - code.length ) ; j++ ) {
+				msgLooks[code.bits | static_cast<uint64_t>( j ) << code.length] = { static_cast<short>( i ), static_cast<short>( code.length ) };
+			}
 		}
 	}
 }

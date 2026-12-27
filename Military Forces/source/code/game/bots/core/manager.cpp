@@ -1,6 +1,7 @@
 #include "../../g_local.h"
 #include "../../g_level.h"
 #include "../bot.h"
+#include "../../../qcommon/jobs.h"
 #include "local.h"
 #include "../team/team.h"
 #include "../navigation/airnav.h"
@@ -13,7 +14,10 @@
 #include <cmath>
 
 std::array<Bots::State, MAX_CLIENTS + 1> Bots::states_;
+std::array<Bots::Look, MAX_CLIENTS + 1> Bots::looks_;
+std::array<int, MAX_CLIENTS + 1> Bots::enemies_;
 int Bots::fillTime_ = 0;
+std::vector<int> Bots::flying_;
 std::vector<BotWorld::Pad> BotWorld::pads_;
 bool BotWorld::padsBuilt_ = false;
 std::array<int, 5> Bots::kindLives_ = {};
@@ -134,6 +138,8 @@ void Bots::onConnect( int clientNum )
 		return;
 	states_[clientNum] = State{};
 	states_[clientNum].active = true;
+	states_[clientNum].dice = static_cast<unsigned int>( rand() );
+	looks_[clientNum] = Look{};
 	if( characters_.empty() )
 		loadCharacters();
 	states_[clientNum].character = clientNum % static_cast<int>( characters_.size() );
@@ -336,17 +342,19 @@ void Bots::removeAll()
 		remove( i );
 }
 
-// keeps the number of players at g_botMinPlayers: one bot joins or leaves per check
+// one bot per check, 256 take about a minute
 void Bots::fill()
 {
 	if( theLevel.time_ < fillTime_ )
 		return;
-	fillTime_ = theLevel.time_ + 1500;
+	constexpr int calmInterval = 1500, hurriedInterval = 200, manyMissing = 16;
+	fillTime_ = theLevel.time_ + calmInterval;
 
 	if( g_gametype.integer == GT_MISSION_EDITOR )
 		return;
 
 	int players = 0;
+	int taken = 0;	// includes spectators
 	int lastBot = -1;
 	for( int i = 1; i <= theLevel.maxclients_; i++ )
 	{
@@ -360,7 +368,9 @@ void Bots::fill()
 		players++;
 	}
 
-	if( players < g_botMinPlayers.integer )
+	if( g_botMinPlayers.integer - players > manyMissing )
+		fillTime_ = theLevel.time_ + hurriedInterval;
+	if( players < g_botMinPlayers.integer && taken < theLevel.maxclients_ )
 		add( -1, "", "" );
 	else if( players > g_botMinPlayers.integer && lastBot >= 0 && g_botMinPlayers.integer > 0 )
 		remove( lastBot );
@@ -673,6 +683,7 @@ bool Bots::giveUpStranded( GameEntity* ent, State& bot )
 	return true;
 }
 
+// no pad on this map, keep a quarter tank
 void Bots::keepPlaneFuel( GameEntity* ent, State& bot )
 {
 	constexpr int padCheckInterval = 2000;
@@ -698,10 +709,16 @@ void Bots::pilot( GameEntity* ent, State& bot, usercmd_t& cmd, vec3_t view )
 		thinkRider( ent, bot, cmd, view );
 		return;
 	}
-	if( theLevel.time_ >= bot.leaderTime )
-		BotSenses::chooseLeader( ent, bot );
-	Sense s;
-	BotSenses::sense( ent, bot, s );
+	Look& look = looks_[ent->s.number];
+	if( !look.fresh )
+	{
+		if( theLevel.time_ >= bot.leaderTime )
+			BotSenses::chooseLeader( ent, bot );
+		BotSenses::look( ent, bot, look );
+		BotSenses::tellTeam( ent, look );
+	}
+	BotSenses::act( ent, bot, look );
+	const Sense& s = look.sense;
 	BotOrders::report( ent, bot, s );
 	const unsigned int cat = availableVehicles[client->vehicle_].cat;
 	if( cat & CAT_PLANE )
@@ -714,11 +731,59 @@ void Bots::pilot( GameEntity* ent, State& bot, usercmd_t& cmd, vec3_t view )
 		thinkInfantry( ent, bot, s, cmd, view );
 }
 
+// may be stale, players can die or land within the frame
+void Bots::listFlying()
+{
+	flying_.clear();
+	for( int i = 1; i <= theLevel.maxclients_; i++ )
+	{
+		const GameEntity* ent = theLevel.getEntity( i );
+		if( ent && ent->inuse_ && ent->client_ && ent->client_->vehicle_ >= 0 &&
+			(availableVehicles[ent->client_->vehicle_].cat & (CAT_PLANE|CAT_HELO)) && !(ent->client_->ps_.ONOFF & OO_LANDED) )
+			flying_.push_back( i );
+	}
+}
+
+// same checks as think()
+bool Bots::canLook( GameEntity* ent, const State& bot )
+{
+	return bot.active && bot.wasAlive && alive( ent ) && ent->client_->sess_.ridingClient_ < 0;
+}
+
+// looking is mostly traces, most of a bot's cost
+// nothing may move and no reports go out until all are done
+void Bots::lookAll()
+{
+	std::vector<int> lookers;
+	for( int i = 1; i <= theLevel.maxclients_ && i <= MAX_CLIENTS; i++ )
+	{
+		State& bot = states_[i];
+		GameEntity* ent = theLevel.getEntity( i );
+		looks_[i].fresh = false;
+		if( canLook( ent, bot ) )
+		{
+			if( theLevel.time_ >= bot.leaderTime )
+				BotSenses::chooseLeader( ent, bot );
+			lookers.push_back( i );
+		}
+		enemies_[i] = bot.enemy;
+	}
+	Jobs::forEach( static_cast<int>( lookers.size() ), [&lookers]( int k )
+	{
+		const int i = lookers[k];
+		BotSenses::look( theLevel.getEntity( i ), states_[i], looks_[i] );
+	} );
+	for( const int i : lookers )
+		BotSenses::tellTeam( theLevel.getEntity( i ), looks_[i] );
+}
+
 void Bots::runFrame()
 {
 	if( g_botMinPlayers.integer > 0 )
 		fill();
+	listFlying();
 	BotTeam::runFrame();
+	lookAll();
 
 	for( int i = 1; i <= theLevel.maxclients_ && i <= MAX_CLIENTS; i++ )
 	{

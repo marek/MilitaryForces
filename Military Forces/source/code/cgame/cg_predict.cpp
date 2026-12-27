@@ -60,6 +60,18 @@ void CGame::buildSolidList( ) {
 	}
 }
 
+static bool touchesMove( const Vec3& mins, const Vec3& maxs, const Vec3& origin, const Vec3& angles, const Vec3& moveMins, const Vec3& moveMaxs )
+{
+	const bool turned = angles[0] || angles[1] || angles[2];
+	const float radius = turned ? RadiusFromBounds( mins, maxs ) : 0;
+	for ( int k = 0 ; k < 3 ; k++ ) {
+		if ( origin[k] + ( turned ? -radius : mins[k] ) > moveMaxs[k] || origin[k] + ( turned ? radius : maxs[k] ) < moveMins[k] ) {
+			return false;
+		}
+	}
+	return true;
+}
+
 /*
 ====================
 CGame::clipMoveToEntities
@@ -75,6 +87,13 @@ void CGame::clipMoveToEntities( const vec3_t start, const vec3_t mins, const vec
 	Vec3		bmins, bmaxs;
 	Vec3		origin, angles;
 	ClientEntity	*cent;
+
+	Vec3 moveMins, moveMaxs;
+	for ( i = 0 ; i < 3 ; i++ ) {
+		const float stop = start[i] + tr->fraction * ( end[i] - start[i] );
+		moveMins[i] = std::min( start[i], stop ) + ( mins ? mins[i] : 0 ) - 1;
+		moveMaxs[i] = std::max( start[i], stop ) + ( maxs ? maxs[i] : 0 ) + 1;
+	}
 
 	for ( i = 0 ; i < cg_numSolidEntities ; i++ ) {
 		cent = cg_solidEntities[ i ];
@@ -93,6 +112,7 @@ void CGame::clipMoveToEntities( const vec3_t start, const vec3_t mins, const vec
 		if ( ent->solid == SOLID_BMODEL ) {
 			// special value for bmodel
 			cmodel = CollisionModel::inlineModel( ent->modelindex );
+			CollisionModel::modelBounds( cmodel, bmins, bmaxs );
 			angles = cent->lerpAngles;
 			GameShared::evaluateTrajectory( &cent->currentState.pos, cg.physicsTime, origin );
 		} else {
@@ -113,7 +133,6 @@ void CGame::clipMoveToEntities( const vec3_t start, const vec3_t mins, const vec
 				}
 			}
 
-			cmodel = CollisionModel::tempBoxModel( bmins, bmaxs, false );
 			if ( ent->seatMask & SEATMASK_DECK ) {
 				GameShared::evaluateTrajectory( &cent->currentState.apos, cg.physicsTime, angles );
 				GameShared::evaluateTrajectory( &cent->currentState.pos, cg.physicsTime, origin );
@@ -123,6 +142,12 @@ void CGame::clipMoveToEntities( const vec3_t start, const vec3_t mins, const vec
 			}
 		}
 
+		if ( !touchesMove( bmins, bmaxs, origin, angles, moveMins, moveMaxs ) ) {
+			continue;
+		}
+		if ( ent->solid != SOLID_BMODEL ) {
+			cmodel = CollisionModel::tempBoxModel( bmins, bmaxs, false );
+		}
 
 		CollisionModel::transformedBoxTrace ( &trace, start, end,
 			const_cast<float *>(mins), const_cast<float *>(maxs), cmodel,  mask, origin, angles, false);

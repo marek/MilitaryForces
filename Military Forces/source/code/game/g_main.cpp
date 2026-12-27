@@ -794,7 +794,11 @@ void SendScoreboardMessageToAllClients()
 	{
 		GameClient* client = theLevel.getClient(i);
 		if( client && client->pers_.connected_ == GameClient::ClientPersistant::CON_CONNECTED ) 
-			DeathmatchScoreboardMessage( theLevel.getEntity(i) );
+		{
+			GameEntity* ent = theLevel.getEntity(i);
+			if( ent && !( ent->r.svFlags & SVF_BOT ) )
+				DeathmatchScoreboardMessage( ent );
+		}
 	}
 }
 
@@ -1016,10 +1020,7 @@ static void LogExit( const char *string )
 	// that will get cut off when the queued intermission starts
 	GameHost::setConfigstring( CS_INTERMISSION, "1" );
 
-	// don't send more than 32 scores (FIXME?)
-	int numSorted = theLevel.numConnectedClients_;
-	if( numSorted > 32 ) 
-		numSorted = 32;
+	const int numSorted = theLevel.numConnectedClients_;
 
 	if( g_gametype.integer >= GT_TEAM )
 	{

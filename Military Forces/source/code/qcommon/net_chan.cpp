@@ -95,9 +95,6 @@ void NetChannel::setup( netsrc_t sock, netadr_t adr, int qport, int challenge, b
 	this->outgoingSequence_ = 1;
 	this->challenge_ = challenge;
 
-#ifdef LEGACY_PROTOCOL
-	this->compat_ = compat;
-#endif
 }
 
 /*
@@ -124,10 +121,7 @@ void NetChannel::transmitNextFragment() {
 		send.writeShort( net_qport->asInt() );
 	}
 
-#ifdef LEGACY_PROTOCOL
-	if(!this->compat_)
-#endif
-		send.writeLong( NETCHAN_GENCHECKSUM(this->challenge_, this->outgoingSequence_));
+	send.writeLong( NETCHAN_GENCHECKSUM(this->challenge_, this->outgoingSequence_));
 
 	// copy the reliable message to the packet first
 	fragmentLength = FRAGMENT_SIZE;
@@ -205,10 +199,7 @@ void NetChannel::transmit( int length, const byte *data ) {
 	if(this->sock_ == NS_CLIENT)
 		send.writeShort( net_qport->asInt());
 
-#ifdef LEGACY_PROTOCOL
-	if(!this->compat_)
-#endif
-		send.writeLong( NETCHAN_GENCHECKSUM(this->challenge_, this->outgoingSequence_));
+	send.writeLong( NETCHAN_GENCHECKSUM(this->challenge_, this->outgoingSequence_));
 
 	this->outgoingSequence_++;
 
@@ -267,9 +258,6 @@ bool NetChannel::process( Message *msg ) {
 		msg->readShort();
 	}
 
-#ifdef LEGACY_PROTOCOL
-	if(!this->compat_)
-#endif
 	{
 		int checksum = msg->readLong();
 

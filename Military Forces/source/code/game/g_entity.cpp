@@ -201,7 +201,8 @@ namespace
 {
 	constexpr std::size_t funcBlockSize = 96;
 	constexpr std::size_t funcSlabBlocks = 256;
-	std::vector<void*> funcFree;
+	// never freed, entities still use it at exit
+	std::vector<void*>& funcFree = *new std::vector<void*>;
 
 	void* takeFuncBlock()
 	{
@@ -233,7 +234,7 @@ void GameEntity::EntityFunc_Base::operator delete( void* block, std::size_t size
 		::operator delete( block );
 }
 
-static std::vector<std::unique_ptr<GameEntity::EntityFunc_Base>> retiredFuncs;
+static std::vector<std::unique_ptr<GameEntity::EntityFunc_Base>>& retiredFuncs = *new std::vector<std::unique_ptr<GameEntity::EntityFunc_Base>>;
 
 template<class T>
 static void retire( std::unique_ptr<T>& func )

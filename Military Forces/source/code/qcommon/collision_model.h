@@ -7,6 +7,8 @@ public:
 	static void loadMap( const char *name, bool clientload, int *checksum);
 	static void clearMap( );
 	static clipHandle_t inlineModel( int index );
+	// for com_showtrace
+	static void printCounts();
 	static clipHandle_t tempBoxModel( const vec3_t mins, const vec3_t maxs, int capsule );
 	static void modelBounds( clipHandle_t model, vec3_t mins, vec3_t maxs );
 	static int numClusters ();

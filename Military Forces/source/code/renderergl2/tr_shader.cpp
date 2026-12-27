@@ -93,21 +93,20 @@ void R_RemapShader(const char *shaderName, const char *newShaderName, const char
 		return;
 	}
 
-	// remap all the shaders with the given name
-	// even tho they might have different lightmaps
+	// keep each lightmap variant on its own lightmap
 	COM_StripExtension(shaderName, strippedName, sizeof(strippedName));
 	hash = generateHashValue(strippedName, FILE_HASH_SIZE);
 	for (sh = hashTable[hash]; sh; sh = sh->next) {
 		if (Q_stricmp(sh->name, strippedName) == 0) {
-			if (sh != sh2) {
-				sh->remappedShader = sh2;
-			} else {
-				sh->remappedShader = nullptr;
+			shader_t *lit = R_FindShader( newShaderName, sh->lightmapIndex, sh->lightmapIndex != LIGHTMAP_2D );
+			if (lit->defaultShader) {
+				lit = sh2;
 			}
+			if (timeOffset) {
+				lit->timeOffset = atof(timeOffset);
+			}
+			sh->remappedShader = (sh != lit) ? lit : nullptr;
 		}
-	}
-	if (timeOffset) {
-		sh2->timeOffset = atof(timeOffset);
 	}
 }
 

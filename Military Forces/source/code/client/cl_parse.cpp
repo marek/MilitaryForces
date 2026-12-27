@@ -740,6 +740,16 @@ void Client::parseVoip( Message *msg, bool ignoreData ) {
 
 	// !!! FIXME: make sure data is narrowband? Does decoder handle this?
 
+	if (!clc.opusDecoder[sender]) {
+		int error;
+		clc.opusDecoder[sender] = opus_decoder_create(48000, 1, &error);
+		if (error) {
+			Common::dPrintf("VoIP: Error opus_decoder_create(%d) %d\n", sender, error);
+			clc.opusDecoder[sender] = nullptr;
+			return;
+		}
+	}
+
 	Common::dPrintf("VoIP: packet accepted!\n");
 
 	seqdiff = sequence - clc.voipIncomingSequence[sender];

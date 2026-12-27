@@ -586,11 +586,6 @@ void Client::firstSnapshot( ) {
 		}
 
 		for (i = 0; i < MAX_CLIENTS; i++) {
-			clc.opusDecoder[i] = opus_decoder_create(48000, 1, &error);
-			if ( error ) {
-				Common::dPrintf("VoIP: Error opus_decoder_create(%d) %d\n", i, error);
-				return;
-			}
 			clc.voipIgnore[i] = false;
 			clc.voipGain[i] = 1.0f;
 		}
