@@ -8,6 +8,10 @@
 // for a 3D rendering
 #include "cg_local.h"
 #include "cg_mission.h"
+#include "cg_missiletrails.h"
+#include "cg_weather.h"
+#include "cg_runwaylights.h"
+#include "cg_smokeveil.h"
 
 
 //============================================================================

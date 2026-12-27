@@ -32,12 +32,12 @@ list(APPEND GAME_SOURCES
 list(TRANSFORM GAME_SOURCES PREPEND "${SOURCE_DIR}/game/")
 
 set(CGAME_SOURCES
-    cg.cpp vehicles/boat.cpp vehicles/ground.cpp vehicles/helo.cpp vehicles/infantry.cpp vehicles/installation.cpp vehicles/plane.cpp vehicles/shared.cpp vehicles/unmanned.cpp cg_consolecmds.cpp cg_draw.cpp cg_drawnewhud.cpp
-    cg_drawtools.cpp cg_effects.cpp cg_ents.cpp cg_event.cpp cg_info.cpp
-    cg_localents.cpp cg_main.cpp cg_marks.cpp cg_mission.cpp cg_missionedit.cpp cg_missioneditor.cpp
-    cg_particles.cpp cg_players.cpp cg_playerstate.cpp cg_predict.cpp cg_scoreboard.cpp
-    cg_servercmds.cpp cg_snapshot.cpp cg_testmodel.cpp cg_util.cpp 
-    cg_view.cpp cg_weapons.cpp ui_displaycontext_cg.cpp ui_utils_cg.cpp)
+    cg.cpp cg_airborne.cpp cg_announcer.cpp cg_bombfire.cpp cg_grounddrift.cpp cg_spells.cpp vehicles/boat.cpp vehicles/ground.cpp vehicles/helo.cpp vehicles/infantry.cpp vehicles/infantry_pose.cpp vehicles/installation.cpp vehicles/plane.cpp vehicles/shared.cpp vehicles/unmanned.cpp cg_burner.cpp cg_burning.cpp cg_casings.cpp cg_gibs.cpp cg_cockpit.cpp cg_consolecmds.cpp cg_damagesmoke.cpp cg_devsound.cpp cg_draw.cpp cg_drawnewhud.cpp
+    cg_drawtools.cpp cg_dustcolour.cpp cg_effects.cpp cg_enginesound.cpp cg_ents.cpp cg_event.cpp cg_exhaust.cpp cg_groundcover.cpp cg_heatshimmer.cpp cg_gunblast.cpp cg_hullsway.cpp cg_impacts.cpp cg_info.cpp
+    cg_localents.cpp cg_main.cpp cg_mapentities.cpp cg_marks.cpp cg_mission.cpp cg_missionedit.cpp cg_missioneditor.cpp cg_missiletrails.cpp cg_modelshape.cpp cg_trackmarks.cpp
+    cg_particles.cpp cg_pickups.cpp cg_players.cpp cg_playerstate.cpp cg_predict.cpp cg_puffs.cpp cg_ricochets.cpp cg_rotordust.cpp cg_runwaylights.cpp cg_scoreboard.cpp
+    cg_servercmds.cpp cg_skycolumns.cpp cg_smokeveil.cpp cg_snapshot.cpp cg_struck.cpp cg_testmodel.cpp cg_util.cpp cg_vehiclefx.cpp cg_wakes.cpp cg_watersurface.cpp cg_waterspray.cpp cg_weather.cpp cg_wingtips.cpp
+    cg_view.cpp cg_weapons.cpp cg_wind.cpp cg_winglights.cpp cg_wrecks.cpp ui_displaycontext_cg.cpp ui_utils_cg.cpp)
 list(TRANSFORM CGAME_SOURCES PREPEND "${SOURCE_DIR}/cgame/")
 
 set(UI_SOURCES
