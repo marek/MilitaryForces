@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cl_main.c  -- client main loop
 
 #include "client.h"
+#include "../qcommon/saved_files.h"
 #include "../ui/ui.h"
 #include "../cgame/cg.h"
 #include "../qcommon/jobs.h"
@@ -3052,29 +3053,6 @@ static void CL_RefForEach( int count, void (*work)( int item, void *data ), void
 	Jobs::forEach( count, [work, data]( int item ) { work( item, data ); } );
 }
 
-static void CL_RefReplaceFile( const char *qpath, const void *buffer, int size ) {
-	char part[MAX_QPATH];
-	Com_sprintf( part, sizeof( part ), "%s.part", qpath );
-
-	fileHandle_t f = FileSystem::fOpenFileWrite_HomeData( part );
-	if ( !f ) {
-		return;
-	}
-	const int written = FileSystem::write( buffer, size, f );
-	FileSystem::fCloseFile( f );
-
-	if ( written != size ) {
-		return;
-	}
-
-	const char *home = CvarSystem::variableString( "fs_homedatapath" );
-	std::error_code failed;
-	std::filesystem::rename( FileSystem::buildOSPath( home, BASEGAME, part ), FileSystem::buildOSPath( home, BASEGAME, qpath ), failed );
-	if ( failed ) {
-		Common::dPrintf( "Could not put %s in place\n", qpath );
-	}
-}
-
 int Client::scaledMilliseconds() {
 	return System::milliseconds()*com_timescale->asFloat();
 }
@@ -3169,7 +3147,10 @@ void ClientLoop::initRenderer( ) {
 	ri.FS_ReadResult = BackgroundReads::result;
 	ri.FS_ReadFailed = BackgroundReads::failed;
 	ri.FS_WriteFile = FileSystem::writeFile;
-	ri.FS_ReplaceFile = CL_RefReplaceFile;
+	ri.FS_FileKey = FileSystem::fileKey;
+	ri.FS_SaveFile = SavedFiles::write;
+	ri.FS_ReadSavedHead = SavedFiles::readHead;
+	ri.FS_ReadSavedLater = SavedFiles::readData;
 	ri.ForEach = CL_RefForEach;
 	ri.FS_FreeFileList = FileSystem::freeFileList;
 	ri.FS_ListFiles = FileSystem::listFiles;

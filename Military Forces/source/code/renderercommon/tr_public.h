@@ -166,11 +166,13 @@ struct refimport_t {
 	BackgroundReads::Handle (*FS_ReadLater)( const char *name, void *head, int headSize, long *len );
 	const byte *(*FS_ReadResult)( const BackgroundReads::Handle &file, bool wait );
 	bool	(*FS_ReadFailed)( const BackgroundReads::Handle &file );
+	bool	(*FS_FileKey)( const char *name, uint32_t *length, uint32_t *key );
+	void	(*FS_SaveFile)( const char *name, const void *head, int headSize, std::unique_ptr<byte[]> data, uint32_t length );
+	bool	(*FS_ReadSavedHead)( const char *name, void *head, int headSize );
+	BackgroundReads::Handle (*FS_ReadSavedLater)( const char *name, int headSize, uint32_t length );
 	char **	(*FS_ListFiles)( const char *name, const char *extension, int *numfilesfound );
 	void	(*FS_FreeFileList)( char **filelist );
 	void	(*FS_WriteFile)( const char *qpath, const void *buffer, int size );
-	// atomic, a failed write keeps the old file
-	void	(*FS_ReplaceFile)( const char *qpath, const void *buffer, int size );
 	bool (*FS_FileExists)( const char *file );
 
 	// cinematic stuff

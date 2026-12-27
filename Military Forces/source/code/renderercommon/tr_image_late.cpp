@@ -32,6 +32,10 @@ static void R_Send( std::list<lateImage_t>::iterator it, const byte *file ) {
 	late.erase( it );
 	lateBytes -= one.bytes;
 	one.image->late = nullptr;
+	if ( one.dds.saved && ri.FS_ReadFailed( one.file ) ) {
+		R_LoadAgain( one.image );
+		return;
+	}
 	if ( ri.FS_ReadFailed( one.file ) ) {
 		ri.Printf( PRINT_WARNING, "WARNING: the dds of %s could not be read\n", one.image->imgName );
 	}

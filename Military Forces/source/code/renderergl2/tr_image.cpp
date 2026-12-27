@@ -1727,7 +1727,7 @@ static imgFlags_t R_FlagsOfLevels( int width, int height, int levels, imgFlags_t
 
 static int R_LevelsLeftOut( const ddsInfo_t &dds, imgFlags_t flags )
 {
-	return flags & IMGFLAG_PICMIP ? std::clamp( R_LevelsLeftOut( dds.width, dds.height ), 0, dds.levels - 1 ) : 0;
+	return ( flags & IMGFLAG_PICMIP ) && !dds.saved ? std::clamp( R_LevelsLeftOut( dds.width, dds.height ), 0, dds.levels - 1 ) : 0;
 }
 
 static image_t *R_CreateImageFromDDS( const char *name, imgType_t type, imgFlags_t flags )

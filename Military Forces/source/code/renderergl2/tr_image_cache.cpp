@@ -24,11 +24,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <zlib.h>
 
-// the files end in .dat because a pure server lets clients read .dat files from outside the paks
-
 inline constexpr uint32_t CACHE_MAGIC = 0x4354464d;		// the characters "MFTC"
-inline constexpr uint32_t CACHE_VERSION = 1;			// raise when picture preparation changes
-inline constexpr uint32_t CACHE_END = 0x444e4521;
+inline constexpr uint32_t CACHE_VERSION = 2;			// raise when picture preparation changes
 
 struct cacheHeader_t
 {
@@ -36,12 +33,12 @@ struct cacheHeader_t
 	uint32_t	version;
 	uint32_t	settings;			// key from R_ImageSettingsKey, the file is made again when the image settings change
 	uint32_t	sourceLength;
-	uint32_t	sourceCrc;
+	uint32_t	sourceKey;			// from FS_FileKey
 	uint32_t	format;				// GLenum of the stored pixel data
 	int32_t		width, height;		// size of the original picture file
 	int32_t		uploadWidth, uploadHeight;
 	int32_t		numLevels;
-	uint32_t	dataLength;
+	uint32_t	dataLength;			// of all levels, before packing
 	char		name[MAX_QPATH];
 };
 
@@ -96,7 +93,7 @@ static uint32_t R_LevelsLength( const cacheHeader_t &header )
 }
 
 
-// the file can come from a downloaded pak, so do not trust its values
+// the file can be damaged, so do not trust its values
 static bool R_HeaderIsSound( const cacheHeader_t &header )
 {
 	const int most = glConfig.maxTextureSize;
@@ -111,66 +108,47 @@ static bool R_HeaderIsSound( const cacheHeader_t &header )
 
 static bool R_ReadPictureKey( const char *name, cacheHeader_t *header )
 {
-	char	fileName[MAX_QPATH];
-	void	*file;
+	char fileName[MAX_QPATH];
 
-	if ( !R_FindPictureFile( name, fileName, sizeof( fileName ) ) )
-		return false;
-
-	const long length = ri.FS_ReadFile( fileName, &file );
-	if ( !file )
-		return false;
-
-	header->sourceLength = static_cast<uint32_t>( length );
-	header->sourceCrc = crc32( 0, static_cast<const Bytef *>( file ), header->sourceLength );
-	ri.FS_FreeFile( file );
-	return true;
+	return R_FindPictureFile( name, fileName, sizeof( fileName ) ) && ri.FS_FileKey( fileName, &header->sourceLength, &header->sourceKey );
 }
 
 
-// nullptr = no cache file, or the source picture has changed
+static bool skipCache;		// true while a picture with a damaged cache file is made again
+
+
+// nullptr = no cache file, or the source picture has changed. The pixels are read in the background.
 image_t *R_LoadCachedImage( const char *name, imgType_t type, imgFlags_t flags, image_t *made )
 {
-	if ( !R_CacheMayHold( flags ) )
+	const char *fileName = R_CacheFileName( name );
+	cacheHeader_t header, now;
+
+	if ( skipCache || !R_CacheMayHold( flags ) || !ri.FS_ReadSavedHead( fileName, &header, sizeof( header ) ) )
+		return nullptr;
+	if ( !R_HeaderIsSound( header ) || strncmp( header.name, name, sizeof( header.name ) ) || header.settings != R_ImageSettingsKey( type, flags ) )
+		return nullptr;
+	if ( !R_ReadPictureKey( name, &now ) || now.sourceLength != header.sourceLength || now.sourceKey != header.sourceKey )
 		return nullptr;
 
-	void *file;
-	const long length = ri.FS_ReadFile( R_CacheFileName( name ), &file );
+	BackgroundReads::Handle file = ri.FS_ReadSavedLater( R_CacheFileName( name ), sizeof( header ), header.dataLength );
 	if ( !file )
 		return nullptr;
 
-	cacheHeader_t header, now;
-	image_t *image = nullptr;
-
-	if ( length > static_cast<long>( sizeof( header ) ) )
-	{
-		Com_Memcpy( &header, file, sizeof( header ) );
-
-		byte *levels = static_cast<byte *>( file ) + sizeof( header );
-		uint32_t end = 0;
-		bool good = R_HeaderIsSound( header ) && !strncmp( header.name, name, sizeof( header.name ) )
-			&& header.settings == R_ImageSettingsKey( type, flags )
-			&& static_cast<size_t>( length ) == sizeof( header ) + static_cast<size_t>( header.dataLength ) + sizeof( end );
-
-		if ( good )
-		{
-			Com_Memcpy( &end, levels + header.dataLength, sizeof( end ) );
-			good = end == CACHE_END && R_ReadPictureKey( name, &now )
-				&& now.sourceLength == header.sourceLength && now.sourceCrc == header.sourceCrc;
-		}
-
-		if ( good )
-		{
-			// r_picmip is already applied to the stored levels, so do not apply it again
-			image = R_CreateImage2( name, levels, header.uploadWidth, header.uploadHeight, header.format, header.numLevels, type, flags & ~IMGFLAG_PICMIP, 0, made );
-			image->flags = flags;
-			image->width = header.width;
-			image->height = header.height;
-		}
-	}
-
-	ri.FS_FreeFile( file );
+	const ddsInfo_t levels = { .width = header.uploadWidth, .height = header.uploadHeight, .levels = header.numLevels, .format = header.format, .start = 0, .saved = true };
+	image_t *image = R_CreateImage2( name, nullptr, header.uploadWidth, header.uploadHeight, header.format, header.numLevels, type, flags & ~IMGFLAG_PICMIP, 0, made );
+	image->flags = flags;
+	image->width = header.width;
+	image->height = header.height;
+	R_SendLater( image, std::move( file ), levels );
 	return image;
+}
+
+
+void R_LoadAgain( image_t *image )
+{
+	skipCache = true;
+	R_LoadWholeImage( image );
+	skipCache = false;
 }
 
 
@@ -196,18 +174,13 @@ void R_SaveCachedImage( const image_t *image )
 	header.dataLength = R_LevelsLength( header );
 	Q_strncpyz( header.name, image->imgName, sizeof( header.name ) );
 
-	const int length = sizeof( header ) + header.dataLength + sizeof( CACHE_END );
-	byte *file = static_cast<byte *>( ri.Malloc( length ) );
-	byte *at = file + sizeof( header );
+	auto levels = std::make_unique_for_overwrite<byte[]>( header.dataLength );
+	byte *at = levels.get();
 
-	Com_Memcpy( file, &header, sizeof( header ) );
 	for ( int i = 0; i < header.numLevels; i++ )
 	{
 		GL_ReadCompressedLevel( image->texnum, i, at );
 		at += R_MipSize( std::max( header.uploadWidth >> i, 1 ), std::max( header.uploadHeight >> i, 1 ), header.format );
 	}
-	Com_Memcpy( at, &CACHE_END, sizeof( CACHE_END ) );
-
-	ri.FS_ReplaceFile( R_CacheFileName( image->imgName ), file, length );
-	ri.Free( file );
+	ri.FS_SaveFile( R_CacheFileName( image->imgName ), &header, sizeof( header ), std::move( levels ), header.dataLength );
 }

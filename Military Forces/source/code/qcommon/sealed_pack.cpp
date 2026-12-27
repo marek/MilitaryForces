@@ -96,6 +96,11 @@ const PackKey *PackKeys::find( uint32_t number )
 	return found == keys.end() ? nullptr : &found->second;
 }
 
+const PackKey *PackKeys::newest()
+{
+	return keys.empty() ? nullptr : &keys.rbegin()->second;
+}
+
 int PackKeys::parse( std::string_view text )
 {
 	int added = 0;
@@ -324,3 +329,53 @@ size_t SealedFile::read( int64_t at, void *to, size_t count )
 	}
 	return done;
 }
+
+#ifdef USE_SEALED_PACKS
+
+namespace {
+
+constexpr std::string_view	SAVED_PURPOSE = "MilitaryForces saved file 1";
+
+const crypto_aead_aes256gcm_state &savedCipher()
+{
+	static const crypto_aead_aes256gcm_state cipher = [] {
+		crypto_aead_aes256gcm_state made;
+		const PackKey &key = *PackKeys::newest();
+		uint8_t secret[crypto_kdf_hkdf_sha256_KEYBYTES], savedKey[crypto_aead_aes256gcm_KEYBYTES];
+		crypto_kdf_hkdf_sha256_extract( secret, nullptr, 0, key.data(), key.size() );
+		crypto_kdf_hkdf_sha256_expand( savedKey, sizeof( savedKey ), SAVED_PURPOSE.data(), SAVED_PURPOSE.size(), secret );
+		crypto_aead_aes256gcm_beforenm( &made, savedKey );
+		return made;
+	}();
+	return cipher;
+}
+
+}
+
+bool SavedSeal::ready()
+{
+	return PackKeys::newest() && hasAes();
+}
+
+SavedSeal::Proof SavedSeal::lock( uint8_t *data, size_t size )
+{
+	Proof proof;
+	uint8_t *tag = proof.data() + crypto_aead_aes256gcm_NPUBBYTES;
+	randombytes_buf( proof.data(), crypto_aead_aes256gcm_NPUBBYTES );
+	crypto_aead_aes256gcm_encrypt_detached_afternm( data, tag, nullptr, data, size, nullptr, 0, nullptr, proof.data(), &savedCipher() );
+	return proof;
+}
+
+bool SavedSeal::open( uint8_t *data, size_t size, const Proof &proof )
+{
+	const uint8_t *tag = proof.data() + crypto_aead_aes256gcm_NPUBBYTES;
+	return ready() && crypto_aead_aes256gcm_decrypt_detached_afternm( data, nullptr, data, size, tag, nullptr, 0, proof.data(), &savedCipher() ) == 0;
+}
+
+#else
+
+bool SavedSeal::ready() { return false; }
+SavedSeal::Proof SavedSeal::lock( uint8_t *, size_t ) { return {}; }
+bool SavedSeal::open( uint8_t *, size_t, const Proof & ) { return false; }
+
+#endif

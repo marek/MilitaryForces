@@ -199,6 +199,7 @@ struct ddsInfo_t {
 	int		width, height, levels;
 	GLenum	format;
 	int		start;		// file offset of the largest level
+	bool	saved = false;	// from the texture cache: r_picmip is already applied to the levels
 };
 inline constexpr int DDS_HEAD = 148;	// bytes at the start of the file that R_ReadDDSInfo needs
 bool R_ReadDDSInfo( const char *filename, const byte *file, long len, ddsInfo_t *dds );
@@ -211,6 +212,7 @@ bool R_ImageColour( image_t *image, vec3_t colour );
 // returns nullptr if there is no dds
 BackgroundReads::Handle R_ReadDDSLater( const char *name, ddsInfo_t *dds );
 void R_SendLater( image_t *image, BackgroundReads::Handle file, const ddsInfo_t &dds );
+void R_LoadAgain( image_t *image );			// its file in the texture cache was damaged
 void R_SendLateImage( image_t *image );		// waits until the file is read
 void R_SendAllLateImages( );
 void R_ForgetLateImages( );

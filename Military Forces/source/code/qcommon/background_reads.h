@@ -1,17 +1,19 @@
 #ifndef BACKGROUND_READS_H
 #define BACKGROUND_READS_H
 
+#include "sealed_pack.h"
+
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
-
-class PackSeal;
 
 // where the data of one file is on the disk
 struct FilePlace
 {
 	std::string		file;				// path of the pak, or of the file itself if it is not in a pak
 	std::shared_ptr<const PackSeal> seal;	// if set, offset is inside the pk3
+	std::optional<SavedSeal::Proof> proof;	// if set, the packed data is encrypted by SavedSeal
 	long			offset = 0;
 	unsigned int	packed = 0;			// size on the disk in bytes
 	unsigned int	length = 0;			// size after unpacking in bytes

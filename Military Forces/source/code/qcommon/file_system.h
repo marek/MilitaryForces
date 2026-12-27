@@ -39,6 +39,8 @@ public:
 	static long readFile(const char *qpath, void **buffer);
 	// head is read now, the rest later
 	static BackgroundReads::Handle readLater( const char *qpath, void *head, int headSize, long *len );
+	// Tells whether a file has changed, without reading it. key: the checksum the pk3 holds, or the time of a file outside the paks
+	static bool fileKey( const char *qpath, uint32_t *length, uint32_t *key );
 	static void forceFlush( fileHandle_t f );
 	static void freeFile( void *buffer );
 	static void writeFile( const char *qpath, const void *buffer, int size );

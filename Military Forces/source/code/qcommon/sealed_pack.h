@@ -37,6 +37,8 @@ public:
 	static void add( uint32_t number, const PackKey &key );
 	static const PackKey *find( uint32_t number );
 
+	static const PackKey *newest();
+
 	// one game half per line: <number> <64 hex digits>, # = comment
 	static int parse( std::string_view text );
 
@@ -98,6 +100,17 @@ private:
 	int64_t							heldBlock_ = -1;
 	int64_t							filePos_ = -1;
 	int64_t							damaged_ = -1;
+};
+
+// encrypts the files the game saves for itself, thread safe
+class SavedSeal
+{
+public:
+	using Proof = std::array<uint8_t, 28>;		// nonce and tag
+
+	static bool ready();		// false = this build has no key, files are saved plain
+	static Proof lock( uint8_t *data, size_t size );
+	static bool open( uint8_t *data, size_t size, const Proof &proof );
 };
 
 #endif

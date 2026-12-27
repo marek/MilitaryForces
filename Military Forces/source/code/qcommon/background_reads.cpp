@@ -1,7 +1,6 @@
 #include "../game/q_shared.h"
 #include "qcommon.h"
 #include "background_reads.h"
-#include "sealed_pack.h"
 
 #include <condition_variable>
 #include <cstdlib>
@@ -59,7 +58,8 @@ static bool readBytes( const FilePlace &place, byte *to )
 		whole = readStored( place, to, place.length );
 	} else {
 		std::unique_ptr<byte, FreeBytes> packed( static_cast<byte *>( std::malloc( place.packed ) ) );
-		whole = packed && readStored( place, packed.get(), place.packed ) && unpack( packed.get(), place.packed, to, place.length );
+		whole = packed && readStored( place, packed.get(), place.packed )
+			&& ( !place.proof || SavedSeal::open( packed.get(), place.packed, *place.proof ) ) && unpack( packed.get(), place.packed, to, place.length );
 	}
 	return whole && ( !place.checked || crc32( 0, to, place.length ) == place.crc );
 }

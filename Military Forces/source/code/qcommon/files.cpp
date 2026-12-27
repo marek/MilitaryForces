@@ -41,6 +41,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <map>
 #include <optional>
 #include <string_view>
+#include <filesystem>
+#include <zlib.h>
 
 /*
 =============================================================================
@@ -1732,6 +1734,29 @@ a null buffer will just return the file length without loading
 long FileSystem::readFile(const char *qpath, void **buffer)
 {
 	return FileSystem::readFileDir(qpath, nullptr, false, buffer);
+}
+
+bool FileSystem::fileKey( const char *qpath, uint32_t *length, uint32_t *key )
+{
+	fileHandle_t h;
+	const long len = fOpenFileRead( qpath, &h, false );
+	if ( !h ) {
+		return false;
+	}
+
+	const fileHandleData_t &open = fsh[h];
+	*length = static_cast<uint32_t>( len );
+	if ( open.zipFile ) {
+		unz_file_info info;
+		unzGetCurrentFileInfo( open.handleFiles.file.z, &info, nullptr, 0, nullptr, 0, nullptr, 0 );
+		*key = static_cast<uint32_t>( info.crc );
+	} else {
+		std::error_code failed;
+		const auto time = std::filesystem::last_write_time( open.osPath, failed ).time_since_epoch().count();
+		*key = static_cast<uint32_t>( crc32( 0, reinterpret_cast<const Bytef *>( &time ), sizeof( time ) ) );
+	}
+	fCloseFile( h );
+	return true;
 }
 
 BackgroundReads::Handle FileSystem::readLater( const char *qpath, void *head, int headSize, long *len )
