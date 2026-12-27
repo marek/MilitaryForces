@@ -747,6 +747,8 @@ void drop_fueltank (GameEntity *self);
 void drop_crate (GameEntity *self);
 void fire_nukebomb (GameEntity *self);
 void fire_nukemissile (GameEntity *self);
+bool missileCatches( int weapon, const GameEntity* launcher, const GameEntity* target );
+bool siteHasShot( const GameEntity* site );
 void LaunchMissile_GI( GameEntity* ent );
 void fire_flak_GI (GameEntity *self);
 void fire_autocannon_GI (GameEntity *self);

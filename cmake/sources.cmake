@@ -10,7 +10,7 @@ set(GAME_SOURCES
     bg_weapondata.cpp g_active.cpp g_arenas.cpp g_boat.cpp g_client.cpp g_cmds.cpp
     g_combat.cpp g_entity.cpp g_groundinstallation.cpp g_groundvehicle.cpp g_helo.cpp g_items.cpp
     g_level.cpp g_lqm.cpp g_main.cpp g_mem.cpp g_mfq3ents.cpp g_mfq3util.cpp g_misc.cpp
-    g_basedefence.cpp g_miscvehicle.cpp g_missile.cpp g_missionrules.cpp g_missions.cpp g_mover.cpp g_plane.cpp g_scripts.cpp g_session.cpp
+    g_basedefence.cpp g_miscvehicle.cpp g_missile.cpp g_missileguidance.cpp g_missionrules.cpp g_missions.cpp g_mover.cpp g_plane.cpp g_scripts.cpp g_session.cpp
     g_spawn.cpp g_svcmds.cpp g_target.cpp g_team.cpp g_trigger.cpp g_utils.cpp g_vehicle.cpp
     g_waypoint.cpp g_weapon.cpp g_world.cpp game.cpp mf_client.cpp mf_vehiclespawn.cpp)
 list(APPEND GAME_SOURCES
@@ -21,7 +21,7 @@ list(APPEND GAME_SOURCES
     bots/navigation/airnav.cpp bots/navigation/groundnav.cpp bots/navigation/intercept.cpp bots/navigation/danger.cpp
     bots/control/helo.cpp
     bots/crew/gunner.cpp bots/crew/engine.cpp bots/crew/countermeasures.cpp bots/crew/weaponbay.cpp
-    bots/weapons/weapons.cpp bots/weapons/envelope.cpp
+    bots/weapons/weapons.cpp bots/weapons/envelope.cpp bots/weapons/rocketaim.cpp
     bots/team/team.cpp bots/team/orders.cpp
     bots/pilots/plane/tree.cpp bots/pilots/plane/takeoff.cpp bots/pilots/plane/combat.cpp bots/pilots/plane/bombing.cpp
     bots/pilots/plane/patrol.cpp bots/pilots/plane/flight.cpp bots/pilots/plane/safety.cpp bots/pilots/plane/landing.cpp

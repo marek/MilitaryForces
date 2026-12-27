@@ -10,7 +10,6 @@ namespace
 	constexpr float missileArming = 500.0f;	// too close for a missile to arm and turn
 	constexpr float missileDefault = 3000.0f, rocketRange = 3000.0f, shellRange = 6000.0f;
 	constexpr float fixedGunCone = 3.0f, rocketCone = 4.0f, shellCone = 2.0f;
-	constexpr float noEscapeShare = 0.5f;
 }
 
 Envelope Envelope::of( int weapon, int vehicle )
@@ -19,7 +18,6 @@ Envelope Envelope::of( int weapon, int vehicle )
 	if( weapon <= 0 )
 		return e;
 	const completeWeaponData_t& data = availableWeapons[weapon];
-	e.speed = static_cast<float>( data.muzzleVelocity );
 	switch( data.type )
 	{
 	case WT_ANTIAIRMISSILE:
@@ -31,7 +29,6 @@ Envelope Envelope::of( int weapon, int vehicle )
 		e.minRange = e.air ? missileArming : 0.0f;
 		e.maxRange = data.range > 0 ? data.range : missileDefault;
 		e.cone = data.lockcone > 0 ? data.lockcone : 15.0f;
-		e.noEscape = e.maxRange * noEscapeShare;
 		break;
 	case WT_ROCKET:
 		e.surface = true;

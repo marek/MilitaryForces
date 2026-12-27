@@ -235,7 +235,9 @@ void GroundInstallation_Think::execute()
 				else
 					locktime = availableWeapons[ent->s.weaponIndex].lockdelay;
 			}
-			if( theLevel.time_ > ent->locktime_ + locktime && Distance(ent->r.currentOrigin,ent->tracktarget_->r.currentOrigin) <= availableWeapons[ent->s.weaponIndex].range)
+			// wait until it can hit
+			if( theLevel.time_ > ent->locktime_ + locktime && Distance(ent->r.currentOrigin,ent->tracktarget_->r.currentOrigin) <= availableWeapons[ent->s.weaponIndex].range &&
+				( availableWeapons[ent->s.weaponIndex].type != WT_ANTIAIRMISSILE || siteHasShot( ent ) ) )
 			{
 				FireWeapon_GI(ent);
 				ent->locktime_ = theLevel.time_ + availableWeapons[ent->s.weaponIndex].fireInterval;	// so it doesnt launch all of them instantly

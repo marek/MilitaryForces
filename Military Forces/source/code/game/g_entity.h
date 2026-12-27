@@ -118,6 +118,7 @@ struct GameEntity : public EntityBase
 	int				pain_debounce_time_;
 
 	int				health_;
+	int				fullHealth_ = 0;	// health of an undamaged vehicle, for a placed or empty one (sets how damaged it looks)
 
 	bool			takedamage_;
 
@@ -146,7 +147,7 @@ struct GameEntity : public EntityBase
 	gitem_t*		item_;				// for bonus items
 
 	// MFQ3
-	int				ONOFF_;				// to remember status after leaving vehicle
+	int				ONOFF_;				// state to restore after the player leaves the vehicle
 	int				left_;				// for projectiles
 	int				bulletpos_;			// for dual guns (or more)
 	float			gearheight_;	
@@ -165,6 +166,8 @@ struct GameEntity : public EntityBase
 	float			catmodifier_;		// for weapons mfq3
 	float			range_;				// for weapons mfq3
 	float			followcone_;		// for weapons mfq3
+	GameEntity*		fuseTarget_;		// target that sets off the proximity fuse, kept after the guidance ends
+	Vec3			trackedVelocity_;	// velocity of the target as the missile's guidance knows it, follows the real one with a delay
 	int				lastDist_;
 	bool			updateGear_;
 	bool			updateBay_;

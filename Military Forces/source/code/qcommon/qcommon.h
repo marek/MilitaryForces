@@ -211,9 +211,6 @@ public:
 	bool unsentFragments() const { return unsentFragments_; }
 	int lastSentTime() const { return lastSentTime_; }
 	int lastSentSize() const { return lastSentSize_; }
-#ifdef LEGACY_PROTOCOL
-	bool compat() const { return compat_; }
-#endif
 
 private:
 	netsrc_t	sock_ = NS_CLIENT;
@@ -243,10 +240,6 @@ private:
 	int			lastSentTime_ = 0;
 	int			lastSentSize_ = 0;
 
-#ifdef LEGACY_PROTOCOL
-	bool		compat_ = false;
-#endif
-
 private:
 	static char *netsrcString[2];
 };
@@ -265,28 +258,16 @@ PROTOCOL
 ==============================================================
 */
 
-inline constexpr int PROTOCOL_VERSION = 14;
+inline constexpr int PROTOCOL_VERSION = 16;
 // 1.31 - 67
 
 // maintain a list of compatible protocols for demo playing
 // NOTE: that stuff only works with two digits protocols
 extern int demo_protocols[];
 
-#if !defined UPDATE_SERVER_NAME && !defined STANDALONE
-#define	UPDATE_SERVER_NAME	"update.quake3arena.com"
-#endif
 // override on command line, config files etc.
 #ifndef MASTER_SERVER_NAME
 #define MASTER_SERVER_NAME	"master.quake3arena.com"
-#endif
-
-#ifndef STANDALONE
-  #ifndef AUTHORIZE_SERVER_NAME
-    #define	AUTHORIZE_SERVER_NAME	"authorize.quake3arena.com"
-  #endif
-  #ifndef PORT_AUTHORIZE
-  #define	PORT_AUTHORIZE		27952
-  #endif
 #endif
 
 inline constexpr int PORT_MASTER = 27950;
@@ -483,14 +464,10 @@ issues.
 ==============================================================
 */
 
-// referenced flags
-// these are in loop specific order so don't change the order
+// used for more than scripts and configs
 inline constexpr int FS_GENERAL_REF = 0x01;
-inline constexpr int FS_UI_REF = 0x02;
-inline constexpr int FS_CGAME_REF = 0x04;
 // number of id paks that will never be autodownloaded from baseq3/missionpack
 inline constexpr int NUM_ID_PAKS = 9;
-inline constexpr int NUM_TA_PAKS = 4;
 
 inline constexpr int MAX_FILE_HANDLES = 64;
 
@@ -502,7 +479,6 @@ inline constexpr int MAX_FILE_HANDLES = 64;
 
 
 
-// shutdown and restart the filesystem so changes to fs_gamedir can take effect
 
 // directory should not have either a leading or trailing /
 // if extension is "/", only subdirectories will be returned
@@ -621,11 +597,6 @@ MISC
 ==============================================================
 */
 
-// centralizing the declarations for cl_cdkey
-// https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=470
-extern char cl_cdkey[34];
-
-// returned by System::getProcessorFeatures
 
 // centralized and cleaned, that's the max string you can send to a Common::printf / Common::dPrintf (above gets truncated)
 inline constexpr int MAXPRINTMSG = 4096;
@@ -668,9 +639,6 @@ extern	cvar_t	*com_cameraMode;
 extern	cvar_t	*com_ansiColor;
 extern	cvar_t	*com_unfocused;
 extern	cvar_t	*com_minimized;
-extern	cvar_t	*com_altivec;
-extern	cvar_t	*com_standalone;
-extern	cvar_t	*com_basegame;
 extern	cvar_t	*com_homepath;
 
 // both client and server must agree to pause
@@ -682,9 +650,6 @@ extern	cvar_t	*sv_packetdelay;
 
 extern	cvar_t	*com_gamename;
 extern	cvar_t	*com_protocol;
-#ifdef LEGACY_PROTOCOL
-extern	cvar_t	*com_legacyprotocol;
-#endif
 #ifndef DEDICATED
 extern  cvar_t  *con_autochat;
 #endif
@@ -705,7 +670,6 @@ enum memtag_t {
 	TAG_FREE,
 	TAG_GENERAL,
 	TAG_BOTLIB,
-	TAG_RENDERER,
 	TAG_SMALL,
 	TAG_STATIC
 };
@@ -844,7 +808,6 @@ public:
 // UI interface
 //
 bool UI_GameCommand( );
-bool UI_usesUniqueCDKey();
 
 //
 // input interface
@@ -922,7 +885,6 @@ class HuffmanTree
 public:
 	void addRef( byte ch );
 	void transmit( int ch, byte *fout, int maxoffset );
-	void offsetTransmit( int ch, byte *fout, int *offset, int maxoffset );
 
 	int			blocNode;
 	int			blocPtrs;
@@ -952,20 +914,6 @@ void	Huff_Compress(Message *buf, int offset);
 void	Huff_Decompress(Message *buf, int offset);
 void	Huff_Init(huffman_t *huff);
 int		Huff_Receive (node_t *node, int *ch, byte *fin);
-void	Huff_offsetReceive (node_t *node, int *ch, byte *fin, int *offset, int maxoffset);
-void	Huff_putBit( int bit, byte *fout, int *offset);
-int		Huff_getBit( byte *fout, int *offset);
-
-// don't use if you don't know what you're doing.
-int		Huff_getBloc();
-void	Huff_setBloc(int _bloc);
-
-
-
-inline constexpr int SV_ENCODE_START = 4;
-inline constexpr int SV_DECODE_START = 12;
-inline constexpr int CL_ENCODE_START = 12;
-inline constexpr int CL_DECODE_START = 4;
 
 // flags for sv_allowDownload and cl_allowDownload
 inline constexpr int DLF_ENABLE = 1;

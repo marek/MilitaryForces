@@ -3,6 +3,7 @@
 #include "../bot.h"
 #include "../core/local.h"
 #include "envelope.h"
+#include "rocketaim.h"
 #include <algorithm>
 #include <cmath>
 
@@ -103,7 +104,8 @@ void BotWeapons::setRadar( GameEntity* ent, Bots::State& bot, bool air )
 }
 
 // Select and fire at the sensed enemy: nothing before the bot's reaction time to a new enemy has passed, nothing
-// through a wall; the fixed gun when the aim is close, a guided weapon once it has its lock, the rest when lined up
+// through a wall. Fixed gun when the aim is close, guided weapon once it has a lock, the rest
+// when lined up
 void BotWeapons::fireWeapons( GameEntity* ent, Bots::State& bot, const Bots::Sense& sense, usercmd_t& cmd, float aimError )
 {
 	GameClient* client = ent->client_;
@@ -147,7 +149,7 @@ void BotWeapons::fireWeapons( GameEntity* ent, Bots::State& bot, const Bots::Sen
 
 	if( guided )
 	{
-		if( (ps.stats[STAT_LOCKINFO] & LI_LOCKING) && ent->tracktarget_ == sense.enemy )
+		if( (ps.stats[STAT_LOCKINFO] & LI_LOCKING) && ent->tracktarget_ == sense.enemy && missileCatches( veh.weapons[slot], ent, sense.enemy ) )
 			cmd.buttons |= BUTTON_ATTACK_MAIN;
 		return;
 	}
@@ -157,6 +159,13 @@ void BotWeapons::fireWeapons( GameEntity* ent, Bots::State& bot, const Bots::Sen
 	if( splash > 0 && BotWeapons::friendlyNear( ent, sense.enemy->r.currentOrigin, splash + 60.0f ) )
 		return;
 	// a poor shot fires a little before the aim is on
+	if( availableWeapons[veh.weapons[slot]].type == WT_ROCKET )
+	{
+		if( Envelope::of( veh.weapons[slot] ).reaches( Distance( ent->r.currentOrigin, sense.enemy->r.currentOrigin ), sense.enemyAir ) &&
+			RocketAim::onTarget( ent, veh.weapons[slot], sense.enemy, Bots::mistakes( bot ).earlyFire ) )
+			cmd.buttons |= BUTTON_ATTACK_MAIN;
+		return;
+	}
 	if( Envelope::of( veh.weapons[slot] ).contains( sense.enemyDist, aimError / Bots::mistakes( bot ).earlyFire, sense.enemyAir ) )
 		cmd.buttons |= BUTTON_ATTACK_MAIN;
 }

@@ -773,7 +773,7 @@ void BotSenses::noticeHits( GameEntity* ent, Bots::State& bot, Bots::Sense& out 
 	}
 }
 
-// the missile that will arrive first
+// finds the missile that will hit first
 void BotSenses::findMissile( GameEntity* ent, Bots::Sense& out )
 {
 	const playerState_t& ps = ent->client_->ps_;
@@ -787,13 +787,28 @@ void BotSenses::findMissile( GameEntity* ent, Bots::Sense& out )
 		const float dist = VectorLength( rel );
 		if( out.missile && dist > out.missileDist )
 			continue;
-		Vec3 relVel, angles;
-		VectorSubtract( other->s.pos.trDelta, ps.velocity, relVel );
-		const float closing = -DotProduct( rel, relVel ) / std::max( dist, 1.0f );
+		Vec3 angles;
 		vectoangles( rel, angles );
+		// launched, but the motor is not lit yet
+		const bool lit = other->s.pos.trType == TR_ACCEL;
+		const MissileFlight::State flight = lit ? MissileFlight::stateOf( other->s.pos, theLevel.time_ ) :
+			MissileFlight::launched( other->s.weaponIndex, VectorLength( other->s.pos.trDelta ) );
+		const int guidance = lit ? static_cast<int>( other->wait_ ) - theLevel.time_ : static_cast<int>( availableWeapons[other->s.weaponIndex].fuelrange );
+		// without motor data the missile flies at constant speed
+		const auto meets = [&]( float distance, float moveAway )
+		{
+			if( flight.motor->burn )
+				return flight.timeToMeet( distance, moveAway, guidance );
+			const float closing = flight.speed - moveAway;
+			return closing > 1.0f ? distance / closing : MissileFlight::NEVER;
+		};
+		const float away = -DotProduct( rel, ps.velocity ) / std::max( dist, 1.0f );
+		constexpr float turnAway = 1.0f;	// seconds this vehicle needs to turn away, the missile keeps closing in meanwhile
 		out.missile = other;
 		out.missileDist = dist;
-		out.missileTime = closing > 1 ? dist / closing : 99.0f;
+		out.missileTime = meets( dist, away );
+		const float speed = VectorLength( ps.velocity );
+		out.missileOutrun = meets( dist - speed * turnAway, speed ) >= MissileFlight::NEVER;
 		out.missileYaw = angles[YAW];
 	}
 }

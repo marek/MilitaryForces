@@ -386,7 +386,6 @@ GameShared::evaluateTrajectory
 void GameShared::evaluateTrajectory( const trajectory_t *tr, int atTime, vec3_t result ) {
 	float		deltaTime;
 	float		phase;
-	Vec3		dir;
 
 	switch( tr->trType ) {
 	case TR_STATIONARY:
@@ -423,15 +422,7 @@ void GameShared::evaluateTrajectory( const trajectory_t *tr, int atTime, vec3_t 
 		result[2] -= 0.5 * (DEFAULT_GRAVITY * 0.1) * deltaTime * deltaTime;		// FIXME: local gravity...
 		break;
 	case TR_ACCEL:
-		deltaTime = ( atTime - tr->trTime ) * 0.001;
-		phase = (tr->trDuration/10 / 2) * (deltaTime * deltaTime);
-		if(phase < tr->trDuration) {
-			VectorCopy (tr->trDelta, dir);
-			VectorNormalize (dir);
-			VectorMA (tr->trBase, phase, dir, result);
-			VectorMA (result, deltaTime, tr->trDelta, result);
-		} else
-			VectorMA( tr->trBase, deltaTime, tr->trDelta, result );
+		MissileFlight::positionAt( *tr, atTime, result );
 		break;
 	default:
 		Common::error( ERR_DROP, "GameShared::evaluateTrajectory: unknown trType: %i", tr->trType );
@@ -449,7 +440,6 @@ For determining velocity at a given time
 void GameShared::evaluateTrajectoryDelta( const trajectory_t *tr, int atTime, vec3_t result ) {
 	float	deltaTime;
 	float	phase;
-	Vec3		dir;
 
 	switch( tr->trType ) {
 	case TR_STATIONARY:
@@ -483,15 +473,7 @@ void GameShared::evaluateTrajectoryDelta( const trajectory_t *tr, int atTime, ve
 		result[2] -= (DEFAULT_GRAVITY * 0.1) * deltaTime;		// FIXME: local gravity...
 		break;
 	case TR_ACCEL:
-		deltaTime = ( atTime - tr->trTime ) * 0.001;
-		if(VectorLength(tr->trDelta)/deltaTime < tr->trDuration)
-		{
-			VectorCopy(tr->trDelta,dir);
-			VectorNormalize (dir);
-			dir = dir * ( tr->trDuration/10 );
-			VectorMA (tr->trDelta, deltaTime, dir, result);
-		} else
-			VectorCopy( tr->trDelta, result );
+		MissileFlight::velocityAt( *tr, atTime, result );
 		break;
 
 	default:

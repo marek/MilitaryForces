@@ -15,12 +15,18 @@ struct HeloControl
 
 	// tilt to move over the ground along a heading at a speed
 	static void tilt( Bots::Mind& c, float yaw, float speed );
+	static void tiltAiming( Bots::Mind& c, float yaw, float speed, float pitch );
 
 	// the most forward tilt from which it can still level and stop within that distance
 	static float tiltToStop( const Bots::Mind& c, float room );
 
 	// the gear key, pressed until the gear is down or up as wanted
 	static void gear( Bots::Mind& c, bool down );
+
+private:
+	static void bankFor( Bots::Mind& c, float yaw, float speed );
+	static void pitchTo( Bots::Mind& c, float pitch );
+	static float share( const Bots::Mind& c, float yaw, float speed, bool sideways );
 };
 
 #endif

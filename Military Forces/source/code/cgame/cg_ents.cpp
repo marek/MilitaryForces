@@ -325,6 +325,7 @@ void ClientEntity::missile() {
 		s1->weaponNum = 0;
 	}
 	weapon = &cg_weapons[s1->weaponIndex];
+	const float burning = MissileFlight::burning( s1->pos, cg.time );
 
 	// calculate the axis
 	VectorCopy( s1->angles, this->lerpAngles);
@@ -350,8 +351,7 @@ void ClientEntity::missile() {
 			weapon->missileDlightColor[0], weapon->missileDlightColor[1], weapon->missileDlightColor[2] );
 	}
 
-	// add missile sound
-	if ( weapon->missileSound ) {
+	if ( weapon->missileSound && ( burning > 0.0f || !availableWeapons[s1->weaponIndex].motor.burn ) ) {
 		Vec3	velocity;
 
 		GameShared::evaluateTrajectoryDelta( &this->currentState.pos, cg.time, velocity );
@@ -376,7 +376,11 @@ void ClientEntity::missile() {
 
 	// flame frame
 	if( availableWeapons[this->currentState.weaponIndex].flags & WF_HAS_FIRE_FRAME ) {
-		ent.frame = 1;
+		if( burning > 0.0f )
+		{
+			ent.frame = 1;
+			ent.backlerp = 1.0f - FLAME_LENGTH * burning;
+		}
 	}
 
 	// spin as it moves

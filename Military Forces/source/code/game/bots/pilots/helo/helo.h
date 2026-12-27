@@ -244,6 +244,8 @@ struct HeloTasks
 	static void stopBeforeDrift( const Mind& c, Travel& travel );
 	static void easeAwayFromWalls( const Mind& c, Travel& travel );
 
+	static bool rocketRun( const Mind& c );
+
 	// shoot unless hiding, dodging or flying a path round something
 	static Status fire( Mind& c );
 

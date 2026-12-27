@@ -883,7 +883,7 @@ static void ClientThink_real( GameEntity *ent )
 	if( client->vehicle_ >= 0 && (availableVehicles[client->vehicle_].flags & VF_STEALTH) && (client->ps_.ONOFF & OO_WEAPONBAY) &&
 		client->ps_.timers[TIMER_REVEAL] < theLevel.time_ + stealthPenalty( client->vehicle_ ) ) 
 		client->ps_.timers[TIMER_REVEAL] = theLevel.time_ + stealthPenalty( client->vehicle_ );
-	if( client->ps_.weaponNum != ucmd->weapon ) 
+	if( VehicleData::switchesWeapon( client->vehicle_, client->ps_.weaponNum, ucmd->weapon ) )
 	{
 		unlock(ent);
 //		untrack(ent);

@@ -1,9 +1,10 @@
 #include "helo.h"
+#include "../../weapons/rocketaim.h"
 
 // nose on the enemy, to stand off at gun range from an aircraft and further from the ground
 void HeloTasks::faceEnemy( Mind& c )
 {
-	c.view[YAW] = c.sense.enemyAngles[YAW];
+	c.view[YAW] = RocketAim::ready( c ) ? RocketAim::anglesFor( c.ent, c.veh.weapons[c.ps.weaponNum], c.sense.enemy )[YAW] : c.sense.enemyAngles[YAW];
 	c.steer.dist = c.sense.enemyDist;
 	c.steer.standoff = c.sense.enemyAir ? 500.0f : 1200.0f;
 	c.steer.mode = Cruise;
@@ -102,6 +103,22 @@ behavior::Status HeloTasks::closeOnEnemy( Mind& c )
 	const Vec3 enemy = c.enemyPosition();
 	c.travelTo( Vec3( enemy.x(), enemy.y(), c.ent->r.currentOrigin[2] ) );
 	return Status::Running;
+}
+
+// dipping the nose drives a helicopter forward, only short runs
+// beyond steadyWithin the aim is not steady enough
+bool HeloTasks::rocketRun( const Mind& c )
+{
+	constexpr int cycle = 7000, running = 5000, apart = 1300;
+	constexpr float linedUp = 15.0f, tooNear = 500.0f, steadyWithin = 2000.0f, openAhead = 400.0f, clearOfGround = 60.0f;
+	if( c.weapons.cover || c.steer.evading || c.bot.path.following || c.steer.mode != Cruise || c.sense.height < clearOfGround ||
+		(theLevel.time_ + c.ent->s.number * apart) % cycle >= running || !RocketAim::ready( c ) || c.steer.yawError > linedUp )
+		return false;
+	Vec3 ahead;
+	const Vec3 heading( 0, c.ps.vehicleAngles[YAW], 0 );
+	AngleVectors( heading, ahead, nullptr, nullptr );
+	const float dist = Distance( c.ent->r.currentOrigin, c.sense.enemy->r.currentOrigin );
+	return dist > tooNear && dist < steadyWithin && clearAlong( c, ahead, openAhead ) >= openAhead;
 }
 
 // shoot unless hiding, dodging or flying a path round something

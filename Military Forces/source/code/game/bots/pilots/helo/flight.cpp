@@ -1,4 +1,5 @@
 #include "helo.h"
+#include "../../weapons/rocketaim.h"
 
 // when the straight line to the destination is blocked, follow the air path round the obstacle instead. A path once
 // taken is kept until it is next searched: at the edge of an obstacle the straight line is clear one frame and blocked
@@ -111,7 +112,10 @@ behavior::Status HeloTasks::steer( Mind& c )
 		findOpenDirection( c, travel );
 	stopBeforeDrift( c, travel );
 	easeAwayFromWalls( c, travel );
-	HeloControl::tilt( c, travel.yaw, travel.speed );
+	if( rocketRun( c ) )
+		HeloControl::tiltAiming( c, travel.yaw, travel.speed, RocketAim::anglesFor( c.ent, c.veh.weapons[c.ps.weaponNum], c.sense.enemy )[PITCH] );
+	else
+		HeloControl::tilt( c, travel.yaw, travel.speed );
 	return Status::Success;
 }
 

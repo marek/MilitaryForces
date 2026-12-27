@@ -1,27 +1,45 @@
 #include "control.h"
 #include <algorithm>
 
-void HeloControl::tilt( Bots::Mind& c, float yaw, float speed )
+float HeloControl::share( const Bots::Mind& c, float yaw, float speed, bool sideways )
 {
-	const float maxSpeed = std::max( 1.0f, static_cast<float>( c.veh.maxspeed ) );
-	const float sideSpeed = maxSpeed;
-	vec3_t travel = { 0, yaw, 0 }, body = { 0, c.ps.vehicleAngles[YAW], 0 }, dir, forward, right;
+	const vec3_t travel = { 0, yaw, 0 }, body = { 0, c.ps.vehicleAngles[YAW], 0 };
+	vec3_t dir, forward, right;
 	AngleVectors( travel, dir, nullptr, nullptr );
 	AngleVectors( body, forward, right, nullptr );
-	// the wanted motion over the ground as nose-down and bank, each by what that tilt gives in speed
-	const float wantPitch = std::clamp( DotProduct( dir, forward ) * speed / maxSpeed * maxPitch, -maxPitch, maxPitch );
-	const float wantRoll = std::clamp( DotProduct( dir, right ) * speed / sideSpeed * maxRoll, -maxRoll * 0.8f, maxRoll * 0.8f );
-	const float pitchError = wantPitch - c.ps.vehicleAngles[PITCH];
-	// level precisely: a couple of degrees left over is a steady drift
-	if( pitchError > levelling )
+	return DotProduct( dir, sideways ? right : forward ) * speed / std::max( 1.0f, static_cast<float>( c.veh.maxspeed ) );
+}
+
+// a few degrees off causes drift
+void HeloControl::pitchTo( Bots::Mind& c, float pitch )
+{
+	const float error = std::clamp( pitch, -maxPitch, maxPitch ) - c.ps.vehicleAngles[PITCH];
+	if( error > levelling )
 		c.cmd.forwardmove = moveFull;
-	else if( pitchError < -levelling )
+	else if( error < -levelling )
 		c.cmd.forwardmove = -moveFull;
-	const float rollError = wantRoll - c.ps.vehicleAngles[ROLL];
-	if( rollError > levelling )
+}
+
+void HeloControl::bankFor( Bots::Mind& c, float yaw, float speed )
+{
+	const float wanted = std::clamp( share( c, yaw, speed, true ) * maxRoll, -maxRoll * 0.8f, maxRoll * 0.8f );
+	const float error = wanted - c.ps.vehicleAngles[ROLL];
+	if( error > levelling )
 		c.cmd.rightmove = moveFull;
-	else if( rollError < -levelling )
+	else if( error < -levelling )
 		c.cmd.rightmove = -moveFull;
+}
+
+void HeloControl::tilt( Bots::Mind& c, float yaw, float speed )
+{
+	pitchTo( c, share( c, yaw, speed, false ) * maxPitch );
+	bankFor( c, yaw, speed );
+}
+
+void HeloControl::tiltAiming( Bots::Mind& c, float yaw, float speed, float pitch )
+{
+	pitchTo( c, pitch );
+	bankFor( c, yaw, speed );
 }
 
 float HeloControl::tiltToStop( const Bots::Mind& c, float room )

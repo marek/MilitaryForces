@@ -1,13 +1,15 @@
 #include "plane.h"
+#include "../../weapons/rocketaim.h"
 
 // nose on the enemy; near the ground only in heading, and gently in tight terrain
 void PlaneTasks::aimAtEnemy( Mind& c )
 {
 	// a poor shot swings past a target it is turning onto
 	const float turn = enemyTurn( c );
-	c.view[YAW] = c.sense.enemyAngles[YAW] + (fabs( turn ) > 5.0f ? (turn > 0 ? 1.0f : -1.0f) * Bots::mistakes( c.bot ).overshoot : 0.0f);
+	const Vec3 aim = RocketAim::ready( c ) ? RocketAim::anglesFor( c.ent, c.veh.weapons[c.ps.weaponNum], c.sense.enemy ) : Vec3( c.sense.enemyAngles );
+	c.view[YAW] = aim[YAW] + (fabs( turn ) > 5.0f ? (turn > 0 ? 1.0f : -1.0f) * Bots::mistakes( c.bot ).overshoot : 0.0f);
 	if( c.sense.enemyAir || c.sense.height > planeMinHeight * 1.5f )
-		c.view[PITCH] = std::clamp( c.sense.enemyAngles[PITCH], -50.0f, 35.0f );
+		c.view[PITCH] = std::clamp( aim[PITCH], -50.0f, 35.0f );
 	else
 		c.holdAltitude();
 	if( c.bot.avoid.confined )
@@ -44,14 +46,19 @@ void PlaneTasks::flyChosenArc( Mind& c )
 		c.view[PITCH] = std::clamp( c.view[PITCH], -14.0f, 14.0f );
 }
 
-// across the missile's path, then at the last moment a hard pull the other way; the skilled wait longer for it
+// outrun it if possible, otherwise fly across and break hard at the last moment
 behavior::Status PlaneTasks::defendMissile( Mind& c )
 {
 	const float toLeft = fabs( AngleSubtract( c.sense.missileYaw + 90.0f, c.ps.vehicleAngles[YAW] ) );
 	const float toRight = fabs( AngleSubtract( c.sense.missileYaw - 90.0f, c.ps.vehicleAngles[YAW] ) );
 	if( c.sense.missileTime > 1.5f )
 		c.bot.breakSide = toLeft < toRight ? 1.0f : -1.0f;
-	if( c.sense.missileTime > Bots::handicap( c.bot ).breakLeadTime )
+	if( c.sense.missileOutrun )
+	{
+		c.view[YAW] = c.sense.missileYaw + 180.0f;
+		c.holdAltitude();
+	}
+	else if( c.sense.missileTime > Bots::handicap( c.bot ).breakLeadTime )
 	{
 		c.view[YAW] = c.sense.missileYaw + 90.0f * c.bot.breakSide;
 		c.view[PITCH] = c.sense.height > planeMinHeight * 2.0f ? 8.0f : -5.0f;

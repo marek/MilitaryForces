@@ -14,6 +14,7 @@
 
 #include <ranges>
 #include "../qcommon/qfiles.h"
+#include "bg_missileflight.h"
 
 
 //#define	GAME_VERSION		"v0.9"
@@ -1311,11 +1312,12 @@ public:
 	static bool selectable( int vehicle );
 	static bool stealthHidden( int vehicle, int revealTime, int time, float dist, float radarRange );
 	static bool vehicleHasTurret( int vehicle );
-	// a ground vehicle's limits: the highest edge it steps up, and the steepest slope, in degrees, it climbs
+	// limits of a ground vehicle: highest step it can climb in units, steepest slope it can climb in degrees
 	static float stepHeight( int vehicle );
 	static float climbAngle( int vehicle );
 	static void registerVehicles();
 	static int firstMainWeapon( int vehicle );
+	static bool switchesWeapon( int vehicle, int current, int wanted );
 	static std::span<const GunStation> gunStations( int vehicle );
 	static unsigned gunStationsBearing( int vehicle, const vec3_t hullAngles, const vec3_t aimAngles );
 	static void gunStationAngles( int vehicle, int index, const vec3_t hullAngles, const vec3_t aimAngles, vec3_t out );

@@ -81,6 +81,7 @@ GameEntity::GameEntity() :
 	catmodifier_(0.0f),
 	range_(0.0f),
 	followcone_(0.0f),
+	fuseTarget_(nullptr),
 	lastDist_(0),
 	updateGear_(false),
 	updateBay_(false),
@@ -179,6 +180,8 @@ GameEntity::cleanAll()
 	catmodifier_ = 0.0f;
 	range_ = 0.0f;
 	followcone_ = 0.0f;
+	fuseTarget_ = nullptr;
+	trackedVelocity_ = Vec3();
 	lastDist_ = 0;
 	updateGear_ = false;
 	updateBay_ = false;

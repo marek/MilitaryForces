@@ -6,9 +6,10 @@
 //
 #include "g_local.h"
 #include "g_level.h"
+#include "g_missileguidance.h"
 
-// A hit counts towards the firer's accuracy when a player fired. A ground installation fires too and has no player
-// behind it, and a firer may be gone by the time its shot lands.
+// A hit only counts for the shooter's accuracy if the shooter is a player. Ground installations also shoot, and
+// the shooter may be gone when the shot hits
 static void creditHit( int ownerNum )
 {
 	GameEntity* owner = ownerNum >= 0 && ownerNum < ENTITYNUM_MAX_NORMAL ? theLevel.getEntity( ownerNum ) : nullptr;
@@ -17,6 +18,7 @@ static void creditHit( int ownerNum )
 }
 
 constexpr int MISSILE_PRESTEP_TIME = 50;
+constexpr int MISSILE_DROP_TIME = 400;		// msec a missile falls after it leaves the rail, before its motor starts
 
 ///*
 //================
@@ -58,44 +60,60 @@ G_ExplodeMissile
 Explode a missile without an impact
 ================
 */
+static void explodeAt( GameEntity* missile, Vec3 origin )
+{
+	// update target
+	if( missile->tracktarget_ && missile->tracktarget_->client_ )
+		missile->tracktarget_->client_->ps_.stats[STAT_LOCKINFO] &= ~LI_BEING_LAUNCHED;
+
+	SnapVector( origin );
+	Game::setOrigin( missile, origin );
+
+	// we don't have a valid direction, so just point straight up
+	Vec3 up( 0, 0, 1 );
+	missile->s.eType = ET_GENERAL;
+	Game::addEvent( missile, EV_MISSILE_MISS, DirToByte( up ), true );
+	missile->freeAfterEvent_ = true;
+
+	if( missile->splashDamage_ && Game::radiusDamage( missile->r.currentOrigin, missile->parent_, missile->splashDamage_,
+			missile->splashRadius_, missile, missile->splashMethodOfDeath_, missile->targetcat_ ) )
+		creditHit( missile->r.ownerNum );
+
+	GameHost::linkEntity( missile );
+}
+
 struct Think_ExplodeMissile : public GameEntity::EntityFunc_Think
 {
 	void execute() override
 	{
-		Vec3		dir;
-		Vec3		origin;
-
-		// update target
-		if( self_->tracktarget_ && self_->tracktarget_->client_ ) 
-			self_->tracktarget_->client_->ps_.stats[STAT_LOCKINFO] &= ~LI_BEING_LAUNCHED;
-
+		Vec3 origin;
 		GameShared::evaluateTrajectory( &self_->s.pos, theLevel.time_, origin );
-		SnapVector( origin );
-		Game::setOrigin( self_, origin );
-
-		// we don't have a valid direction, so just point straight up
-		dir[0] = dir[1] = 0;
-		dir[2] = 1;
-
-		self_->s.eType = ET_GENERAL;
-		Game::addEvent( self_, EV_MISSILE_MISS, DirToByte( dir ), true );
-
-		self_->freeAfterEvent_ = true;
-
-		// splash damage
-		if ( self_->splashDamage_ ) 
-		{
-			if( Game::radiusDamage( self_->r.currentOrigin, self_->parent_, self_->splashDamage_, self_->splashRadius_, 
-								self_, self_->splashMethodOfDeath_, self_->targetcat_ ) )
-			{
-				//g_entities[ent->r.ownerNum].client->accuracy_hits++;
-				creditHit( self_->r.ownerNum );
-			}
-		}
-
-		GameHost::linkEntity( self_ );
+		explodeAt( self_, origin );
 	}
 };
+
+static float distanceToBox( const Vec3& point, const GameEntity* ent )
+{
+	Vec3 off;
+	for( int i = 0; i < 3; i++ )
+		off[i] = std::max( { ent->r.absmin[i] - point[i], point[i] - ent->r.absmax[i], 0.0f } );
+	return VectorLength( off );
+}
+
+// the proximity fuse explodes a missile at the point where it is closest to its target
+static bool passedTarget( GameEntity* missile, const Vec3& from )
+{
+	const GameEntity* target = missile->fuseTarget_;
+	if( !target || !target->inuse_ || !missile->splashDamage_ )
+		return false;
+	const float seconds = ( theLevel.time_ - theLevel.previousTime_ ) * 0.001f;
+	const Vec3 at( missile->r.currentOrigin ), moved = at - from - MissileGuidance::velocityOf( target ) * seconds;
+	const std::optional<Vec3> nearest = MissileGuidance::nearestPass( lockPoint( target ) - at, moved );
+	if( !nearest || distanceToBox( at + *nearest, target ) >= missile->splashRadius_ )
+		return false;
+	explodeAt( missile, at + *nearest );
+	return true;
+}
 
 
 
@@ -721,6 +739,7 @@ void Game::runMissile( GameEntity *ent )
 	Vec3		origin;
 	trace_t		tr;
 	int			passent;
+	const Vec3	from( ent->r.currentOrigin );
 
 	// get current position
 	GameShared::evaluateTrajectory( &ent->s.pos, theLevel.time_, origin );
@@ -740,7 +759,7 @@ void Game::runMissile( GameEntity *ent )
 		// make sure the tr.entityNum is set to the entity we're stuck in
 		GameHost::trace( &tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, ent->r.currentOrigin, passent, ent->clipmask_, false );
 		tr.fraction = 0;
-		// what it was stuck in may be gone by the second look: it still goes off, against the world
+		// the entity it was stuck in may already be gone, then it explodes against the world
 		if( tr.entityNum == ENTITYNUM_NONE )
 			tr.entityNum = ENTITYNUM_WORLD;
 	}
@@ -766,6 +785,9 @@ void Game::runMissile( GameEntity *ent )
 			return;		// exploded
 		}
 	}
+
+	if( passedTarget( ent, from ) )
+		return;
 
 	// check think function after bouncing
 	Game::runThink( ent );
@@ -830,7 +852,7 @@ struct Think_No_Fuel_Flight : public GameEntity::EntityFunc_Think
 		if( self->tracktarget_ && self->tracktarget_->client_ ) 
 			self->tracktarget_->client_->ps_.stats[STAT_LOCKINFO] &= ~LI_BEING_LAUNCHED;
 
-		self->s.pos.trType = TR_GRAVITY;
+		MissileFlight::fall( self->s.pos, self->r.currentOrigin, theLevel.time_ );
 		self->setThink( std::make_unique<Think_ExplodeMissile>());//think = G_ExplodeMissile;
 		self->nextthink_ = theLevel.time_ + 5000;
 	}
@@ -844,10 +866,11 @@ void Game::on_target_lost( GameEntity *missile )
 
 	missile->tracktarget_ = nullptr;
 	missile->setThink( std::make_unique<Think_No_Fuel_Flight>());//think = no_fuel_flight;
-	missile->nextthink_ = missile->wait_ + 50;
+	const int slow = theLevel.time_ + MissileFlight::stateOf( missile->s.pos, theLevel.time_ ).usefulTime();
+	missile->nextthink_ = std::max( theLevel.time_, std::min( static_cast<int>( missile->wait_ ), slow ) ) + 50;
 }
 
-// a radar-guided missile's seeker does not see a stealth vehicle that is hidden from it
+// a stealth vehicle that is hidden from the missile cannot be tracked by a radar-guided missile
 static bool hiddenFromSeeker( const GameEntity* missile, float dist )
 {
 	const GameEntity* target = missile->tracktarget_;
@@ -885,8 +908,7 @@ struct Think_FollowTarget : public GameEntity::EntityFunc_Think
 			return;
 		}
 
-		// out of fuel
-		if( theLevel.time_ >= self->wait_ ) 
+		if( theLevel.time_ >= self->wait_ || MissileFlight::tooSlow( MissileFlight::stateOf( self->s.pos, theLevel.time_ ) ) )
 		{
 			Game::on_target_lost(self);
 			return;
@@ -938,17 +960,11 @@ struct Think_FollowTarget : public GameEntity::EntityFunc_Think
 				if( self->tracktarget_->client_ )
 					self->tracktarget_->client_->ps_.stats[STAT_LOCKINFO] &= ~LI_BEING_LAUNCHED;
 				self->tracktarget_ = hit;
-				self->lastDist_ = 0;
+				self->trackedVelocity_ = MissileGuidance::velocityOf( hit );
+				self->fuseTarget_ = hit;
 				self->nextthink_ = theLevel.time_ + 10;
 				return;
 			}
-		}
-
-		// close miss
-		if( self->lastDist_ && dist > self->lastDist_ && dist < self->splashRadius_ ) 
-		{
-			self->nextthink_ = theLevel.time_ + 10;
-			self->setThink( std::make_unique<Think_ExplodeMissile>());//think = G_ExplodeMissile;
 		}
 
 		// out of seeker cone
@@ -970,10 +986,11 @@ struct Think_FollowTarget : public GameEntity::EntityFunc_Think
 			return;
 		}
 
-		// adjust course/speed
+		if( MissileGuidance::leads( self->s.weaponIndex ) )
+			targdir = MissileGuidance::courseTo( self );
 		targdir = dir + targdir * ( 1.85f );
 		VectorNormalize( targdir );
-		dir = targdir * ( self->speed_ );
+		dir = targdir;
 		
 		vectoangles( dir, targdir );
 		VectorCopy( targdir, self->s.angles );
@@ -981,12 +998,9 @@ struct Think_FollowTarget : public GameEntity::EntityFunc_Think
 		VectorCopy( self->s.angles, self->r.currentAngles );
 		self->s.apos.trTime = theLevel.time_;
 
-		VectorCopy( self->r.currentOrigin, self->s.pos.trBase );
-		VectorCopy( dir, self->s.pos.trDelta );
-		self->s.pos.trTime = theLevel.time_;
+		MissileFlight::turn( self->s.pos, self->r.currentOrigin, dir, theLevel.time_ );
 
 		self->nextthink_ = theLevel.time_ + 100;
-		self->lastDist_ = dist;
 
 		// update target
 		if( self->tracktarget_->client_ ) 
@@ -996,12 +1010,30 @@ struct Think_FollowTarget : public GameEntity::EntityFunc_Think
 	}
 };
 
-// A missile falls clear of its rail at the launcher's own speed, and at no less than this along the rail: from a
-// hovering helicopter it would otherwise have no direction at all when its motor lights
+// A missile drops with the speed of its launcher, but with at least this speed along the rail. Otherwise a
+// missile from a hovering helicopter has no direction when its motor starts
 static float launchDropSpeed( const GameEntity* launcher )
 {
 	constexpr float leastDropSpeed = 10.0f;
 	return std::max( launcher->client_->ps_.speed / 10.0f, leastDropSpeed );
+}
+
+static void lightMotor( GameEntity* missile, const Vec3& direction, float speed )
+{
+	const int weapon = missile->s.weaponIndex, guidance = availableWeapons[weapon].fuelrange;
+	MissileFlight::light( missile->s.pos, weapon, missile->r.currentOrigin, direction, speed, theLevel.time_ );
+	if( missile->tracktarget_ )
+	{
+		missile->wait_ = theLevel.time_ + guidance;
+		missile->fuseTarget_ = missile->tracktarget_;
+		missile->setThink( std::make_unique<Think_FollowTarget>());
+		missile->nextthink_ = theLevel.time_ + 50;
+	}
+	else
+	{
+		missile->setThink( std::make_unique<Think_ExplodeMissile>());
+		missile->nextthink_ = theLevel.time_ + std::min( guidance, MissileFlight::launched( weapon, speed ).usefulTime() );
+	}
 }
 
 struct Think_DropToNormalTransition : public GameEntity::EntityFunc_Think
@@ -1010,29 +1042,79 @@ struct Think_DropToNormalTransition : public GameEntity::EntityFunc_Think
 	{
 		GameEntity*	self = self_;  // Since we may delete our current think()
 
-		self->s.pos.trType = TR_ACCEL;//TR_LINEAR;
-		self->s.pos.trTime = theLevel.time_;
-		self->s.pos.trDuration = 500;
-
-		VectorCopy( self->r.currentOrigin, self->s.pos.trBase );
-		// A locked missile turns onto its target as its motor lights. It left along the launcher's nose, which a
-		// hovering helicopter does not point at what it attacks, and has fallen since: close in, either puts the target
-		// outside its seeker's cone before it has steered at all
+		Vec3 direction( self->s.pos.trDelta );
+		float speed = VectorNormalize( direction );
+		// A locked missile turns to its target when its motor starts. It was launched along the launcher's nose, which
+		// may point elsewhere on a hovering helicopter, and it has dropped since then. Without this turn a close target
+		// would be outside the seeker's cone before the missile can steer
 		if( self->tracktarget_ && !hiddenFromSeeker( self, Distance( lockPoint( self->tracktarget_ ), self->r.currentOrigin ) ) )
-			VectorSubtract( lockPoint( self->tracktarget_ ), self->r.currentOrigin, self->s.pos.trDelta );
-		VectorNormalize( self->s.pos.trDelta );
-		VectorScale( self->s.pos.trDelta, self->speed_, self->s.pos.trDelta );
-		if( self->tracktarget_ )
 		{
-			self->wait_ = theLevel.time_ + availableWeapons[self->s.weaponIndex].fuelrange;
-			self->setThink( std::make_unique<Think_FollowTarget>());
-			self->nextthink_ = theLevel.time_ + 50;
-		} else {
-			self->setThink( std::make_unique<Think_ExplodeMissile>());//think = G_ExplodeMissile;
-			self->nextthink_ = theLevel.time_ + availableWeapons[self->s.weaponIndex].fuelrange;
+			Vec3 onto = lockPoint( self->tracktarget_ ) - Vec3( self->r.currentOrigin );
+			VectorNormalize( onto );
+			speed *= MissileFlight::keptInTurn( availableWeapons[self->s.weaponIndex].motor, direction, onto );
+			direction = onto;
 		}
+		lightMotor( self, direction, speed );
 	}
 };
+
+static void dropFromRail( GameEntity* missile, const Vec3& direction, float speed )
+{
+	missile->setThink( std::make_unique<Think_DropToNormalTransition>());
+	missile->nextthink_ = theLevel.time_ + MISSILE_DROP_TIME;
+	missile->s.pos.trType = TR_GRAVITY;
+	missile->s.pos.trTime = theLevel.time_;
+	VectorScale( direction, speed, missile->s.pos.trDelta );
+	SnapVector( missile->s.pos.trDelta );			// save net bandwidth
+}
+
+static float carriedSpeed( const GameEntity* launcher, const Vec3& direction )
+{
+	return launcher->client_ ? DotProduct( launcher->client_->ps_.velocity, direction ) : 0.0f;
+}
+
+bool missileCatches( int weapon, const GameEntity* launcher, const GameEntity* target )
+{
+	Vec3 towards = Vec3( target->r.currentOrigin ) - Vec3( launcher->r.currentOrigin );
+	const float dist = VectorNormalize( towards );
+	const float moveAway = target->client_ ? DotProduct( target->client_->ps_.velocity, towards ) : 0.0f;
+	const float carried = launcher->client_ ? DotProduct( launcher->client_->ps_.velocity, towards ) : 0.0f;
+	return MissileFlight::launched( weapon, carried ).timeToMeet( dist, moveAway, availableWeapons[weapon].fuelrange ) < MissileFlight::NEVER;
+}
+
+static GameEntity* spawnMissile( GameEntity* launcher, const char* classname, int weapon, Vec3 start, bool locked )
+{
+	const completeWeaponData_t& data = availableWeapons[weapon];
+	SnapVector( start );
+
+	GameEntity* bolt = theLevel.spawnEntity();
+	bolt->classname_ = classname;
+	bolt->s.eType = ET_MISSILE;
+	bolt->r.svFlags = SVF_USE_CURRENT_ORIGIN;
+	bolt->s.weaponIndex = weapon;
+	bolt->r.ownerNum = launcher->s.number;
+	bolt->parent_ = launcher;
+	bolt->damage_ = bolt->splashDamage_ = data.damage;
+	bolt->splashRadius_ = data.damageRadius;
+	bolt->targetcat_ = data.category;
+	bolt->catmodifier_ = data.noncatmod;
+	bolt->range_ = data.range;
+	bolt->methodOfDeath_ = MOD_FFAR;
+	bolt->splashMethodOfDeath_ = MOD_FFAR_SPLASH;
+	bolt->clipmask_ = MASK_SHOT|MASK_WATER;
+	bolt->target_ent_ = nullptr;
+	bolt->basicECMVulnerability_ = data.basicECMVulnerability;
+	VectorCopy( start, bolt->s.pos.trBase );
+	bolt->r.currentOrigin = start;
+	if( locked )
+	{
+		bolt->tracktarget_ = launcher->tracktarget_;
+		bolt->followcone_ = data.followcone;
+		if( launcher->tracktarget_->client_ )
+			launcher->tracktarget_->client_->ps_.stats[STAT_LOCKINFO] |= LI_BEING_LAUNCHED;
+	}
+	return bolt;
+}
 
 //=============================================================================
 
@@ -1043,7 +1125,6 @@ fire_antiair MFQ3
 */
 void fire_antiair (GameEntity *self) 
 {
-	GameEntity	*bolt;
 	Vec3		dir, right, up, temp, forward;
 	Vec3		start, offset;
 	bool	active = ( (self->client_->ps_.stats[STAT_LOCKINFO] & LI_LOCKING) != 0 );
@@ -1071,67 +1152,12 @@ void fire_antiair (GameEntity *self)
 	start = start + dir * ( offset[0] );
 	start = start + right * ( offset[1] );
 	start = start + up * ( offset[2] );
-	SnapVector( start );
 
-	bolt = theLevel.spawnEntity();
-	bolt->classname_ = "aam";
-	if( active ) 
-	{
-		bolt->tracktarget_ = self->tracktarget_;
-		// update target
-		if( self->tracktarget_->client_ ) 
-			self->tracktarget_->client_->ps_.stats[STAT_LOCKINFO] |= LI_BEING_LAUNCHED;
-		bolt->followcone_ = availableWeapons[self->client_->ps_.weaponIndex].followcone;
-	}
-	bolt->speed_ = availableWeapons[self->client_->ps_.weaponIndex].muzzleVelocity;
+	GameEntity* bolt = spawnMissile( self, "aam", self->client_->ps_.weaponIndex, start, active );
 	if( wingtip ) 
-	{
-		if( active ) 
-		{
-			bolt->wait_ = theLevel.time_ + availableWeapons[self->client_->ps_.weaponIndex].fuelrange;
-			bolt->setThink( std::make_unique<Think_FollowTarget>());
-			bolt->nextthink_ = theLevel.time_ + 50;
-		} 
-		else 
-		{
-			bolt->setThink( std::make_unique<Think_ExplodeMissile>());//think = G_ExplodeMissile;
-			bolt->nextthink_ = theLevel.time_ + availableWeapons[self->client_->ps_.weaponIndex].fuelrange;
-		}
-		bolt->s.pos.trType = TR_LINEAR;
-		VectorScale( dir, availableWeapons[self->client_->ps_.weaponIndex].muzzleVelocity, bolt->s.pos.trDelta );
-		/*
-		bolt->s.pos.trType = TR_ACCEL;
-		bolt->s.pos.trDuration = availableWeapons[self->client->ps.weaponIndex].muzzleVelocity;
-		VectorScale( dir, max(10,self->client->ps.speed/10), bolt->s.pos.trDelta );
-		*/
-	} 
+		lightMotor( bolt, dir, carriedSpeed( self, dir ) );
 	else 
-	{
-		bolt->setThink( std::make_unique<Think_DropToNormalTransition>());
-		bolt->nextthink_ = theLevel.time_ + 400;
-		bolt->s.pos.trType = TR_GRAVITY;
-		VectorScale( dir, launchDropSpeed( self ), bolt->s.pos.trDelta );
-	}
-	bolt->s.eType = ET_MISSILE;
-	bolt->r.svFlags = SVF_USE_CURRENT_ORIGIN;
-	bolt->s.weaponIndex = self->client_->ps_.weaponIndex;
-	bolt->r.ownerNum = self->s.number;
-	bolt->parent_ = self;
-	bolt->damage_ = bolt->splashDamage_ = availableWeapons[self->client_->ps_.weaponIndex].damage;
-	bolt->splashRadius_ = availableWeapons[self->client_->ps_.weaponIndex].damageRadius;
-	bolt->targetcat_ = availableWeapons[self->client_->ps_.weaponIndex].category;
-	bolt->catmodifier_ = availableWeapons[self->client_->ps_.weaponIndex].noncatmod;
-	bolt->range_ = availableWeapons[self->client_->ps_.weaponIndex].range;
-	bolt->methodOfDeath_ = MOD_FFAR;
-	bolt->splashMethodOfDeath_ = MOD_FFAR_SPLASH;
-	bolt->clipmask_ = MASK_SHOT|MASK_WATER;
-	bolt->target_ent_ = nullptr;
-	bolt->basicECMVulnerability_ = availableWeapons[self->client_->ps_.weaponIndex].basicECMVulnerability;
-
-	bolt->s.pos.trTime = theLevel.time_;// - MISSILE_PRESTEP_TIME;		// move a bit on the very first frame
-	VectorCopy( start, bolt->s.pos.trBase );
-	SnapVector( bolt->s.pos.trDelta );			// save net bandwidth
-	bolt->r.currentOrigin = start;
+		dropFromRail( bolt, dir, launchDropSpeed( self ) );
 }
 
 
@@ -1142,7 +1168,6 @@ fire_antiground MFQ3
 */
 void fire_antiground( GameEntity *self ) 
 {
-	GameEntity	*bolt;
 	Vec3		dir, right, up;
 	Vec3		start, offset, forward, temp;
 	bool		active = ( (self->client_->ps_.stats[STAT_LOCKINFO] & LI_LOCKING) != 0 );
@@ -1170,72 +1195,12 @@ void fire_antiground( GameEntity *self )
 	start = start + dir * ( offset[0] );
 	start = start + right * ( offset[1] );
 	start = start + up * ( offset[2] );
-	SnapVector( start );
 
-	bolt = theLevel.spawnEntity();
-	bolt->classname_ = "agm";
-
-	if( active ) 
-	{
-//		bolt->wait = level.time + availableWeapons[self->client->ps.weaponIndex].fuelrange;
-//		bolt->think = follow_target;
-//		bolt->nextthink = level.time + 50;
-		bolt->tracktarget_ = self->tracktarget_;
-		// update target
-		if( self->tracktarget_->client_ ) {
-			self->tracktarget_->client_->ps_.stats[STAT_LOCKINFO] |= LI_BEING_LAUNCHED;
-		}
-		bolt->followcone_ = availableWeapons[self->client_->ps_.weaponIndex].followcone;
-//	} else {
-//		bolt->setThink( std::make_unique<Think_ExplodeMissile>(bolt));//think = G_ExplodeMissile;
-//		bolt->nextthink = level.time + availableWeapons[self->client->ps.weaponIndex].fuelrange;
-	}
-
-	bolt->speed_ = availableWeapons[self->client_->ps_.weaponIndex].muzzleVelocity;
+	GameEntity* bolt = spawnMissile( self, "agm", self->client_->ps_.weaponIndex, start, active );
 	if( wingtip ) 
-	{
-		if( active ) 
-		{
-			bolt->wait_ = theLevel.time_ + availableWeapons[self->client_->ps_.weaponIndex].fuelrange;
-			bolt->setThink( std::make_unique<Think_FollowTarget>());
-			bolt->nextthink_ = theLevel.time_ + 50;
-		} 
-		else 
-		{
-			bolt->setThink( std::make_unique<Think_ExplodeMissile>());//think = G_ExplodeMissile;
-			bolt->nextthink_ = theLevel.time_ + availableWeapons[self->client_->ps_.weaponIndex].fuelrange;
-		}
-		bolt->s.pos.trType = TR_LINEAR;
-		VectorScale( dir, bolt->speed_, bolt->s.pos.trDelta );
-	} 
+		lightMotor( bolt, dir, carriedSpeed( self, dir ) );
 	else 
-	{
-		bolt->setThink( std::make_unique<Think_DropToNormalTransition>());
-		bolt->nextthink_ = theLevel.time_ + 400;
-		bolt->s.pos.trType = TR_GRAVITY;
-		VectorScale( dir, launchDropSpeed( self ), bolt->s.pos.trDelta );
-	}
-
-	bolt->s.eType = ET_MISSILE;
-	bolt->r.svFlags = SVF_USE_CURRENT_ORIGIN;
-	bolt->s.weaponIndex = self->client_->ps_.weaponIndex;
-	bolt->r.ownerNum = self->s.number;
-	bolt->parent_ = self;
-	bolt->damage_ = bolt->splashDamage_ = availableWeapons[self->client_->ps_.weaponIndex].damage;
-	bolt->splashRadius_ = availableWeapons[self->client_->ps_.weaponIndex].damageRadius;
-	bolt->targetcat_ = availableWeapons[self->client_->ps_.weaponIndex].category;
-	bolt->catmodifier_ = availableWeapons[self->client_->ps_.weaponIndex].noncatmod;
-	bolt->range_ = availableWeapons[self->client_->ps_.weaponIndex].range;
-	bolt->methodOfDeath_ = MOD_FFAR;
-	bolt->splashMethodOfDeath_ = MOD_FFAR_SPLASH;
-	bolt->clipmask_ = MASK_SHOT|MASK_WATER;
-	bolt->target_ent_ = nullptr;
-	bolt->basicECMVulnerability_ = availableWeapons[self->client_->ps_.weaponIndex].basicECMVulnerability;
-
-	bolt->s.pos.trTime = theLevel.time_;// - MISSILE_PRESTEP_TIME;		// move a bit on the very first frame
-	VectorCopy( start, bolt->s.pos.trBase );
-	SnapVector( bolt->s.pos.trDelta );			// save net bandwidth
-	bolt->r.currentOrigin = start;
+		dropFromRail( bolt, dir, launchDropSpeed( self ) );
 }
 
 
@@ -1246,7 +1211,6 @@ fire_ffar MFQ3
 */
 void fire_ffar (GameEntity *self) 
 {
-	GameEntity	*bolt;
 	Vec3		dir, right, up;
 	Vec3		start, offset;
 
@@ -1262,32 +1226,8 @@ void fire_ffar (GameEntity *self)
 	start = start + dir * ( offset[0] );
 	start = start + right * ( offset[1] );
 	start = start + up * ( offset[2] );
-	SnapVector( start );
 
-	bolt = theLevel.spawnEntity();
-	bolt->classname_ = "ffar";
-	bolt->nextthink_ = theLevel.time_ + availableWeapons[self->client_->ps_.weaponIndex].fuelrange;
-	bolt->setThink( std::make_unique<Think_ExplodeMissile>());//think = G_ExplodeMissile;
-	bolt->s.eType = ET_MISSILE;
-	bolt->r.svFlags = SVF_USE_CURRENT_ORIGIN;
-	bolt->s.weaponIndex = self->client_->ps_.weaponIndex;
-	bolt->r.ownerNum = self->s.number;
-	bolt->parent_ = self;
-	bolt->damage_ = bolt->splashDamage_ = availableWeapons[self->client_->ps_.weaponIndex].damage;
-	bolt->splashRadius_ = availableWeapons[self->client_->ps_.weaponIndex].damageRadius;
-	bolt->targetcat_ = availableWeapons[self->client_->ps_.weaponIndex].category;
-	bolt->catmodifier_ = availableWeapons[self->client_->ps_.weaponIndex].noncatmod;
-	bolt->methodOfDeath_ = MOD_FFAR;
-	bolt->splashMethodOfDeath_ = MOD_FFAR_SPLASH;
-	bolt->clipmask_ = MASK_SHOT|MASK_WATER;
-	bolt->target_ent_ = nullptr;
-
-	bolt->s.pos.trType = TR_LINEAR;
-	bolt->s.pos.trTime = theLevel.time_;// - MISSILE_PRESTEP_TIME;		// move a bit on the very first frame
-	VectorCopy( start, bolt->s.pos.trBase );
-	VectorScale( dir, availableWeapons[self->client_->ps_.weaponIndex].muzzleVelocity, bolt->s.pos.trDelta );
-	SnapVector( bolt->s.pos.trDelta );			// save net bandwidth
-	bolt->r.currentOrigin = start;
+	lightMotor( spawnMissile( self, "ffar", self->client_->ps_.weaponIndex, start, false ), dir, carriedSpeed( self, dir ) );
 }
 
 /*
@@ -1339,7 +1279,7 @@ void fire_ironbomb( GameEntity *self )
 
 
 
-// one bullet of the vehicle's gun leaving a muzzle
+// fires one bullet of the vehicle's gun from a muzzle
 static void spawnBullet( GameEntity *self, int weapIdx, const Vec3& from, const Vec3& dir, float damageScale = 1.0f )
 {
 	Vec3 start = from;
@@ -1390,12 +1330,12 @@ void fire_autocannon( GameEntity *self, bool main )
 
 	if( weapIdx <= 0 || weapIdx >= bg_numberOfWeapons )
 		return;
-	// a gun with no spread fires dead straight
+	// a gun without spread fires exactly straight
 	const unsigned spreadRange = static_cast<unsigned>( std::max( spreadX, 0.0f ) );
 	spreadX = spreadRange ? ((rand() % spreadRange) - spreadX/2)/10 : 0.0f;
 	spreadY = spreadRange ? ((rand() % spreadRange) - spreadY/2)/10 : 0.0f;
 
-	// gun positions sharing the machine gun: each one that bears on where the crew looks fires along that line
+	// gun positions that share the machine gun: each one that can reach the aim fires in that direction
 	if( !main && (vehicleFlags & VF_GUNSTATIONS) )
 	{
 		const unsigned bearing = VehicleData::gunStationsBearing( self->client_->vehicle_, self->client_->ps_.vehicleAngles, self->client_->stationAim_ ) & ~self->client_->stationsLagging_;
@@ -1413,9 +1353,8 @@ void fire_autocannon( GameEntity *self, bool main )
 			{
 				VectorCopy( self->s.pos.trBase, start );
 				start = start + forward * station.forward + right * ( station.right + ( self->bulletpos_ ? station.barrelSpacing : -station.barrelSpacing ) ) + up * station.up;
-				// A turret's rounds do a little less than the weapon's listed damage. Aircraft have one pool of
-				// health, not parts that can be hit or missed, so several turrets on one target add up faster
-				// than they did in life
+				// Bullets of a gun position do slightly less damage than the weapon's value. Aircraft have one health value and
+				// no separate parts, so several gun positions hitting one target would otherwise be too strong
 				constexpr float turretDamage = 0.8f;
 				spawnBullet( self, weapIdx, start, dir, turretDamage );
 			}
@@ -1440,7 +1379,7 @@ void fire_autocannon( GameEntity *self, bool main )
 		float turretYaw = self->client_->ps_.turretAngle;
 		if( main && (vehicleFlags & VF_DOORGUNS) )
 		{
-			// each door gun that bears fires from its own door: one side, or both when aiming along the fuselage
+			// each door gun that can reach the aim fires from its own door: one of them, or both close to ahead or behind
 			const float aim = turretYaw > 180 ? turretYaw - 360 : turretYaw;
 			Vec3 flatForward, flatRight, flatUp;
 			AngleVectors( self->client_->ps_.vehicleAngles, flatForward, flatRight, flatUp );
@@ -2019,54 +1958,32 @@ void fire_nukemissile (GameEntity *self)
 LaunchMissile_GI MFQ3
 =================
 */
+static Vec3 siteMuzzle( const GameEntity* site )
+{
+	constexpr float aboveBase = 10.0f;
+	return Vec3( site->s.pos.trBase ) + Vec3( 0, 0, aboveBase );
+}
+
+bool siteHasShot( const GameEntity* site )
+{
+	return MissileGuidance::launchDirection( site, siteMuzzle( site ), site->s.weaponIndex, site->tracktarget_ ).has_value();
+}
+
 void LaunchMissile_GI( GameEntity* ent )
 {
-	GameEntity	*bolt;
 	Vec3		dir, start;
 
 	ent->count_--;
 //	Common::printf("Launching GI missile....%d left\n", ent->count);
 
-	VectorCopy( ent->s.pos.trBase, start );
-	start[2] += 10;
+	start = siteMuzzle( ent );
 	dir = ent->tracktarget_->r.currentOrigin - ent->r.currentOrigin;
 	VectorNormalize(dir);
-	SnapVector( start );
+	dir = MissileGuidance::launchDirection( ent, start, ent->s.weaponIndex, ent->tracktarget_ ).value_or( dir );
 
-	bolt = theLevel.spawnEntity();
-	bolt->classname_ = "aam";
-	bolt->tracktarget_ = ent->tracktarget_;
-	// update target
-	if( ent->tracktarget_->client_ ) 
-		ent->tracktarget_->client_->ps_.stats[STAT_LOCKINFO] |= LI_BEING_LAUNCHED;
-
-	bolt->followcone_ = availableWeapons[ent->s.weaponIndex].followcone;
-	bolt->speed_ = availableWeapons[ent->s.weaponIndex].muzzleVelocity;
-	bolt->wait_ = theLevel.time_ + availableWeapons[ent->s.weaponIndex].fuelrange;
-	bolt->setThink( std::make_unique<Think_FollowTarget>());
-	bolt->nextthink_ = theLevel.time_ + 50;
-	bolt->s.pos.trType = TR_LINEAR;
-	VectorScale( dir, bolt->speed_, bolt->s.pos.trDelta );
-	bolt->s.eType = ET_MISSILE;
-	bolt->r.svFlags = SVF_USE_CURRENT_ORIGIN;
-	bolt->s.weaponIndex = ent->s.weaponIndex;
-	bolt->r.ownerNum = ent->s.number;
-	bolt->parent_ = ent;
-	bolt->damage_ = bolt->splashDamage_ = availableWeapons[ent->s.weaponIndex].damage;
-	bolt->splashRadius_ = availableWeapons[ent->s.weaponIndex].damageRadius;
-	bolt->targetcat_ = availableWeapons[ent->s.weaponIndex].category;
-	bolt->catmodifier_ = availableWeapons[ent->s.weaponIndex].noncatmod;
-	bolt->range_ = availableWeapons[ent->s.weaponIndex].range;
-	bolt->methodOfDeath_ = MOD_FFAR;
-	bolt->splashMethodOfDeath_ = MOD_FFAR_SPLASH;
-	bolt->clipmask_ = MASK_SHOT|MASK_WATER;
-	bolt->target_ent_ = nullptr;
-	bolt->basicECMVulnerability_ = availableWeapons[ent->s.weaponIndex].basicECMVulnerability;
-
-	bolt->s.pos.trTime = theLevel.time_;// - MISSILE_PRESTEP_TIME;		// move a bit on the very first frame
-	VectorCopy( start, bolt->s.pos.trBase );
-	SnapVector( bolt->s.pos.trDelta );			// save net bandwidth
-	bolt->r.currentOrigin = start;
+	GameEntity* missile = spawnMissile( ent, "aam", ent->s.weaponIndex, start, true );
+	missile->trackedVelocity_ = MissileGuidance::velocityOf( ent->tracktarget_ );
+	lightMotor( missile, dir, 0.0f );
 }
 
 
@@ -2090,7 +2007,7 @@ void fire_flak_GI (GameEntity *self)
 	dis = Distance(self->r.currentOrigin,self->tracktarget_->r.currentOrigin);
 	if(dis < 1000)
 		return;	// Need to be above reasonably!
-	// the shell bursts when it has flown that far, in milliseconds
+	// msec until the shell explodes, from the distance it has to fly
 	fuse = static_cast<int>( dis * 1000.0f / std::max( 1, static_cast<int>( availableWeapons[self->s.weaponIndex].muzzleVelocity ) ) );
 
 
@@ -2102,7 +2019,7 @@ void fire_flak_GI (GameEntity *self)
 	start[2] = self->tracktarget_->r.currentOrigin[2] + (FLAK_DEVIATION_HEIGHT - (FLAK_DEVIATION_HEIGHT * -1) + 1) * 
 				Q_random( &seed ) + (FLAK_DEVIATION_HEIGHT * -1);
 
-	// one shell gone. (A site has no player behind it and no loadout: its shells are its count)
+	// one shell used. Ground installations have no player and no loadout, their count is the number of shells
 	self->count_--;
 	
 	bolt = theLevel.spawnEntity();

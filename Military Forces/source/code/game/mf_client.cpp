@@ -646,16 +646,8 @@ void MF_ClientSpawn( int clientNum, long cs_flags )
 		}
 
 		// select the first weapon
-		for( int i : allWeaponSlots ) 
-		{
-			if( availableVehicles[vehIndex].weapons[i] != WI_NONE ) 
-			{
-				client->ps_.weaponIndex = availableVehicles[vehIndex].weapons[i];
-				break;
-			}
-		}
-		if( client->ps_.weaponIndex == WI_NONE ) 
-			client->ps_.weaponIndex = availableVehicles[vehIndex].weapons[0];
+		client->ps_.weaponNum = VehicleData::firstMainWeapon( vehIndex );
+		client->ps_.weaponIndex = availableVehicles[vehIndex].weapons[client->ps_.weaponNum];
 
 	}
 	else 

@@ -1313,6 +1313,11 @@ int VehicleData::firstMainWeapon( int vehicle )
 	return WP_MACHINEGUN;
 }
 
+bool VehicleData::switchesWeapon( int vehicle, int current, int wanted )
+{
+	return wanted != current && wanted >= WP_WEAPON1 && wanted <= WP_WEAPON6 && availableVehicles[vehicle].weapons[wanted] != WI_NONE;
+}
+
 bool VehicleData::selectable( int vehicle )
 {
 	if( vehicle < 0 || vehicle >= bg_numberOfVehicles ) 
