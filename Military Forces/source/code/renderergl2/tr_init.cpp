@@ -1508,6 +1508,8 @@ void R_Init( ) {
 
 	R_InitImages();
 
+	R_InitDetailLayers();
+
 	if (glRefConfig.framebufferObject)
 		FBO_Init();
 
@@ -1654,6 +1656,7 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.AddRefEntityToScene = RE_AddRefEntityToScene;
 	re.AddPolyToScene = RE_AddPolyToScene;
 	re.LightForPoint = R_LightForPoint;
+	re.ShaderColour = R_ShaderColour;
 	re.AddLightToScene = RE_AddLightToScene;
 	re.AddAdditiveLightToScene = RE_AddAdditiveLightToScene;
 	re.RenderScene = RE_RenderScene;

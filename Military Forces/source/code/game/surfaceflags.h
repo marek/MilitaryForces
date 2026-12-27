@@ -62,6 +62,29 @@ inline constexpr int SURF_ALPHASHADOW = 0x10000; // do per-pixel light shadow ca
 inline constexpr int SURF_NODLIGHT = 0x20000; // don't dlight even if solid (solid lava, skies)
 inline constexpr int SURF_DUST = 0x40000; // leave a dust trail when walking on this surface
 
+// Kinds of ground. A blended texture has two of them, the first one shows at alpha 0, the second at alpha 1
+// UNSAID = not set, as the second one it means that the texture has only one ground
+enum class GroundKind : int
+{
+	UNSAID,
+	SAND,
+	EARTH,
+	SNOW,
+	GRASS,
+	CONCRETE,
+	ROCK,
+	METAL,
+	COUNT
+};
+inline constexpr int SURF_GROUND_SHIFT = 19;
+inline constexpr int SURF_OVERGROUND_SHIFT = 23;
+inline constexpr int SURF_GROUND_KINDS = 0xf;	// mask for the 4 bits of one kind
+
+constexpr int surfGround( GroundKind kind ) { return static_cast<int>( kind ) << SURF_GROUND_SHIFT; }
+constexpr int surfOverground( GroundKind kind ) { return static_cast<int>( kind ) << SURF_OVERGROUND_SHIFT; }
+constexpr GroundKind groundOf( int surfaceFlags ) { return static_cast<GroundKind>( surfaceFlags >> SURF_GROUND_SHIFT & SURF_GROUND_KINDS ); }
+constexpr GroundKind overgroundOf( int surfaceFlags ) { return static_cast<GroundKind>( surfaceFlags >> SURF_OVERGROUND_SHIFT & SURF_GROUND_KINDS ); }
+
 
 #endif // __SURFACEFLAGS_H__
 

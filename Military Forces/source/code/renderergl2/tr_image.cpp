@@ -1969,9 +1969,7 @@ image_t *R_ImageFromPicture( const char *name, byte *pic, int width, int height,
 	if ( picFormat == GL_RGBA8 ) {
 		R_SaveCachedImage( image );
 	}
-
-	image = R_CreateImage2( const_cast< char *>(name), pic, width, height, picFormat, picNumMips, type, flags, 0 );
-	ri.Free( pic );
+	R_SetImageDetail( image );
 	return image;
 }
 

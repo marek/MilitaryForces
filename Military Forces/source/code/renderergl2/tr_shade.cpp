@@ -794,6 +794,63 @@ static void ComputeFogColorMask( shaderStage_t *pStage, vec4_t fogColorMask )
 }
 
 
+static void R_BindDetail( ShaderProgram *sp, const shaderStage_t *stage )
+{
+	const textureBundle_t *bundle = &stage->bundle[TB_DIFFUSEMAP];
+	const image_t *image = bundle->isVideoMap ? nullptr : bundle->image[0];
+	vec4_t repeats = { 0.0f, 0.0f, 0.0f, 0.0f };
+	vec4_t gain = { 0.0f, 0.0f, 0.0f, 0.0f };		// fine, wide, broad, blend edge
+	vec3_t groundNear = { 0.0f, 0.0f, 0.0f };		// mip level, start distance, 1 / fade length
+	vec3_t groundEven = { 0.0f, 0.0f, 0.0f };		// mip level, start distance, 1 / fade length
+	float broadPerUnit = 0.0f;
+
+	if ( image && !r_lightmap->asInt() )
+	{
+		for ( int i = 0; i < NUM_DETAIL_LAYERS; i++ )
+		{
+			if ( !image->detail[i] )
+				continue;
+
+			GL_BindToTMU( image->detail[i], TB_DETAILMAP + i );
+			repeats[i * 2] = image->detailRepeats[i][0];
+			repeats[i * 2 + 1] = image->detailRepeats[i][1];
+			gain[i] = image->detailGain[i];
+		}
+
+		if ( image->nearLod > 0 )
+		{
+			constexpr float NEAR_BEGINS = 75.0f * UNITS_PER_METRE;	// detail starts to appear here, farther away a stone is smaller than two pixels
+			constexpr float NEAR_FULL = 25.0f * UNITS_PER_METRE;	// detail is at full strength from here to the camera
+			VectorSet( groundNear, image->nearLod, NEAR_BEGINS, 1.0f / ( NEAR_BEGINS - NEAR_FULL ) );
+		}
+
+		if ( image->broad )
+		{
+			GL_BindToTMU( image->broad, TB_BROADMAP );
+			broadPerUnit = image->broadPerUnit;
+			gain[NUM_DETAIL_LAYERS] = image->broadGain;
+
+			if ( image->evenLod > 0 )
+			{
+				constexpr float PATCHES_FULL = 40.0f * UNITS_PER_METRE;		// up to here the texture keeps its own light and dark patches
+				constexpr float PATCHES_GONE = 150.0f * UNITS_PER_METRE;	// from here on the broad map replaces them, because repeated tiles would be visible
+				VectorSet( groundEven, image->evenLod, PATCHES_FULL, 1.0f / ( PATCHES_GONE - PATCHES_FULL ) );
+			}
+
+			const int blend = stage->stateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS );
+			if ( blend == ( GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA ) && stage->alphaGen == AGEN_VERTEX )
+				gain[NUM_DETAIL_LAYERS + 1] = image->blendEdge;
+		}
+	}
+
+	sp->setUniformVec4( UNIFORM_DETAILREPEATS, repeats );
+	sp->setUniformFloat( UNIFORM_BROADPERUNIT, broadPerUnit );
+	sp->setUniformVec4( UNIFORM_DETAILGAIN, gain );
+	sp->setUniformVec3( UNIFORM_GROUNDNEAR, groundNear );
+	sp->setUniformVec3( UNIFORM_GROUNDEVEN, groundEven );
+}
+
+
 static void ForwardDlight( ) {
 	int		l;
 	//vec3_t	origin;
@@ -912,6 +969,7 @@ static void ForwardDlight( ) {
 
 		if (pStage->bundle[TB_DIFFUSEMAP].image[0])
 			R_BindAnimatedImageToTMU( &pStage->bundle[TB_DIFFUSEMAP], TB_DIFFUSEMAP);
+		R_BindDetail( sp, pStage );
 
 		// bind textures that are sampled and used in the glsl shader, and
 		// bind whiteImage to textures that are sampled but zeroed in the glsl shader
@@ -1416,6 +1474,8 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 		}
 
 		//sp->setUniformFloat( UNIFORM_MAPLIGHTSCALE, backEnd.refdef.mapLightScale );
+
+		R_BindDetail( sp, pStage );
 
 		//
 		// do multitexture

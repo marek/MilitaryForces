@@ -29,11 +29,12 @@ uniform vec4   u_EnableTextures; // x = normal, y = deluxe, z = specular, w = cu
 uniform vec3   u_ViewOrigin;
 #endif
 
+uniform vec3   u_LocalViewOrigin;
+
 #if defined(USE_TCGEN)
 uniform int    u_TCGen0;
 uniform vec3   u_TCGen0Vector0;
 uniform vec3   u_TCGen0Vector1;
-uniform vec3   u_LocalViewOrigin;
 #endif
 
 #if defined(USE_TCMOD)
@@ -48,6 +49,7 @@ uniform vec4   u_DiffuseTexMatrix7;
 #endif
 
 uniform mat4   u_ModelViewProjectionMatrix;
+uniform float  u_BroadPerUnit;
 uniform vec4   u_BaseColor;
 uniform vec4   u_VertColor;
 
@@ -80,6 +82,8 @@ uniform vec3  u_GroundLight;
 #endif
 
 varying vec4   var_TexCoords;
+varying vec2   var_BroadTex;
+varying vec3   var_FromView;
 
 varying vec4   var_Color;
 #if (defined(USE_LIGHT_VECTOR) && !defined(USE_FAST_LIGHT)) || defined(USE_SUN_AND_SKY)
@@ -219,6 +223,8 @@ void main()
 #endif
 
 	gl_Position = u_ModelViewProjectionMatrix * vec4(position, 1.0);
+	var_BroadTex = position.xy * u_BroadPerUnit;
+	var_FromView = position - u_LocalViewOrigin;
 
 #if defined(USE_MODELMATRIX)
 	position  = (u_ModelMatrix * vec4(position, 1.0)).xyz;

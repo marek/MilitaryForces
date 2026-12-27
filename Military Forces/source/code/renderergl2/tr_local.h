@@ -384,7 +384,12 @@ enum
 	TB_SHADOWMAP   = 5,
 	TB_CUBEMAP     = 6,
 	TB_SHADOWMAP4  = 6,
-	NUM_TEXTURE_BUNDLES = 7
+	NUM_TEXTURE_BUNDLES = 7,
+
+	// not part of a shader stage, bound together with the diffuse image
+	TB_DETAILMAP   = NUM_TEXTURE_BUNDLES,
+	TB_BROADMAP    = TB_DETAILMAP + NUM_DETAIL_LAYERS,
+	NUM_TEXTURE_UNITS
 };
 
 enum stageType_t
@@ -416,6 +421,8 @@ struct shaderStage_t {
 	acff_t			adjustColorsForFog;
 
 	bool		isDetail;
+	bool		fire;						// polygons are smoke and moving fire, drawn with glsl/fire_fp.glsl
+	bool		fuel;						// polygons are smoke and moving burning fuel, drawn with glsl/fuel_fp.glsl
 
 	stageType_t     type;
 	ShaderProgram *glslShaderGroup;
@@ -656,6 +663,15 @@ enum uniform_t
 	UNIFORM_SHADOWMVP5,
 
 	UNIFORM_ENABLETEXTURES,
+
+	UNIFORM_DETAILMAP,
+	UNIFORM_DETAILWIDEMAP,
+	UNIFORM_DETAILREPEATS,
+	UNIFORM_BROADMAP,
+	UNIFORM_BROADPERUNIT,
+	UNIFORM_DETAILGAIN,
+	UNIFORM_GROUNDNEAR,
+	UNIFORM_GROUNDEVEN,
 
 	UNIFORM_DIFFUSETEXMATRIX0,
 	UNIFORM_DIFFUSETEXMATRIX1,
@@ -2075,6 +2091,7 @@ shader_t	*R_FindShaderEx( const char *name, int lightmapIndex, bool mipRawImage,
 shader_t	*R_GetShaderByHandle( qhandle_t hShader );
 shader_t	*R_GetShaderByState( int index, long *cycleTime );
 shader_t *R_FindShaderByName( const char *name );
+bool		R_ShaderColour( const char *name, int layer, vec3_t colour );
 void		R_InitShaders( );
 void		R_ShaderList_f( );
 void    R_RemapShader(const char *oldShader, const char *newShader, const char *timeOffset);

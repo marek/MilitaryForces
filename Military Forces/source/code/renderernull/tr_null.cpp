@@ -29,6 +29,7 @@ static void RN_ClearScene() {}
 static void RN_AddRefEntityToScene( const refEntity_t *re ) {}
 static void RN_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts, int num ) {}
 static int RN_LightForPoint( vec3_t point, vec3_t ambientLight, vec3_t directedLight, vec3_t lightDir ) { return 0; }
+static bool RN_ShaderColour( const char *shader, int layer, vec3_t colour ) { return false; }
 static void RN_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b ) {}
 static void RN_RenderScene( const refdef_t *fd ) {}
 static void RN_SetColor( const float *rgba ) {}
@@ -98,6 +99,7 @@ refexport_t *GetRefAPI( int apiVersion, refimport_t *rimp ) {
 	re.AddRefEntityToScene = RN_AddRefEntityToScene;
 	re.AddPolyToScene = RN_AddPolyToScene;
 	re.LightForPoint = RN_LightForPoint;
+	re.ShaderColour = RN_ShaderColour;
 	re.AddLightToScene = RN_AddLightToScene;
 	re.AddAdditiveLightToScene = RN_AddLightToScene;
 	re.RenderScene = RN_RenderScene;

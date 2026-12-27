@@ -1,4 +1,12 @@
 uniform sampler2D u_DiffuseMap;
+uniform sampler2D u_DetailMap;
+uniform sampler2D u_DetailWideMap;
+uniform vec4      u_DetailRepeats; // repeats per texture tile, xy: fine layer, zw: wide layer, 0 = off
+uniform sampler2D u_BroadMap;
+uniform float     u_BroadPerUnit;  // repeats per unit of the map, 0 = not drawn
+uniform vec3      u_GroundNear;    // x: mip level near the camera, y: distance below which it blends in (0 = off), z: 1 / fade length
+uniform vec3      u_GroundEven;    // x: mip level the broad map replaces far away, y: start distance, z: 1 / fade length (0 = off)
+uniform vec4      u_DetailGain;    // brightness of fine, wide and broad layer, w: how much light spots hold on at the edge of a blend
 
 #if defined(USE_LIGHTMAP)
 uniform sampler2D u_LightMap;
@@ -60,6 +68,8 @@ uniform vec4      u_CubeMapInfo;
 uniform int       u_AlphaTest;
 
 varying vec4      var_TexCoords;
+varying vec2      var_BroadTex;
+varying vec3      var_FromView;
 
 varying vec4      var_Color;
 #if (defined(USE_LIGHT) && !defined(USE_FAST_LIGHT)) || defined(USE_SUN_AND_SKY)
@@ -269,6 +279,56 @@ vec4 hitCube(vec3 ray, vec3 pos, vec3 invSize, float lod, samplerCube tex)
 }
 #endif
 
+vec3 AddDetail(vec3 color, vec2 tex, inout float alpha)
+{
+	vec3 light = vec3(1.0);
+
+	if (u_DetailRepeats.x > 0.0)
+		light *= u_DetailGain.x * texture2D(u_DetailMap,     tex * u_DetailRepeats.xy).rgb;
+	if (u_DetailRepeats.z > 0.0)
+		light *= u_DetailGain.y * texture2D(u_DetailWideMap, tex * u_DetailRepeats.zw).rgb;
+
+#if __VERSION__ >= 130
+	if (u_GroundNear.y > 0.0)
+	{
+		// square root weights keep contrast constant across the blend
+		float near = clamp((u_GroundNear.y - length(var_FromView)) * u_GroundNear.z, 0.0, 1.0);
+		vec3 soft = textureLod(u_DiffuseMap, tex, u_GroundNear.x).rgb;
+		color = max(soft + (color - soft) * sqrt(1.0 - near) + soft * (light - 1.0) * sqrt(near), 0.0);
+	}
+	else
+#endif
+		color *= light;
+
+	// light spots like stones and grass stay visible longest where one texture blends into another
+	if (u_DetailGain.w > 0.0)
+	{
+		const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+		const float SMALLEST = 16.0;	// LOD bias that reads the 1x1 mip level, the average colour
+		float stands = dot(color, LUMA) / max(dot(texture2D(u_DiffuseMap, tex, SMALLEST).rgb, LUMA), 0.001) - 1.0;
+		alpha = clamp(alpha + min(stands, 1.0) * u_DetailGain.w * alpha * (1.0 - alpha), 0.0, 1.0);
+	}
+
+	if (u_BroadPerUnit > 0.0)
+	{
+		vec3 broad = u_DetailGain.z * texture2D(u_BroadMap, var_BroadTex).rgb;
+
+#if __VERSION__ >= 130
+		if (u_GroundEven.z > 0.0)
+		{
+			// removes the light and dark patches of the tile itself
+			const float SMALLEST = 16.0;
+			float far = smoothstep(0.0, 1.0, (length(var_FromView) - u_GroundEven.y) * u_GroundEven.z);
+			vec3 even = textureLod(u_DiffuseMap, tex, SMALLEST).rgb / max(textureLod(u_DiffuseMap, tex, u_GroundEven.x).rgb, 0.004);
+			broad = mix(vec3(1.0), broad * even, far);
+		}
+#endif
+		color *= broad;
+	}
+
+	return color;
+}
+
 void main()
 {
 	vec3 viewDir, lightColor, ambientColor, reflectance;
@@ -306,8 +366,9 @@ void main()
 #endif
 
 	vec4 diffuse = texture2D(u_DiffuseMap, texCoords);
-	
 	float alpha = diffuse.a * var_Color.a;
+	diffuse.rgb = AddDetail(diffuse.rgb, texCoords, alpha);
+
 	if (u_AlphaTest == 1)
 	{
 		if (alpha == 0.0)

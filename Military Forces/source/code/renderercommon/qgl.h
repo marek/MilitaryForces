@@ -76,46 +76,13 @@ extern void (APIENTRYP qglLockArraysEXT) (GLint first, GLsizei count);
 	GLE(void, TexSubImage2D, GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const GLvoid *pixels) \
 	GLE(void, Viewport, GLint x, GLint y, GLsizei width, GLsizei height) \
 
-// OpenGL 1.0/1.1 and OpenGL ES 1.x but not OpenGL 3.2 core profile
-#define QGL_1_1_FIXED_FUNCTION_PROCS \
-	GLE(void, AlphaFunc, GLenum func, GLclampf ref) \
-	GLE(void, Color4f, GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha) \
-	GLE(void, ColorPointer, GLint size, GLenum type, GLsizei stride, const GLvoid *ptr) \
-	GLE(void, DisableClientState, GLenum cap) \
-	GLE(void, EnableClientState, GLenum cap) \
-	GLE(void, LoadIdentity, void) \
-	GLE(void, LoadMatrixf, const GLfloat *m) \
-	GLE(void, MatrixMode, GLenum mode) \
-	GLE(void, PopMatrix, void) \
-	GLE(void, PushMatrix, void) \
-	GLE(void, ShadeModel, GLenum mode) \
-	GLE(void, TexCoordPointer, GLint size, GLenum type, GLsizei stride, const GLvoid *ptr) \
-	GLE(void, TexEnvf, GLenum target, GLenum pname, GLfloat param) \
-	GLE(void, Translatef, GLfloat x, GLfloat y, GLfloat z) \
-	GLE(void, VertexPointer, GLint size, GLenum type, GLsizei stride, const GLvoid *ptr) \
-
 // OpenGL 1.0/1.1 and 3.2 core profile but not OpenGL ES 1.x
 #define QGL_DESKTOP_1_1_PROCS \
 	GLE(void, ClearDepth, GLclampd depth) \
 	GLE(void, DepthRange, GLclampd near_val, GLclampd far_val) \
 	GLE(void, DrawBuffer, GLenum mode) \
+	GLE(void, GetTexImage, GLenum target, GLint level, GLenum format, GLenum type, GLvoid *pixels) \
 	GLE(void, PolygonMode, GLenum face, GLenum mode) \
-
-// OpenGL 1.0/1.1 but not OpenGL 3.2 core profile or OpenGL ES 1.x
-#define QGL_DESKTOP_1_1_FIXED_FUNCTION_PROCS \
-	GLE(void, ArrayElement, GLint i) \
-	GLE(void, Begin, GLenum mode) \
-	GLE(void, ClipPlane, GLenum plane, const GLdouble *equation) \
-	GLE(void, Color3f, GLfloat red, GLfloat green, GLfloat blue) \
-	GLE(void, Color4ubv, const GLubyte *v) \
-	GLE(void, End, void) \
-	GLE(void, Frustum, GLdouble left, GLdouble right, GLdouble bottom, GLdouble top, GLdouble near_val, GLdouble far_val) \
-	GLE(void, Ortho, GLdouble left, GLdouble right, GLdouble bottom, GLdouble top, GLdouble near_val, GLdouble far_val) \
-	GLE(void, TexCoord2f, GLfloat s, GLfloat t) \
-	GLE(void, TexCoord2fv, const GLfloat *v) \
-	GLE(void, Vertex2f, GLfloat x, GLfloat y) \
-	GLE(void, Vertex3f, GLfloat x, GLfloat y, GLfloat z) \
-	GLE(void, Vertex3fv, const GLfloat *v) \
 
 // OpenGL ES 1.1 and OpenGL ES 2.0 but not desktop OpenGL 1.x
 #define QGL_ES_1_1_PROCS \

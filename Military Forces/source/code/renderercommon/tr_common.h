@@ -52,6 +52,9 @@ inline imgFlags_t operator~( imgFlags_t a ) { return (imgFlags_t)( ~(int)a ); }
 inline imgFlags_t &operator|=( imgFlags_t &a, imgFlags_t b ) { a = a | b; return a; }
 inline imgFlags_t &operator&=( imgFlags_t &a, imgFlags_t b ) { a = a & b; return a; }
 
+inline constexpr float UNITS_PER_METRE = 4.35f;
+inline constexpr int NUM_DETAIL_LAYERS = 2;	// grey layers laid over a world texture: fine and wide
+
 struct image_s {
 	char		imgName[MAX_QPATH];		// game path, including extension
 	int			width, height;				// source image
@@ -66,6 +69,19 @@ struct image_s {
 
 	imgType_t   type;
 	imgFlags_t  flags;
+
+	struct lateImage_t*	late;			// set while the file is still being read, see tr_image_late.cpp
+
+	struct image_s*	detail[NUM_DETAIL_LAYERS];			// nullptr = none
+	vec2_t		detailRepeats[NUM_DETAIL_LAYERS];	// repeats along x and y per texture tile, 0 = off
+	float		detailGain[NUM_DETAIL_LAYERS];	// brightness factor of a white pixel in the layer
+	struct image_s*	broad;					// large image laid over the whole ground by map position, not per tile
+	float		broadPerUnit;			// repeats per unit of the map
+	float		broadGain;
+	float		blendEdge;		// how much light spots of the texture hold on at the edge of a blend, 0 = not at all
+	int			nearLod;				// mip level shown near the camera, 0 = the full texture
+
+	int			evenLod;			// mip level the broad image replaces far away, 0 = broad image at every distance
 
 	struct image_s*	next;
 };
@@ -120,16 +136,14 @@ inline bool R_DriverMayCompress( int width, int height )
 }
 
 extern cvar_t *r_ext_compressed_textures;		// these control use of specific extensions
-extern cvar_t *r_ext_multitexture;
-extern cvar_t *r_ext_compiled_vertex_array;
-extern cvar_t *r_ext_texture_env_add;
+
+extern cvar_t *r_detailTextures;
 
 extern cvar_t *r_ext_texture_filter_anisotropic;
 extern cvar_t *r_ext_max_anisotropy;
 
 extern cvar_t *r_stereoEnabled;
 
-extern	cvar_t	*r_saveFontData;
 
 bool	R_GetModeInfo( int *width, int *height, float *windowAspect, int mode );
 
@@ -138,6 +152,9 @@ void  R_NoiseInit( );
 
 image_t     *R_FindImageFile( const char *name, imgType_t type, imgFlags_t flags );
 image_t *R_CreateImage( const char *name, byte *pic, int width, int height, imgType_t type, imgFlags_t flags, int internalFormat );
+
+void R_InitDetailLayers( );
+void R_SetImageDetail( image_t *image );
 
 void R_IssuePendingRenderCommands( );
 qhandle_t		 RE_RegisterShaderLightMap( const char *name, int lightmapIndex );

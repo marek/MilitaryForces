@@ -92,6 +92,15 @@ static uniformInfo_t uniformsInfo[] =
 
 	{ "u_EnableTextures", GLSL_VEC4 },
 
+	{ "u_DetailMap",     GLSL_INT },
+	{ "u_DetailWideMap", GLSL_INT },
+	{ "u_DetailRepeats", GLSL_VEC4 },
+	{ "u_BroadMap",      GLSL_INT },
+	{ "u_BroadPerUnit",  GLSL_FLOAT },
+	{ "u_DetailGain",    GLSL_VEC4 },
+	{ "u_GroundNear",    GLSL_VEC3 },
+	{ "u_GroundEven",    GLSL_VEC3 },
+
 	{ "u_DiffuseTexMatrix0",  GLSL_VEC4 },
 	{ "u_DiffuseTexMatrix1",  GLSL_VEC4 },
 	{ "u_DiffuseTexMatrix2",  GLSL_VEC4 },
@@ -1031,6 +1040,9 @@ void GLSL_InitGPUShaders()
 
 		tr.genericShader[i].setUniformInt( UNIFORM_DIFFUSEMAP, TB_DIFFUSEMAP );
 		tr.genericShader[i].setUniformInt( UNIFORM_LIGHTMAP, TB_LIGHTMAP );
+		tr.genericShader[i].setUniformInt( UNIFORM_DETAILMAP, TB_DETAILMAP );
+		tr.genericShader[i].setUniformInt( UNIFORM_DETAILWIDEMAP, TB_DETAILMAP + 1 );
+		tr.genericShader[i].setUniformInt( UNIFORM_BROADMAP, TB_BROADMAP );
 
 		tr.genericShader[i].finishGPUShader();
 
@@ -1273,6 +1285,9 @@ void GLSL_InitGPUShaders()
 
 		tr.lightallShader[i].setUniformInt( UNIFORM_DIFFUSEMAP, TB_DIFFUSEMAP );
 		tr.lightallShader[i].setUniformInt( UNIFORM_LIGHTMAP, TB_LIGHTMAP );
+		tr.lightallShader[i].setUniformInt( UNIFORM_DETAILMAP, TB_DETAILMAP );
+		tr.lightallShader[i].setUniformInt( UNIFORM_DETAILWIDEMAP, TB_DETAILMAP + 1 );
+		tr.lightallShader[i].setUniformInt( UNIFORM_BROADMAP, TB_BROADMAP );
 		tr.lightallShader[i].setUniformInt( UNIFORM_NORMALMAP, TB_NORMALMAP );
 		tr.lightallShader[i].setUniformInt( UNIFORM_DELUXEMAP, TB_DELUXEMAP );
 		tr.lightallShader[i].setUniformInt( UNIFORM_SPECULARMAP, TB_SPECULARMAP );

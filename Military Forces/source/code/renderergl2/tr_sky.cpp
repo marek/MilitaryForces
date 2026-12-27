@@ -477,6 +477,14 @@ static void DrawSkySide( struct image_s *image, const int mins[2], const int max
 		sp->setUniformVec4( UNIFORM_DIFFUSETEXMATRIX7, st[1] );
 
 		sp->setUniformInt( UNIFORM_ALPHATEST, 0 );
+
+		// uniforms persist, turn detail off for the sky
+		VectorSet4( color, 0.0f, 0.0f, 0.0f, 0.0f );
+		sp->setUniformVec4( UNIFORM_DETAILREPEATS, color );
+		sp->setUniformFloat( UNIFORM_BROADPERUNIT, 0.0f );
+		sp->setUniformVec4( UNIFORM_DETAILGAIN, color );
+		sp->setUniformVec3( UNIFORM_GROUNDNEAR, color );
+		sp->setUniformVec3( UNIFORM_GROUNDEVEN, color );
 	}
 
 	R_DrawElements(tess.numIndexes - tess.firstIndex, tess.firstIndex);

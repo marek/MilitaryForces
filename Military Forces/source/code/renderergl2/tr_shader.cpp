@@ -1709,7 +1709,23 @@ infoParm_t	infoParms[] = {
 	{"pointlight",	0,	SURF_POINTLIGHT, 0 },	// sample lighting at vertexes
 	{"nolightmap",	0,	SURF_NOLIGHTMAP,0 },	// don't generate a lightmap
 	{"nodlight",	0,	SURF_NODLIGHT, 0 },		// don't ever add dynamic lights
-	{"dust",		0,	SURF_DUST, 0}			// leave a dust trail when walking on this surface
+	{"dust",		0,	SURF_DUST, 0},			// leave a dust trail when walking on this surface
+
+	// ground kind, kind blended over it by vertex alpha
+	{"groundsand",	0,	surfGround( GroundKind::SAND ),	0 },
+	{"groundearth",	0,	surfGround( GroundKind::EARTH ),	0 },
+	{"groundsnow",	0,	surfGround( GroundKind::SNOW ),	0 },
+	{"groundgrass",	0,	surfGround( GroundKind::GRASS ),	0 },
+	{"groundconcrete",	0,	surfGround( GroundKind::CONCRETE ),	0 },
+	{"groundrock",	0,	surfGround( GroundKind::ROCK ),	0 },
+	{"groundmetal",	0,	surfGround( GroundKind::METAL ),	0 },
+	{"overgroundsand",	0,	surfOverground( GroundKind::SAND ),	0 },
+	{"overgroundearth",	0,	surfOverground( GroundKind::EARTH ),	0 },
+	{"overgroundsnow",	0,	surfOverground( GroundKind::SNOW ),	0 },
+	{"overgroundgrass",	0,	surfOverground( GroundKind::GRASS ),	0 },
+	{"overgroundconcrete",	0,	surfOverground( GroundKind::CONCRETE ),	0 },
+	{"overgroundrock",	0,	surfOverground( GroundKind::ROCK ),	0 },
+	{"overgroundmetal",	0,	surfOverground( GroundKind::METAL ),	0 },
 };
 
 
@@ -3344,6 +3360,29 @@ shader_t *R_FindShaderByName( const char *name ) {
 	}
 
 	return tr.defaultShader;
+}
+
+bool R_ShaderColour( const char *name, int layer, vec3_t colour ) {
+	const shader_t *sh = R_FindShaderByName( name );
+	image_t *before = nullptr;
+
+	for ( int i = 0; i < sh->numUnfoggedPasses; i++ ) {
+		if ( !sh->stages[i] ) {
+			break;
+		}
+		const textureBundle_t &bundle = sh->stages[i]->bundle[TB_COLORMAP];
+		image_t *image = bundle.image[0];
+		if ( !image || bundle.isLightmap || bundle.isVideoMap || image == before ) {
+			continue;
+		}
+		if ( layer-- == 0 ) {
+			R_IssuePendingRenderCommands();
+			R_LoadShaderImages( sh );
+			return R_ImageColour( image, colour );
+		}
+		before = image;
+	}
+	return false;
 }
 
 
