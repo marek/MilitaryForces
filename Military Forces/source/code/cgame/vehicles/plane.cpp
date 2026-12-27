@@ -116,6 +116,7 @@ void ClientEntity::plane( clientInfo_t *ci )
 		
 	// get speed
 	VectorCopy( this->currentState.pos.trDelta, velocity );
+	VectorCopy( velocity, drawInfo.basicInfo.velocity );
 	drawInfo.basicInfo.speed = VectorLength( velocity );
 	
 	// entitynum
@@ -865,26 +866,7 @@ void CGame::drawPlane(DrawInfo_Plane_t* drawInfo)
 		}
 	}
 
-	// sound
-	if( drawInfo->basicInfo.entityNum >= 0 ) 
-	{
-		if ( veh->caps & HC_PROP ) {
-			SoundSystem::addLoopingSound( drawInfo->basicInfo.entityNum, drawInfo->basicInfo.origin, vec3_origin, 
-									cgs.media.engineProp );
-		}
-		else {
-			if( drawInfo->basicInfo.throttle > 10 ) 
-			{
-				SoundSystem::addLoopingSound( drawInfo->basicInfo.entityNum, drawInfo->basicInfo.origin, vec3_origin, 
-										cgs.media.engineJetAB );
-			}
-			else 
-			{
-				SoundSystem::addLoopingSound( drawInfo->basicInfo.entityNum, drawInfo->basicInfo.origin, vec3_origin,
-										cgs.media.engineJet );
-			}
-		}
-	}
+	CGame::engineSound( drawInfo->basicInfo );
 	
 	// muzzleflash
 	if( drawInfo->basicInfo.drawMuzzleFlash ) 

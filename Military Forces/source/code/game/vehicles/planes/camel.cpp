@@ -21,6 +21,7 @@ static const VehicleEntry entries[] =
 		.maxspeed = 170,
 		.maxthrottle = 10,
 		.engines = 1,
+		.engineKind = EngineKind::Rotary,
 		.accel = 220,
 		.maxhealth = 100,
 		.gunoffset = {3.6, -1.9, -0.2},

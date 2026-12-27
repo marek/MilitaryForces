@@ -140,6 +140,8 @@ void ClientEntity::misc_GV()
 	// entitynum
 	drawInfo.basicInfo.entityNum = this->currentState.number;
 
+	drawInfo.basicInfo.throttle = this->currentState.frame;
+
     // get the rotation information
     this->vehicleLerpAngles();
     AnglesToAxis( this->lerpAngles, drawInfo.basicInfo.axis );
@@ -212,6 +214,8 @@ void ClientEntity::misc_Helo()
 	// entitynum
 	drawInfo.basicInfo.entityNum = this->currentState.number;
 
+	drawInfo.basicInfo.throttle = this->currentState.frame;
+
     // get the rotation information
     this->vehicleLerpAngles();
     AnglesToAxis( this->lerpAngles, drawInfo.basicInfo.axis );
@@ -280,6 +284,8 @@ void ClientEntity::misc_Boat()
 
 	// entitynum
 	drawInfo.basicInfo.entityNum = this->currentState.number;
+
+	drawInfo.basicInfo.throttle = this->currentState.frame;
 
     // get the rotation information
     this->vehicleLerpAngles();

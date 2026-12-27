@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../game/q_shared.h"
 #include "../qcommon/qcommon.h"
 #include "snd_public.h"
+#include "snd_distance.h"
 
 inline constexpr int PAINTBUFFER_SIZE = 4096; // this is in samples
 
@@ -108,6 +109,34 @@ struct loopSound_s {
 };
 using loopSound_t = loopSound_s;
 
+// A volume or filter value that changes smoothly, so that no click is heard. Times are in samples.
+// The mixer paints some samples twice, so at() must also work for times that are already painted
+struct SoundGlide
+{
+	float	from;
+	float	to;
+	int		start;
+
+	float at( int time ) const;
+	void set( float value, int time );
+	void aim( float value, int time );
+};
+
+// a world sound in the software mixer, with the volume and filter for its distance
+struct HeardVoice
+{
+	SoundGlide	left, right, cutoff;
+	double		position;		// sample of the sound that plays at `time`
+	int			time;
+	float		pitch;
+	float		nextLeft, nextRight, nextCutoff, nextPitch;
+	bool		playing;
+	bool		aimed;			// the next values are set but not used yet
+
+	void aim( float leftLevel, float rightLevel, const HeardSound& heard );
+	void paint( const SoundEffect* sfx, bool loops, portable_samplepair_t* out, int startTime, int count, int volume );
+};
+
 struct channel_t
 {
 	int			allocTime;
@@ -124,6 +153,8 @@ struct channel_t
 	SoundEffect		*thesfx;		// sfx structure
 	bool	doppler;
 	bool	fullVolume;
+	bool	distant;		// true = mixed by voice, not by the normal mixer
+	HeardVoice	voice;
 };
 
 
@@ -151,6 +182,7 @@ struct soundInterface_t
 	void (*StopAllSounds)( );
 	void (*ClearLoopingSounds)( bool killall );
 	void (*AddLoopingSound)( int entityNum, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfx );
+	void (*AddLoopLayer)( int entityNum, int layer, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfx, float pitch, float volume );
 	void (*AddRealLoopingSound)( int entityNum, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfx );
 	void (*StopLoopingSound)(int entityNum );
 	void (*Respatialize)( int entityNum, const vec3_t origin, vec3_t axis[3], int inwater );
@@ -219,7 +251,7 @@ extern	portable_samplepair_t s_rawsamples[MAX_RAW_STREAMS][MAX_RAW_SAMPLES];
 extern	int		s_rawend[MAX_RAW_STREAMS];
 
 extern cvar_t *s_volume;
-// levels of the buses under the master volume; a sound's bus follows from the folder its file lives in
+// volume of each sound group, on top of the master volume. The folder of a sound file decides its group
 extern cvar_t *s_volEngines, *s_volWeapons, *s_volExplosions, *s_volAmbience, *s_volInterface;
 float S_BusLevel( const char* soundName );
 bool S_BusModified();
@@ -237,6 +269,11 @@ void		SND_setup( );
 void		SND_shutdown();
 
 void S_PaintChannels(int endtime);
+
+void S_HearDistantLoop( int entityNum, const SoundEffect* sfx, float left, float right, const HeardSound& heard );
+void S_EndDistantLoops();		// call after all S_HearDistantLoop() calls of a frame
+void S_ClearDistantLoops();
+void S_PaintDistantLoops( portable_samplepair_t* out, int startTime, int count, int volume );
 
 
 // spatializes a channel
@@ -265,6 +302,20 @@ extern int	   sfxScratchIndex;
 
 bool S_Base_Init( soundInterface_t *si );
 
+void S_LayersClear();
+void S_LayersNewFrame();
+void S_LayersStop( int entity );
+void S_LayersAdd( int entity, int layer, const vec3_t origin, SoundEffect* sfx, float pitch, float volume );
+struct EngineLayer
+{
+	int			entity;
+	SoundEffect	*sfx;
+	float		pitch, volume;
+};
+void S_LayersSpatialize( void (*spatialize)( vec3_t origin, int volume, int* left, int* right ), bool (*handOn)( const EngineLayer& layer ) );
+void S_LayersBegin( int time );
+void S_LayersPaint( portable_samplepair_t* into, int start, int count, int masterVolume );
+
 // OpenAL stuff
 enum alSrcPriority_t
 {
@@ -278,7 +329,3 @@ enum alSrcPriority_t
 typedef int srcHandle_t;
 
 bool S_AL_Init( soundInterface_t *si );
-
-#ifdef idppc_altivec
-void S_PaintChannelFrom16_altivec( portable_samplepair_t paintbuffer[PAINTBUFFER_SIZE], int snd_vol, channel_t *ch, const SoundEffect *sc, int count, int sampleOffset, int bufferOffset );
-#endif

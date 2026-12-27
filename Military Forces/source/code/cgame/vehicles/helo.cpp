@@ -86,7 +86,6 @@ CG_Plane
 void ClientEntity::helo( clientInfo_t *ci ) 
 {
 	Vec3			velocity;	
-	Vec3			smokePosition, forward;//, right, up, temp, start;
 	DrawInfo_Helo_t drawInfo;
 	int				ONOFF = this->currentState.ONOFF;
 	int				i;
@@ -98,6 +97,7 @@ void ClientEntity::helo( clientInfo_t *ci )
 		
 	// get speed
 	VectorCopy( this->currentState.pos.trDelta, velocity );
+	VectorCopy( velocity, drawInfo.basicInfo.velocity );
 	drawInfo.basicInfo.speed = VectorLength( velocity );
 	
 	// entitynum
@@ -730,11 +730,7 @@ refEntity_t	    part[BP_HELO_MAX_PARTS];
 
 	}
 
-	// sound
-	if( drawInfo->basicInfo.entityNum >= 0 ) {
-			SoundSystem::addLoopingSound( drawInfo->basicInfo.entityNum, drawInfo->basicInfo.origin, vec3_origin, 
-									cgs.media.engineHelo );
-	}
+	CGame::engineSound( drawInfo->basicInfo );
 
 	// muzzleflash
 	if( drawInfo->basicInfo.drawMuzzleFlash ) {

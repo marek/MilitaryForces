@@ -750,6 +750,8 @@ static consoleCommand_t	commands[] = {
 	{ "dev_remap", CG_DevRemap_f },
 	{ "where", MissionHud::whereCommand },
 	{ "dev_vehicle", CG_DevVehicle_f },
+	{ "dev_blast", CGame::devBlast_f },
+	{ "dev_flyby", CGame::devFlyby_f },
 	{ "testgun", CGame::testGun_f },
 	{ "testmodel", CGame::testModel_f },
 	{ "nextframe", CGame::testModelNextFrame_f },

@@ -410,31 +410,16 @@ void SoundEffect::memoryLoad() {
 
 //=============================================================================
 
-/*
-=================
-S_SpatializeOrigin
-
-Used for spatializing s_channels
-=================
-*/
-static void S_SpatializeOrigin (vec3_t origin, int master_vol, int *left_vol, int *right_vol)
+static float S_EarShares( const vec3_t origin, float& lscale, float& rscale )
 {
     vec_t		dot;
     vec_t		dist;
-    vec_t		lscale, rscale, scale;
     vec3_t		source_vec;
     vec3_t		vec;
 
-	const float dist_mult = SOUND_ATTENUATE;
-	
-	// calculate stereo separation and distance attenuation
 	VectorSubtract(origin, listener_origin, source_vec);
 
 	dist = VectorNormalize(source_vec);
-	dist -= SOUND_FULLVOLUME;
-	if (dist < 0)
-		dist = 0;			// close enough to be at full volume
-	dist *= dist_mult;		// different attenuation levels
 	
 	VectorRotate( source_vec, listener_axis, vec );
 
@@ -456,6 +441,30 @@ static void S_SpatializeOrigin (vec3_t origin, int master_vol, int *left_vol, in
 			lscale = 0;
 		}
 	}
+	return dist;
+}
+
+/*
+=================
+S_SpatializeOrigin
+
+Used for spatializing s_channels
+=================
+*/
+static void S_SpatializeOrigin (vec3_t origin, int master_vol, int *left_vol, int *right_vol)
+{
+    vec_t		dist;
+    float		lscale, rscale;
+    vec_t		scale;
+
+	const float dist_mult = SOUND_ATTENUATE;
+	
+	// calculate stereo separation and distance attenuation
+	dist = S_EarShares( origin, lscale, rscale );
+	dist -= SOUND_FULLVOLUME;
+	if (dist < 0)
+		dist = 0;			// close enough to be at full volume
+	dist *= dist_mult;		// different attenuation levels
 
 	// add in distance effect
 	scale = (1.0 - dist) * rscale;
@@ -467,6 +476,38 @@ static void S_SpatializeOrigin (vec3_t origin, int master_vol, int *left_vol, in
 	*left_vol = (master_vol * scale);
 	if (*left_vol < 0)
 		*left_vol = 0;
+}
+
+// volume of a loop at full level, 0 to 127
+constexpr float LOOP_VOLUME = 127.0f;
+
+static sfxHandle_t S_Base_Handle( const SoundEffect *sfx ) {
+	return static_cast<sfxHandle_t>( sfx - s_knownSfx );
+}
+
+static void S_AimDistantChannel( channel_t *ch, const vec3_t origin ) {
+	float left, right;
+	const HeardSound heard = DistantSound::hear( S_Base_Handle( ch->thesfx ), origin );
+	S_EarShares( origin, left, right );
+	ch->voice.aim( ch->master_vol * left * heard.gain, ch->master_vol * right * heard.gain, heard );
+}
+
+// ownKind: only look at channels with the same sound on the same entity
+static channel_t *S_FainterChannel( int entityNum, const SoundEffect *sfx, const vec3_t origin, bool ownKind ) {
+	channel_t *faintest = nullptr;
+	float level = DistantSound::hear( S_Base_Handle( sfx ), origin ).gain;
+	for ( channel_t &ch : s_channels ) {
+		if ( !ch.thesfx || !ch.distant || ( ownKind && ( ch.thesfx != sfx || ch.entnum != entityNum ) ) ) {
+			continue;
+		}
+		const vec_t *place = ch.fixed_origin ? ch.origin : loopSounds[ ch.entnum ].origin;
+		const float other = DistantSound::hear( S_Base_Handle( ch.thesfx ), place ).gain;
+		if ( other < level ) {
+			level = other;
+			faintest = &ch;
+		}
+	}
+	return faintest;
 }
 
 // =======================================================================
@@ -564,12 +605,16 @@ static void S_Base_StartSoundEx( vec3_t origin, int entityNum, int entchannel, s
 	if (localSound || S_Base_HearingThroughEntity(entityNum, origin)) {
 		fullVolume = true;
 	}
+	const bool distant = !fullVolume && DistantSound::isDistant( origin, entityNum );
+	const vec_t *place = origin ? origin : loopSounds[ entityNum ].origin;
 
 	ch = s_channels;
 	inplay = 0;
 	for ( i = 0; i < MAX_CHANNELS ; i++, ch++ ) {		
 		if (ch->entnum == entityNum && ch->thesfx == sfx) {
-			if (time - ch->allocTime < 50) {
+			// two explosions at different places can play the same sound at once
+			const bool elsewhere = distant && origin && ch->fixed_origin && !VectorCompare( origin, ch->origin );
+			if (time - ch->allocTime < 50 && !elsewhere) {
 //				if (CvarSystem::variableValue( "cg_showmiss" )) {
 //					Common::printf("double sound start\n");
 //				}
@@ -579,13 +624,28 @@ static void S_Base_StartSoundEx( vec3_t origin, int entityNum, int entchannel, s
 		}
 	}
 
+	ch = nullptr;
 	if (inplay>allowed) {
-		return;
+		if (!distant) {
+			return;
+		}
+		ch = S_FainterChannel( entityNum, sfx, place, true );
+		if (!ch) {
+			return;
+		}
 	}
 
 	sfx->lastTimeUsed = time;
 
-	ch = S_ChannelMalloc();	// entityNum, entchannel);
+	if (!ch) {
+		ch = S_ChannelMalloc();	// entityNum, entchannel);
+	}
+	if (!ch && distant) {
+		ch = S_FainterChannel( entityNum, sfx, place, false );
+		if (!ch) {
+			return;
+		}
+	}
 	if (!ch) {
 		ch = s_channels;
 
@@ -632,7 +692,7 @@ static void S_Base_StartSoundEx( vec3_t origin, int entityNum, int entchannel, s
 		ch->fixed_origin = false;
 	}
 
-	// the level of the sound's bus is part of its own volume here; a change shows on the next sound started
+	// the volume setting of the sound's group is applied here, so a change is heard from the next sound on
 	ch->master_vol = static_cast<int>( 127 * std::min( 2.0f, S_BusLevel( sfx->soundName ) ) );
 	ch->entnum = entityNum;
 	ch->thesfx = sfx;
@@ -642,6 +702,12 @@ static void S_Base_StartSoundEx( vec3_t origin, int entityNum, int entchannel, s
 	ch->rightvol = ch->master_vol;		// unless the game isn't running
 	ch->doppler = false;
 	ch->fullVolume = fullVolume;
+	ch->distant = distant;
+	if (distant) {
+		ch->allocTime = time;
+		ch->voice = {};
+		S_AimDistantChannel( ch, place );
+	}
 }
 
 /*
@@ -692,8 +758,10 @@ static void S_Base_ClearSoundBuffer( ) {
 	Com_Memset(loopSounds, 0, MAX_GENTITIES*sizeof(loopSound_t));
 	Com_Memset(loop_channels, 0, MAX_CHANNELS*sizeof(channel_t));
 	numLoopChannels = 0;
+	S_LayersClear();
 
 	S_ChannelSetup();
+	S_ClearDistantLoops();
 
 	Com_Memset(s_rawend, '\0', sizeof (s_rawend));
 
@@ -733,6 +801,7 @@ continuous looping sounds are added each frame
 */
 
 static void S_Base_StopLoopingSound(int entityNum) {
+	S_LayersStop( entityNum );
 	loopSounds[entityNum].active = false;
 //	loopSounds[entityNum].sfx = 0;
 	loopSounds[entityNum].kill = false;
@@ -752,6 +821,18 @@ static void S_Base_ClearLoopingSounds( bool killall ) {
 		}
 	}
 	numLoopChannels = 0;
+	S_LayersNewFrame();
+}
+
+static void S_Base_AddLoopLayer( int entityNum, int layer, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfxHandle, float pitch, float volume ) {
+	if ( !s_soundStarted || s_soundMuted ) {
+		return;
+	}
+	if ( sfxHandle < 0 || sfxHandle >= s_numSfx ) {
+		Common::printf( S_COLOR_YELLOW "SoundSystem::addLoopLayer: handle %i out of range\n", sfxHandle );
+		return;
+	}
+	S_LayersAdd( entityNum, layer, origin, &s_knownSfx[ sfxHandle ], pitch, volume );
 }
 
 /*
@@ -865,6 +946,42 @@ All sounds are on the same cycle, so any duplicates can just
 sum up the channel multipliers.
 ==================
 */
+static bool S_IsDistantLoop( int entityNum ) {
+	return DistantSound::isDistantLoop( entityNum, S_Base_Handle( loopSounds[ entityNum ].sfx ) );
+}
+
+static bool S_HearLayerOverDistance( const EngineLayer& layer ) {
+	const sfxHandle_t sfx = S_Base_Handle( layer.sfx );
+	if ( !DistantSound::isDistantLoop( layer.entity, sfx ) ) {
+		return false;
+	}
+	vec3_t	place;
+	float	left, right;
+	HeardSound heard = DistantSound::hearLoop( layer.entity, sfx, place );
+	heard.pitch *= layer.pitch;
+	S_EarShares( place, left, right );
+	const float level = LOOP_VOLUME * layer.volume * heard.gain * S_BusLevel( layer.sfx->soundName );
+	S_HearDistantLoop( layer.entity, layer.sfx, left * level, right * level, heard );
+	return true;
+}
+
+static void S_AddDistantLoops() {
+	for ( int i = 0 ; i < MAX_GENTITIES ; i++) {
+		const loopSound_t &loop = loopSounds[i];
+		if ( !loop.active || !S_IsDistantLoop( i ) ) {
+			continue;
+		}
+		vec3_t	place;
+		float	left, right;
+		const HeardSound heard = DistantSound::hearLoop( i, S_Base_Handle( loop.sfx ), place );
+		S_EarShares( place, left, right );
+		const float level = LOOP_VOLUME * heard.gain * S_BusLevel( loop.sfx->soundName );
+		loop.sfx->lastTimeUsed = Common::milliseconds();
+		S_HearDistantLoop( i, loop.sfx, left * level, right * level, heard );
+	}
+	S_EndDistantLoops();
+}
+
 static void S_AddLoopSounds () {
 	int			i, j, time;
 	int			left_total, right_total, left, right;
@@ -883,6 +1000,9 @@ static void S_AddLoopSounds () {
 		if ( !loop->active || loop->mergeFrame == loopFrame ) {
 			continue;	// already merged into an earlier sound
 		}
+		if ( S_IsDistantLoop( i ) ) {
+			continue;
+		}
 
 		if (loop->kill) {
 			S_SpatializeOrigin( loop->origin, 127, &left_total, &right_total);			// 3d
@@ -894,7 +1014,7 @@ static void S_AddLoopSounds () {
 
 		for (j=(i+1); j< MAX_GENTITIES ; j++) {
 			loop2 = &loopSounds[j];
-			if ( !loop2->active || loop2->doppler || loop2->sfx != loop->sfx) {
+			if ( !loop2->active || loop2->doppler || loop2->sfx != loop->sfx || S_IsDistantLoop( j ) ) {
 				continue;
 			}
 			loop2->mergeFrame = loopFrame;
@@ -916,7 +1036,7 @@ static void S_AddLoopSounds () {
 		// allocate a channel
 		ch = &loop_channels[numLoopChannels];
 		
-		// the loop's bus level
+		// volume setting of the loop's group
 		left_total = static_cast<int>( left_total * S_BusLevel( loop->sfx->soundName ) );
 		right_total = static_cast<int>( right_total * S_BusLevel( loop->sfx->soundName ) );
 		if (left_total > 255) {
@@ -1151,12 +1271,18 @@ static void S_Base_Respatialize( int entityNum, const vec3_t head, vec3_t axis[3
 				VectorCopy( loopSounds[ ch->entnum ].origin, origin );
 			}
 
+			if (ch->distant) {
+				S_AimDistantChannel( ch, origin );
+				continue;
+			}
 			S_SpatializeOrigin (origin, ch->master_vol, &ch->leftvol, &ch->rightvol);
 		}
 	}
 
 	// add loopsounds
 	S_AddLoopSounds ();
+	S_LayersSpatialize( S_SpatializeOrigin, S_HearLayerOverDistance );
+	S_AddDistantLoops();
 }
 
 
@@ -1595,6 +1721,7 @@ bool S_Base_Init( soundInterface_t *si ) {
 	si->StopAllSounds = S_Base_StopAllSounds;
 	si->ClearLoopingSounds = S_Base_ClearLoopingSounds;
 	si->AddLoopingSound = S_Base_AddLoopingSound;
+	si->AddLoopLayer = S_Base_AddLoopLayer;
 	si->AddRealLoopingSound = S_Base_AddRealLoopingSound;
 	si->StopLoopingSound = S_Base_StopLoopingSound;
 	si->Respatialize = S_Base_Respatialize;

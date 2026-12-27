@@ -28,11 +28,14 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #ifdef USE_OPENAL
 
 #include "qal.h"
+#include "qal_lowpass.h"
+
+#include <algorithm>
 
 // Console variables specific to OpenAL
 static cvar_t *s_alPrecache;
 static cvar_t *s_alGain;
-// what to play on: "auto" (as the device is set up), "stereo", "headphones" (3D positioning for headphones), "5.1", "7.1"
+// speaker setup: "auto" (use the setting of the device), "stereo", "headphones" (3D sound), "5.1", "7.1"
 static cvar_t *s_alOutput;
 static cvar_t *s_alSources;
 static cvar_t *s_alDopplerFactor;
@@ -577,11 +580,14 @@ struct src_s
 	vec3_t		loopSpeakerPos;		// Origin of the loop speaker
 	
 	bool	local;			// Is this local (relative to the cam)
-	vec3_t		shotPos;		// where a one-shot was started, for the limit on its kind
+	vec3_t		shotPos;		// where a one-shot sound started, used by the limit per kind of sound
+
+	bool	distant;		// the game sets volume and pitch, not OpenAL
+	float		fade;			// fade-in and fade-out of a distant loop: 0 = silent, 1 = full volume
 };
 using src_t = src_s;
 
-// as many as OpenAL Soft gives by default; a library with fewer (Apple's has 64) stops handing them out sooner
+// the default limit of OpenAL Soft. A library that has fewer (Apple's has 64) gives us only those
 #define MAX_SRC 256
 static src_t srcList[MAX_SRC];
 static int srcCount = 0;
@@ -590,23 +596,22 @@ static bool alSourcesInitialised = false;
 static int lastListenerNumber = -1;
 static vec3_t lastListenerOrigin = { 0.0f, 0.0f, 0.0f };
 
-// what went without a source since the last report (s_alVoiceStats 1 prints it once a second)
+// sounds that got no source since the last report (s_alVoiceStats 1 prints it once a second)
 static cvar_t *s_alVoiceStats;
 static struct
 {
 	int loopsDenied;		// loops that found no source
 	int loopsStolen;		// playing loops within earshot that lost their source to another sound
 	int shotsDenied;		// one-shot sounds that found no source
-	int shotsOverLimit;		// one-shots not started because their kind had its share and nearer ones were playing
+	int shotsOverLimit;		// one-shots not started because their kind was at its limit and nearer ones were playing
 	int shotsReplaced;		// farther one-shots of a kind stopped for a nearer one of the same kind
 	int localDenied;		// the player's own sounds that found no source: should never happen
 	int lastReport;
 } voiceStats;
 
-// Kinds of one-shot sound that come in bursts. Once three quarters of the sources are in use, each has a share it
-// may hold at once, so that a
-// battery of guns or a string of explosions cannot take every source and leave none for anything else. Within a
-// kind the nearest are kept.
+// Kinds of one-shot sounds that come in bursts. When 3/4 of the sources are in use, each kind is limited
+// to a part of them, so that many guns or explosions cannot take every source. Within a kind the nearest
+// sounds are kept.
 enum class ShotKind { Gun, Explosion, Other };
 
 static ShotKind S_AL_ShotKind( sfxHandle_t sfx )
@@ -619,7 +624,7 @@ static ShotKind S_AL_ShotKind( sfxHandle_t sfx )
 	return ShotKind::Other;
 }
 
-// the share of all sources a kind may hold; anything else is limited only by the sources there are
+// max sources that a kind may use. Other kinds are only limited by the number of sources
 static int S_AL_ShotLimit( ShotKind kind, int sources )
 {
 	switch( kind )
@@ -641,10 +646,15 @@ struct sentity_s
 	alSrcPriority_t	loopPriority;
 	sfxHandle_t			loopSfx;
 	bool				startLoopingSound;
+	float				loopPitch, loopVolume;
 };
 using sentity_t = sentity_s;
 
-static sentity_t entityList[MAX_GENTITIES];
+// index = layer * MAX_GENTITIES + entity
+static sentity_t entityList[MAX_GENTITIES * SoundSystem::maxLoopLayers];
+
+static LowPassFilter lowPass;
+constexpr float LOOP_FADE_TIME = 0.15f;	// seconds a distant loop takes to fade in or out
 
 /*
 =================
@@ -715,6 +725,69 @@ static void S_AL_ScaleGain(src_t *chksrc, vec3_t origin)
 		chksrc->scaleGain = chksrc->curGain;
 		S_AL_Gain(chksrc->alSource, chksrc->scaleGain);
 	}
+}
+
+static void S_AL_SetDistant(src_t *curSource, bool distant)
+{
+	curSource->distant = distant;
+	curSource->fade = 0.0f;
+	if(!distant)
+	{
+		lowPass.clear(curSource->alSource);
+		qalSourcef(curSource->alSource, AL_PITCH, 1.0f);
+	}
+	if(!curSource->local)
+		qalSourcef(curSource->alSource, AL_ROLLOFF_FACTOR, distant ? 0.0f : s_alRolloff->asFloat());
+}
+
+/*
+=================
+S_AL_HearDistant
+=================
+*/
+static void S_AL_HearDistant(src_t *curSource, const HeardSound &heard, const vec3_t place, float level, float pitch = 1.0f)
+{
+	curSource->scaleGain = curSource->curGain * heard.gain * level;
+	S_AL_Gain(curSource->alSource, curSource->scaleGain);
+	lowPass.set(curSource->alSource, heard.cutoff);
+	qalSourcef(curSource->alSource, AL_PITCH, heard.pitch * pitch);
+	qalSourcefv(curSource->alSource, AL_POSITION, place);
+}
+
+static void S_AL_UpdateLoopLevel(src_t *curSource, float frameTime)
+{
+	const float ownPitch = entityList[curSource->entity].loopPitch;
+	const int entityNum = curSource->entity % MAX_GENTITIES;
+	const bool distant = !curSource->local && curSource->priority == SRCPRI_ENTITY &&
+		DistantSound::isDistantLoop(entityNum, curSource->sfx);
+	if(distant != curSource->distant)
+		S_AL_SetDistant(curSource, distant);
+	if(!distant)
+	{
+		qalSourcef(curSource->alSource, AL_PITCH, ownPitch);
+		S_AL_ScaleGain(curSource, curSource->loopSpeakerPos);
+		return;
+	}
+
+	vec3_t place;
+	const HeardSound heard = DistantSound::hearLoop(entityNum, curSource->sfx, place);
+	curSource->fade = std::min(1.0f, curSource->fade + frameTime / LOOP_FADE_TIME);
+	S_AL_HearDistant(curSource, heard, place, curSource->fade, ownPitch);
+	// pitch is already changed by speed
+	qalSourcefv(curSource->alSource, AL_VELOCITY, vec3_origin);
+}
+
+static bool S_AL_FadeOutLoop(src_t *curSource, float frameTime)
+{
+	if(!curSource->distant || !curSource->isPlaying)
+		return false;
+	const float before = curSource->fade;
+	curSource->fade -= frameTime / LOOP_FADE_TIME;
+	if(curSource->fade <= 0.0f || before <= 0.0f)
+		return false;
+	curSource->scaleGain *= curSource->fade / before;
+	S_AL_Gain(curSource->alSource, curSource->scaleGain);
+	return true;
 }
 
 /*
@@ -846,6 +919,9 @@ static void S_AL_SrcSetup(srcHandle_t src, sfxHandle_t sfx, alSrcPriority_t prio
 	curSource->curGain = s_alGain->asFloat() * s_volume->asFloat() * S_BusLevel( knownSfx[sfx].filename );
 	curSource->scaleGain = curSource->curGain;
 	curSource->local = local;
+	curSource->distant = false;
+	curSource->fade = 0.0f;
+	lowPass.clear(curSource->alSource);
 
 	// Set up OpenAL source
 	if(sfx >= 0)
@@ -856,6 +932,7 @@ static void S_AL_SrcSetup(srcHandle_t src, sfxHandle_t sfx, alSrcPriority_t prio
 	}
 
 	qalSourcef(curSource->alSource, AL_PITCH, 1.0f);
+	qalSourcef(curSource->alSource, AL_MAX_GAIN, 1.0f);
 	S_AL_Gain(curSource->alSource, curSource->curGain);
 	qalSourcefv(curSource->alSource, AL_POSITION, vec3_origin);
 	qalSourcefv(curSource->alSource, AL_VELOCITY, vec3_origin);
@@ -1038,6 +1115,8 @@ static void S_AL_SrcKill(srcHandle_t src)
 
 	// Detach any buffers
 	qalSourcei(curSource->alSource, AL_BUFFER, 0);
+	if(curSource->distant)
+		S_AL_SetDistant(curSource, false);
 
 	curSource->sfx = 0;
 	curSource->lastUsedTime = 0;
@@ -1059,11 +1138,11 @@ static void S_AL_SrcKill(srcHandle_t src)
 S_AL_SrcAlloc
 =================
 */
-// a loop asking for a source may take it from a loop of its own kind that is this much farther from the listener;
-// the margin keeps two loops at similar range from trading the source back and forth
+// A loop may take the source of another loop that is this many times farther from the listener.
+// The margin prevents two loops at similar distance from taking the source from each other all the time
 static constexpr float loopTakeover = 1.5f;
 
-// loopDistance: for a looping sound, its distance from the listener; negative for anything else
+// loopDistance: distance of a looping sound from the listener, negative for other sounds
 static srcHandle_t S_AL_SrcAlloc( alSrcPriority_t priority, int entnum, int channel, float loopDistance = -1.0f )
 {
 	int i;
@@ -1316,19 +1395,19 @@ static void S_AL_StartSound( vec3_t origin, int entnum, int entchannel, sfxHandl
 	
 	S_AL_SanitiseVector(sorigin);
 	
-	if((srcActiveCnt > 2 * srcCount / 3) &&
-		(DistanceSquared(sorigin, lastListenerOrigin) >=
-		(s_alMaxDistance->asFloat() + s_alGraceDistance->asFloat()) * (s_alMaxDistance->asFloat() + s_alGraceDistance->asFloat())))
+	const bool distant = DistantSound::isDistant(origin, entnum);
+	const float hearing = distant ? DistantSound::reach(sfx) : s_alMaxDistance->asFloat() + s_alGraceDistance->asFloat();
+	if((srcActiveCnt > 2 * srcCount / 3) && (DistanceSquared(sorigin, lastListenerOrigin) >= hearing * hearing))
 	{
 		// two thirds of the sources are in use and this one is out of hearing: don't add it
 		return;
 	}
 
-	// its kind's share: when that is full, this sound is only worth a source if it is nearer than the farthest
-	// one of its kind now playing, which then gives way
+	// When its kind is at its limit, this sound only gets a source if it is nearer than the farthest playing sound
+	// of that kind, which is then stopped
 	const ShotKind kind = S_AL_ShotKind( sfx );
 	const int limit = S_AL_ShotLimit( kind, srcCount );
-	// only once sources are getting scarce: while a quarter of them are free, nothing needs to be refused
+	// the limit only applies when less than a quarter of the sources are free
 	if( limit < srcCount && srcActiveCnt > srcCount * 3 / 4 )
 	{
 		int playing = 0, farthest = -1;
@@ -1375,7 +1454,13 @@ static void S_AL_StartSound( vec3_t origin, int entnum, int entchannel, sfxHandl
 		curSource->isTracking = true;
 		
 	qalSourcefv(curSource->alSource, AL_POSITION, sorigin );
-	S_AL_ScaleGain(curSource, sorigin);
+	if(distant)
+	{
+		S_AL_SetDistant(curSource, true);
+		S_AL_HearDistant(curSource, DistantSound::hear(sfx, sorigin), sorigin, 1.0f);
+	}
+	else
+		S_AL_ScaleGain(curSource, sorigin);
 
 	// Start it playing
 	curSource->isPlaying = true;
@@ -1403,10 +1488,11 @@ S_AL_SrcLoop
 =================
 */
 static void S_AL_SrcLoop( alSrcPriority_t priority, sfxHandle_t sfx,
-		const vec3_t origin, const vec3_t velocity, int entityNum )
+		const vec3_t origin, const vec3_t velocity, int entityNum, int layer = 0, float pitch = 1.0f, float volume = 1.0f )
 {
 	int				src;
-	sentity_t	*sent = &entityList[ entityNum ];
+	const int		slot = entityNum + layer * MAX_GENTITIES;
+	sentity_t	*sent = &entityList[ slot ];
 	src_t		*curSource;
 	vec3_t		sorigin, svelocity;
 
@@ -1446,6 +1532,8 @@ static void S_AL_SrcLoop( alSrcPriority_t priority, sfxHandle_t sfx,
 
 	sent->loopPriority = priority;
 	sent->loopSfx = sfx;
+	sent->loopPitch = pitch;
+	sent->loopVolume = volume;
 
 	// If this is not set then the looping sound is stopped.
 	sent->loopAddedThisFrame = true;
@@ -1454,7 +1542,7 @@ static void S_AL_SrcLoop( alSrcPriority_t priority, sfxHandle_t sfx,
 	// These lines should be called via S_AL_SrcSetup, but we
 	// can't call that yet as it buffers sfxes that may change
 	// with subsequent calls to S_AL_SrcLoop
-	curSource->entity = entityNum;
+	curSource->entity = slot;
 	curSource->isLooping = true;
 
 	if( S_AL_HearingThroughEntity( entityNum ) )
@@ -1502,6 +1590,11 @@ static void S_AL_AddLoopingSound(int entityNum, const vec3_t origin, const vec3_
 	S_AL_SrcLoop(SRCPRI_ENTITY, sfx, origin, velocity, entityNum);
 }
 
+static void S_AL_AddLoopLayer(int entityNum, int layer, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfx, float pitch, float volume)
+{
+	S_AL_SrcLoop(SRCPRI_ENTITY, sfx, origin, velocity, entityNum, layer, pitch, volume);
+}
+
 /*
 =================
 S_AL_AddRealLoopingSound
@@ -1519,8 +1612,11 @@ S_AL_StopLoopingSound
 */
 static void S_AL_StopLoopingSound(int entityNum )
 {
-	if(entityList[entityNum].srcAllocated)
-		S_AL_SrcKill(entityList[entityNum].srcIndex);
+	for(int slot = entityNum; slot < MAX_GENTITIES * SoundSystem::maxLoopLayers; slot += MAX_GENTITIES)
+	{
+		if(entityList[slot].srcAllocated)
+			S_AL_SrcKill(entityList[slot].srcIndex);
+	}
 }
 
 /*
@@ -1536,6 +1632,9 @@ static void S_AL_SrcUpdate( )
 	int entityNum;
 	ALint state;
 	src_t *curSource;
+	static int lastUpdate = 0;
+	const float frameTime = (cls.realtime - lastUpdate) * 0.001f;
+	lastUpdate = cls.realtime;
 	
 	for(i = 0; i < srcCount; i++)
 	{
@@ -1551,7 +1650,7 @@ static void S_AL_SrcUpdate( )
 		// Update source parameters
 		if((s_alGain->modified()) || (s_volume->modified()) || S_BusModified())
 			curSource->curGain = s_alGain->asFloat() * s_volume->asFloat() * S_BusLevel( knownSfx[curSource->sfx].filename );
-		if((s_alRolloff->modified()) && (!curSource->local))
+		if((s_alRolloff->modified()) && (!curSource->local) && (!curSource->distant))
 			qalSourcef(curSource->alSource, AL_ROLLOFF_FACTOR, s_alRolloff->asFloat());
 		if(s_alMinDistance->modified())
 			qalSourcef(curSource->alSource, AL_REFERENCE_DISTANCE, s_alMinDistance->asFloat());
@@ -1590,7 +1689,10 @@ static void S_AL_SrcUpdate( )
 				
 				curSfx = &knownSfx[curSource->sfx];
 
-				S_AL_ScaleGain(curSource, curSource->loopSpeakerPos);
+				curSource->curGain = s_alGain->asFloat() * s_volume->asFloat() * S_BusLevel( curSfx->filename ) * sent->loopVolume;
+				// can be louder than the file
+				qalSourcef(curSource->alSource, AL_MAX_GAIN, std::max(1.0f, sent->loopVolume));
+				S_AL_UpdateLoopLevel(curSource, frameTime);
 				if(!curSource->scaleGain)
 				{
 					if(curSource->isPlaying)
@@ -1680,7 +1782,7 @@ static void S_AL_SrcUpdate( )
 				else
 				{
 					qalSourcei(curSource->alSource, AL_SOURCE_RELATIVE, AL_FALSE);
-					qalSourcef(curSource->alSource, AL_ROLLOFF_FACTOR, s_alRolloff->asFloat());
+					qalSourcef(curSource->alSource, AL_ROLLOFF_FACTOR, curSource->distant ? 0.0f : s_alRolloff->asFloat());
 				}
 				
 			}
@@ -1693,7 +1795,7 @@ static void S_AL_SrcUpdate( )
 					curSource->isPlaying = false;
 				}
 			}
-			else
+			else if(!S_AL_FadeOutLoop(curSource, frameTime))
 				S_AL_SrcKill(i);
 
 			continue;
@@ -1710,6 +1812,13 @@ static void S_AL_SrcUpdate( )
 		        	continue;
         		}
                 }
+
+		if(curSource->distant)
+		{
+			const float *place = curSource->isTracking ? entityList[entityNum].origin : curSource->shotPos;
+			S_AL_HearDistant(curSource, DistantSound::hear(curSource->sfx, place), place, 1.0f);
+			continue;
+		}
 
 		// Query relativity of source, don't move if it's true
 		qalGetSourcei(curSource->alSource, AL_SOURCE_RELATIVE, &state);
@@ -2293,7 +2402,7 @@ static cvar_t *s_alCapture;
 #elif defined(_WIN32)
 #define ALDRIVER_DEFAULT "OpenAL32.dll"
 #elif defined(__APPLE__)
-// OpenAL Soft, which the game brings along beside its executable; Apple's own library is the fallback (it has 64
+// OpenAL Soft, which comes with the game next to its executable. Apple's own library is the fallback (it has 64
 // sources and no 3D headphone or surround rendering)
 #define ALDRIVER_DEFAULT "libopenal.1.dylib"
 #define ALDRIVER_SYSTEM "/System/Library/Frameworks/OpenAL.framework/OpenAL"
@@ -2582,6 +2691,7 @@ static void S_AL_Shutdown( )
 		S_AL_StreamDie(i);
 	S_AL_StopBackgroundTrack( );
 	S_AL_SrcShutdown( );
+	lowPass.shutdown( );
 	S_AL_BufferShutdown( );
 
 	qalcDestroyContext(alContext);
@@ -2635,7 +2745,7 @@ bool S_AL_Init( soundInterface_t *si )
 	s_alPrecache = CvarSystem::get( "s_alPrecache", "1", CVAR_ARCHIVE );
 	s_alGain = CvarSystem::get( "s_alGain", "1.0", CVAR_ARCHIVE );
 	s_alSources = CvarSystem::get( "s_alSources", "256", CVAR_ARCHIVE );
-	// 96 was the default while the library offered no more; a configuration that saved it gets the new one
+	// replace the old default of 96 that older configs have saved
 	if( s_alSources->asInt() == 96 )
 		CvarSystem::forceReset( "s_alSources" );
 	s_alVoiceStats = CvarSystem::get( "s_alVoiceStats", "0", 0 );
@@ -2653,7 +2763,7 @@ bool S_AL_Init( soundInterface_t *si )
 	s_alDevice = CvarSystem::get("s_alDevice", "", CVAR_ARCHIVE | CVAR_LATCH);
 
 #ifdef ALDRIVER_SYSTEM
-	// a configuration saved when the system library was the default goes on to the bundled one
+	// replace the old default, the system library, that older configs have saved
 	if( !Q_stricmp( s_alDriver->asString(), ALDRIVER_SYSTEM ) )
 		CvarSystem::forceReset( "s_alDriver" );
 #endif
@@ -2751,8 +2861,8 @@ bool S_AL_Init( soundInterface_t *si )
 	}
 
 	// Create OpenAL context
-	// The output: what the device is set up for unless the player asks for something else. Asking needs OpenAL Soft
-	// (its output mode extension); any other library plays as it always did
+	// Speaker setup of the device, unless the player selects another one. Selecting needs the output mode extension
+	// of OpenAL Soft. Other libraries ignore the setting
 	{
 		// values of the output mode extension, named here so that the build does not depend on which headers it found
 		constexpr ALCint outputModeSoft = 0x19AC, stereoBasicSoft = 0x19AE, stereoHrtfSoft = 0x19B2, surround51Soft = 0x1504, surround71Soft = 0x1506;
@@ -2787,6 +2897,7 @@ bool S_AL_Init( soundInterface_t *si )
 	// Initialize sources, buffers, music
 	S_AL_BufferInit( );
 	S_AL_SrcInit( );
+	lowPass.init( alDevice );
 
 	// Set up OpenAL parameters (doppler, etc)
 	qalDistanceModel(AL_INVERSE_DISTANCE_CLAMPED);
@@ -2865,6 +2976,7 @@ bool S_AL_Init( soundInterface_t *si )
 	si->StopAllSounds = S_AL_StopAllSounds;
 	si->ClearLoopingSounds = S_AL_ClearLoopingSounds;
 	si->AddLoopingSound = S_AL_AddLoopingSound;
+	si->AddLoopLayer = S_AL_AddLoopLayer;
 	si->AddRealLoopingSound = S_AL_AddRealLoopingSound;
 	si->StopLoopingSound = S_AL_StopLoopingSound;
 	si->Respatialize = S_AL_Respatialize;

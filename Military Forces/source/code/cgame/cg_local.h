@@ -946,7 +946,7 @@ struct cgMedia_t {
 	sfxHandle_t	engineJetAB;
 	sfxHandle_t engineProp;
 	sfxHandle_t planeDeath[NUM_EXPLOSION_SOUNDS];
-	sfxHandle_t engineTank[NUM_TANKSOUNDS];
+	sfxHandle_t engineTank;
 	sfxHandle_t	engineHelo;
 
 };
@@ -1007,6 +1007,7 @@ struct IGME_data_t {
 struct BasicDrawInfo_t {
     int					vehicleIndex;
 	float				speed;
+	Vec3				velocity;
 	vec3_t				axis[3];
 	Vec3				origin;
 	Vec3				angles;
@@ -1030,8 +1031,8 @@ struct DrawInfo_Plane_t {
 	int					cockpitFrame;
 	int					bodyFrame;
 	float				swingAngle;
-	bool				stationsKnown;	// otherwise the gun positions rest where the hull points
-	float				stationPitch[MAX_VEHICLE_TURRETS];	// where each points, in the hull's space
+	bool				stationsKnown;	// false = no gun angles known, the guns stay in their rest position
+	float				stationPitch[MAX_VEHICLE_TURRETS];	// degrees, relative to the hull
 	float				stationYaw[MAX_VEHICLE_TURRETS];
 };
 
@@ -1649,6 +1650,9 @@ public:
 	static void testVehicle(long cat);
 	static void addTestVehicle ();
 	static void addTestModel ();
+	static void devBlast_f ();
+	static void devFlyby_f ();
+	static void addDevFlyby ();
 	static void testModel_f ();
 	static void testGun_f ();
 	static void testModelNextFrame_f ();
@@ -1715,6 +1719,8 @@ public:
 	static void drawGV(DrawInfo_GV_t* drawInfo);
 	static void drawBoat(DrawInfo_Boat_t* drawInfo);
 	static void drawHelo(DrawInfo_Helo_t* drawInfo);
+	static void registerEngineSounds();
+	static void engineSound( const BasicDrawInfo_t& info );
 	static void drawLQM(DrawInfo_LQM_t* drawInfo);
 	static void drawGI(DrawInfo_GI_t* drawInfo);
 	static void registerPlane( clientInfo_t *ci );

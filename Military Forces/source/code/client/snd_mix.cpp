@@ -31,8 +31,6 @@ static int*     snd_p;
 static int      snd_linear_count;
 static short*   snd_out;
 
-#if defined(__GNUC__) || !id386
-
 static void S_WriteLinearBlastStereo16 ()
 {
 	int		i;
@@ -57,54 +55,6 @@ static void S_WriteLinearBlastStereo16 ()
 			snd_out[i+1] = val;
 	}
 }
-
-#else   // MSVC on i386
-
-__declspec( naked ) void S_WriteLinearBlastStereo16 (void)
-{
-	__asm {
-
- push edi
- push ebx
- mov ecx,ds:dword ptr[snd_linear_count]
- mov ebx,ds:dword ptr[snd_p]
- mov edi,ds:dword ptr[snd_out]
-LWLBLoopTop:
- mov eax,ds:dword ptr[-8+ebx+ecx*4]
- sar eax,8
- cmp eax,07FFFh
- jg LClampHigh
- cmp eax,0FFFF8000h
- jnl LClampDone
- mov eax,0FFFF8000h
- jmp LClampDone
-LClampHigh:
- mov eax,07FFFh
-LClampDone:
- mov edx,ds:dword ptr[-4+ebx+ecx*4]
- sar edx,8
- cmp edx,07FFFh
- jg LClampHigh2
- cmp edx,0FFFF8000h
- jnl LClampDone2
- mov edx,0FFFF8000h
- jmp LClampDone2
-LClampHigh2:
- mov edx,07FFFh
-LClampDone2:
- shl edx,16
- and eax,0FFFFh
- or edx,eax
- mov ds:dword ptr[-4+edi+ecx*2],edx
- sub ecx,2
- jnz LWLBLoopTop
- pop ebx
- pop edi
- ret
-	}
-}
-
-#endif
 
 void S_TransferStereo16 (unsigned long *pbuf, int endtime)
 {
@@ -350,13 +300,6 @@ static void S_PaintChannelFrom16_scalar( channel_t *ch, const SoundEffect *sc, i
 }
 
 static void S_PaintChannelFrom16( channel_t *ch, const SoundEffect *sc, int count, int sampleOffset, int bufferOffset ) {
-#if idppc_altivec
-	if (com_altivec->asInt()) {
-		// must be in a separate translation unit or G3 systems will crash.
-		S_PaintChannelFrom16_altivec( paintbuffer, snd_vol, ch, sc, count, sampleOffset, bufferOffset );
-		return;
-	}
-#endif
 	S_PaintChannelFrom16_scalar( ch, sc, count, sampleOffset, bufferOffset );
 }
 
@@ -523,6 +466,7 @@ void S_PaintChannels( int endtime ) {
 		snd_vol = s_volume->asFloat()*255;
 
 //Common::printf ("%i to %i\n", s_paintedtime, endtime);
+	S_LayersBegin( s_paintedtime );
 	while ( s_paintedtime < endtime ) {
 		// if paintbuffer is smaller than DMA buffer
 		// we may need to fill it multiple times
@@ -549,6 +493,16 @@ void S_PaintChannels( int endtime ) {
 		// paint in the channels.
 		ch = s_channels;
 		for ( i = 0; i < MAX_CHANNELS ; i++, ch++ ) {		
+			if ( ch->thesfx && ch->distant ) {
+				// not started yet
+				if ( ch->startSample != START_SAMPLE_IMMEDIATE ) {
+					if ( !ch->voice.playing ) {
+						ch->voice.time = ch->startSample;
+					}
+					ch->voice.paint( ch->thesfx, false, paintbuffer, s_paintedtime, end - s_paintedtime, snd_vol );
+				}
+				continue;
+			}
 			if ( !ch->thesfx || (ch->leftvol<0.25 && ch->rightvol<0.25 )) {
 				continue;
 			}
@@ -617,6 +571,9 @@ void S_PaintChannels( int endtime ) {
 				}
 			} while ( ltime < end);
 		}
+
+		S_LayersPaint( paintbuffer, s_paintedtime, end - s_paintedtime, snd_vol );
+		S_PaintDistantLoops( paintbuffer, s_paintedtime, end - s_paintedtime, snd_vol );
 
 		// transfer out according to DMA format
 		S_TransferPaintBuffer( end );

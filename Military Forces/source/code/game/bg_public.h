@@ -938,6 +938,74 @@ struct completeLoadout_t
 };
 
 
+// Type of engine. Selects the sound (cg_enginesound.cpp) and the look of the exhaust (cg_exhaust.cpp)
+enum class EngineKind
+{
+	None,
+	// vehicles and boats
+	GasTurbine,		// a tank's turbine: a whine over a low roar
+	TankDiesel,		// a big V12
+	HeavyDiesel,	// a turbocharged truck V8
+	LightDiesel,	// a car's V8 diesel
+	PetrolV8,		// a truck's petrol V8
+	FlatFour,		// an air-cooled car engine
+	TankPetrol,		// a wartime tank's petrol engine
+	BoatDiesel,		// a pair of two-stroke diesels
+	// propeller aircraft
+	Rotary,			// rotary engine, its cylinders turn with the propeller
+	InlineAero,		// a liquid-cooled V12
+	RadialAero,
+	RadialFour,		// four radial engines
+	// jets
+	JetFighter,		// a big afterburning turbofan
+	JetLight,		// a small jet engine with a shrill sound
+	JetAttack,		// a high-bypass turbofan that howls
+	JetBomber,		// engines inside the airframe, more rumble than whine
+	JetClassic,		// has no sounds of its own, plays the one jet sound of the earlier releases
+	// helicopters
+	RotorTwoBlade,	// two blades, a slapping sound
+	RotorFiveBlade,	// a heavy five-blade rotor
+	RotorQuiet,		// a five-blade rotor made to be quiet
+	Count
+};
+
+// how the exhaust of a kind of engine looks
+enum class ExhaustLook { None, Diesel, Petrol, Turbine, Count };
+
+struct EngineType
+{
+	const char	*name;		// sound/engines/<name>_idle.wav etc
+	ExhaustLook	exhaust;
+};
+const EngineType& engineType( EngineKind kind );
+
+// where exhaust leaves a model, in model units: forward, left, up
+struct exhaustPort_t
+{
+	vec3_t	pos;
+	vec3_t	dir;		// direction of the exhaust, length about 1
+	float	width;		// grille width, 0 = pipe
+};
+inline constexpr int MAX_EXHAUSTS = 2;
+
+// all vehicle speeds are tuned for this
+inline constexpr float GROUND_SPEED_SCALE = 2.0f;
+
+// flight of HC_VECTORED_THRUST planes while they hover, speeds in units per second, rates in degrees per second
+struct HoverData
+{
+	float	forwardSpeed;	// max speed with the gear down. With the gear up the plane accelerates until its wings carry it
+	float	backSpeed;
+	float	sideSpeed;
+	float	climbStep;		// climb speed per throttle step
+	float	sinkStep;
+	float	pull;			// acceleration and braking, in units per second squared
+	float	turnRate;
+	float	tiltRate;
+	float	maxTilt;		// degrees
+	int		fuelInterval;	// msec per unit of fuel
+};
+
 // list of vehicles (data)
 struct completeVehicleData_t
 {

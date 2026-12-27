@@ -8,12 +8,17 @@ public:
 	static void shutdown( );
 	static void startSound( vec3_t origin, int entnum, int entchannel, sfxHandle_t sfx );
 	static void startLocalSound( sfxHandle_t sfx, int channelNum );
+	static void startNukeSound( vec3_t origin, int channel, sfxHandle_t sfx );
 	static void startBackgroundTrack( const char *intro, const char *loop );
 	static void stopBackgroundTrack( );
 	static void rawSamples(int stream, int samples, int rate, int width, int channels, const byte *data, float volume, int entityNum);
 	static void stopAllSounds( );
 	static void clearLoopingSounds( bool killall );
 	static void addLoopingSound( int entityNum, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfx );
+	// call every frame, layer 0 is addLoopingSound
+	static constexpr int maxLoopLayers = 3;
+	static void addLoopLayer( int entityNum, int layer, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfx, float pitch, float volume );
+	static void addEngineSound( int entityNum, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfx );
 	static void addRealLoopingSound( int entityNum, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfx );
 	static void stopLoopingSound(int entityNum );
 	static void respatialize( int entityNum, const vec3_t origin, vec3_t axis[3], int inwater );

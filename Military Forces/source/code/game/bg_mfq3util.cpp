@@ -323,6 +323,7 @@ void VehicleData::loadAllVehicleData()
 	char name[128];
 
 	VehicleData::registerVehicles();
+	VehicleData::completeEngineKinds();
 
 	// MFQ3 loadouts
 	VehicleData::calculateAllDefaultLoadouts();

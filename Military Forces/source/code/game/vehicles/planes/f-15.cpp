@@ -21,6 +21,7 @@ static const VehicleEntry entries[] =
 		.maxspeed = 880,
 		.maxthrottle = 15,
 		.engines = 2,
+		.engineKind = EngineKind::JetFighter,
 		.accel = 260,
 		.maxhealth = 150,
 		.gunoffset = {19.1f,7.87f,-0.112f},

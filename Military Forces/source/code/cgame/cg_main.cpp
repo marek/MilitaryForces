@@ -702,29 +702,18 @@ void CGame::registerSounds( ) {
 	}
 
 	// added mg
-	cgs.media.engineTank[0] = SoundSystem::registerSound( "sound/engines/tank0.wav", false );
-	cgs.media.engineTank[1] = SoundSystem::registerSound( "sound/engines/tank1.wav", false );
-	cgs.media.engineTank[2] = SoundSystem::registerSound( "sound/engines/tank2.wav", false );
-	cgs.media.engineTank[3] = SoundSystem::registerSound( "sound/engines/tank3.wav", false );
-	cgs.media.engineTank[4] = SoundSystem::registerSound( "sound/engines/tank4.wav", false );
-	cgs.media.engineTank[5] = SoundSystem::registerSound( "sound/engines/tank5.wav", false );
-	cgs.media.engineTank[6] = SoundSystem::registerSound( "sound/engines/tank6.wav", false );
-	cgs.media.engineTank[7] = SoundSystem::registerSound( "sound/engines/tank7.wav", false );
-	cgs.media.engineTank[8] = SoundSystem::registerSound( "sound/engines/tank8.wav", false );
+	cgs.media.engineTank = SoundSystem::registerSound( "sound/engines/tank4.wav", false );
+
+	CGame::registerEngineSounds();
 
 }
 
 
 
-//===================================================================================
-
-
 /*
-=================
 CGame::precacheVehiclePreview
 
 Simply does a refExport.RegisterShaderNoMip() for all our icons
-=================
 */
 void CGame::precacheVehiclePreview( )
 {

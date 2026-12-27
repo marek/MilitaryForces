@@ -22,6 +22,7 @@ static const VehicleEntry entries[] =
 		.minthrottle = -5,
 		.maxthrottle = 10,
 		.engines = 1,
+		.engineKind = EngineKind::PetrolV8,
 		.wheels = 4,
 		.wheelCF = 9,
 		.accel = 33,

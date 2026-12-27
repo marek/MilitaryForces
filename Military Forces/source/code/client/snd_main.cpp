@@ -53,6 +53,7 @@ static bool S_ValidSoundInterface( soundInterface_t *pSi )
 	if( !pSi->StopAllSounds ) return false;
 	if( !pSi->ClearLoopingSounds ) return false;
 	if( !pSi->AddLoopingSound ) return false;
+	if( !pSi->AddLoopLayer ) return false;
 	if( !pSi->AddRealLoopingSound ) return false;
 	if( !pSi->StopLoopingSound ) return false;
 	if( !pSi->Respatialize ) return false;
@@ -83,9 +84,17 @@ SoundSystem::startSound
 */
 void SoundSystem::startSound( vec3_t origin, int entnum, int entchannel, sfxHandle_t sfx )
 {
-	if( si.StartSound ) {
+	if( si.StartSound && !DistantSound::hold( origin, entnum, entchannel, sfx ) ) {
 		si.StartSound( origin, entnum, entchannel, sfx );
 	}
+}
+
+void SoundSystem::startNukeSound( vec3_t origin, int channel, sfxHandle_t sfx )
+{
+	if( DistantSound::enabled() )
+		startSound( origin, ENTITYNUM_WORLD, channel, sfx );
+	else
+		startLocalSound( sfx, channel );
 }
 
 /*
@@ -143,6 +152,7 @@ SoundSystem::stopAllSounds
 */
 void SoundSystem::stopAllSounds( )
 {
+	DistantSound::clear( );
 	if( si.StopAllSounds ) {
 		si.StopAllSounds( );
 	}
@@ -155,6 +165,8 @@ SoundSystem::clearLoopingSounds
 */
 void SoundSystem::clearLoopingSounds( bool killall )
 {
+	if( killall )
+		DistantSound::clear( );
 	if( si.ClearLoopingSounds ) {
 		si.ClearLoopingSounds( killall );
 	}
@@ -169,7 +181,25 @@ void SoundSystem::addLoopingSound( int entityNum, const vec3_t origin,
 		const vec3_t velocity, sfxHandle_t sfx )
 {
 	if( si.AddLoopingSound ) {
+		DistantSound::moveLoop( entityNum, origin, velocity );
 		si.AddLoopingSound( entityNum, origin, velocity, sfx );
+	}
+}
+
+void SoundSystem::addLoopLayer( int entityNum, int layer, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfx, float pitch, float volume )
+{
+	if( si.AddLoopLayer && layer >= 0 && layer < maxLoopLayers ) {
+		DistantSound::moveLoop( entityNum, origin, velocity );
+		si.AddLoopLayer( entityNum, layer, origin, vec3_origin, sfx, pitch, volume );
+	}
+}
+
+// speed changes the pitch only if s_distance is on
+void SoundSystem::addEngineSound( int entityNum, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfx )
+{
+	if( si.AddLoopingSound ) {
+		DistantSound::moveLoop( entityNum, origin, velocity );
+		si.AddLoopingSound( entityNum, origin, vec3_origin, sfx );
 	}
 }
 
@@ -206,6 +236,7 @@ SoundSystem::respatialize
 void SoundSystem::respatialize( int entityNum, const vec3_t origin,
 		vec3_t axis[3], int inwater )
 {
+	DistantSound::moveListener( entityNum, origin );
 	if( si.Respatialize ) {
 		si.Respatialize( entityNum, origin, axis, inwater );
 	}
@@ -218,6 +249,7 @@ SoundSystem::updateEntityPosition
 */
 void SoundSystem::updateEntityPosition( int entityNum, const vec3_t origin )
 {
+	DistantSound::moveEntity( entityNum, origin );
 	if( si.UpdateEntityPosition ) {
 		si.UpdateEntityPosition( entityNum, origin );
 	}
@@ -250,6 +282,7 @@ void SoundSystem::update( )
 	}
 	
 	if( si.Update ) {
+		DistantSound::release( si.StartSound );
 		si.Update( );
 	}
 }
@@ -261,6 +294,7 @@ SoundSystem::disableSounds
 */
 void SoundSystem::disableSounds( )
 {
+	DistantSound::clear( );
 	if( si.DisableSounds ) {
 		si.DisableSounds( );
 	}
@@ -286,7 +320,9 @@ SoundSystem::registerSound
 sfxHandle_t	SoundSystem::registerSound( const char *sample, bool compressed )
 {
 	if( si.RegisterSound ) {
-		return si.RegisterSound( sample, compressed );
+		const sfxHandle_t sfx = si.RegisterSound( sample, compressed );
+		DistantSound::registered( sfx, sample );
+		return sfx;
 	} else {
 		return 0;
 	}
@@ -486,6 +522,7 @@ void SoundSystem::init( )
 	s_musicVolume = CvarSystem::get( "s_musicvolume", "0.25", CVAR_ARCHIVE );
 	s_muted = CvarSystem::get("s_muted", "0", CVAR_ROM);
 	s_doppler = CvarSystem::get( "s_doppler", "1", CVAR_ARCHIVE );
+	DistantSound::init( );
 	s_backend = CvarSystem::get( "s_backend", "", CVAR_ROM );
 	s_muteWhenMinimized = CvarSystem::get( "s_muteWhenMinimized", "0", CVAR_ARCHIVE );
 	s_muteWhenUnfocused = CvarSystem::get( "s_muteWhenUnfocused", "0", CVAR_ARCHIVE );

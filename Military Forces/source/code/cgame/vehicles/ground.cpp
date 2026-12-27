@@ -81,10 +81,13 @@ void ClientEntity::groundVehicle( clientInfo_t *ci )
 
 	// get velocity
 	VectorCopy( this->currentState.pos.trDelta, velocity );
+	VectorCopy( velocity, drawInfo.basicInfo.velocity );
 	drawInfo.basicInfo.speed = VectorLength( velocity );
 
 	// entitynum
 	drawInfo.basicInfo.entityNum = this->currentState.number;
+
+	drawInfo.basicInfo.throttle = this->currentState.frame;
 
     // get the rotation information
     this->vehicleLerpAngles();
@@ -576,7 +579,7 @@ void CGame::drawGV(DrawInfo_GV_t* drawInfo)
 	refEntity_t	    part[BP_GV_MAX_PARTS];
 	float			shadowPlane = 0;
 	int				renderfx = 0;
-	int				i, tanksound;
+	int				i;
 
 	completeVehicleData_t* veh = &availableVehicles[drawInfo->basicInfo.vehicleIndex];
 	cg_drawTeam = drawInfo->basicInfo.team;
@@ -713,15 +716,7 @@ void CGame::drawGV(DrawInfo_GV_t* drawInfo)
 		}
 	}
 
-	// sound
-	if( drawInfo->basicInfo.entityNum >= 0 ) {
-		tanksound = drawInfo->basicInfo.speed * NUM_TANKSOUNDS / veh->maxspeed;
-		if( tanksound >= NUM_TANKSOUNDS ) tanksound = NUM_TANKSOUNDS - 1;
-		SoundSystem::addLoopingSound( drawInfo->basicInfo.entityNum, 
-								drawInfo->basicInfo.origin, 
-								vec3_origin, 
-								cgs.media.engineTank[tanksound] );
-	}
+	CGame::engineSound( drawInfo->basicInfo );
 
 	// muzzleflash
 	if( drawInfo->basicInfo.drawMuzzleFlash ) {
