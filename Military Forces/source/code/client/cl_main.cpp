@@ -3199,6 +3199,8 @@ void ClientLoop::initRenderer( ) {
 	ri.Sys_SetEnv = System::setEnv;
 	ri.Sys_GLimpSafeInit = Sys_GLimpSafeInit;
 	ri.Sys_GLimpInit = Sys_GLimpInit;
+	ri.Sys_GraphicsCards = Sys_GraphicsCards;
+	ri.Sys_ChooseGraphicsCard = Sys_ChooseGraphicsCard;
 	ri.Sys_LowPhysicalMemory = System::lowPhysicalMemory;
 
 	ret = GetRefAPI( REF_API_VERSION, &ri );

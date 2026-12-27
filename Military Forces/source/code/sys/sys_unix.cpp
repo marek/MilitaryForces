@@ -1190,6 +1190,16 @@ void Sys_GLimpInit( )
 	// NOP
 }
 
+void Sys_GraphicsCards( char *names, int )
+{
+	names[0] = 0;
+}
+
+bool Sys_ChooseGraphicsCard( const char *name )
+{
+	return !name[0];
+}
+
 void Sys_SetFloatEnv()
 {
 	// rounding toward nearest

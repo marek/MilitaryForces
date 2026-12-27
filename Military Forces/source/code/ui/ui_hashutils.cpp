@@ -58,6 +58,7 @@ UI_HashUtils::UI_HashUtils()
 	addItemKeyword( std::make_unique<ItemKeyword_CvarFloat>() );
 	addItemKeyword( std::make_unique<ItemKeyword_CvarStrList>() );
 	addItemKeyword( std::make_unique<ItemKeyword_CvarFloatList>() );
+	addItemKeyword( std::make_unique<ItemKeyword_CvarListFrom>() );
 	addItemKeyword( std::make_unique<ItemKeyword_AddColorRange>() );
 	addItemKeyword( std::make_unique<ItemKeyword_OwnerdrawFlag>() );
 	addItemKeyword( std::make_unique<ItemKeyword_EnableCvar>() );

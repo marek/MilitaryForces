@@ -344,6 +344,12 @@ struct ItemKeyword_CvarFloatList : public KeywordHash
 	bool	func( itemDef_t *item, int handle ) override;
 };
 
+struct ItemKeyword_CvarListFrom : public KeywordHash
+{
+					ItemKeyword_CvarListFrom();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
 struct ItemKeyword_AddColorRange : public KeywordHash
 {
 					ItemKeyword_AddColorRange();

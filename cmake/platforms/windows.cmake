@@ -4,6 +4,7 @@ endif()
 
 list(APPEND SYSTEM_PLATFORM_SOURCES
     ${SOURCE_DIR}/sys/sys_win32.cpp
+    ${SOURCE_DIR}/sys/sys_gpu_win32.cpp
     ${SOURCE_DIR}/sys/con_passive.cpp
     ${SOURCE_DIR}/win32/winquake.rc)
 

@@ -3057,6 +3057,64 @@ static void UI_StartSkirmish(bool next)
 	}
 }
 
+// hqSet 0 = no HD paks
+enum textureLevel_t { TEXTURES_LOWEST, TEXTURES_LOW, TEXTURES_MEDIUM, TEXTURES_HIGH, TEXTURES_LEVELS };
+struct textureChoice_t { int hqSet; int picmip; };
+static constexpr textureChoice_t textureChoices[TEXTURES_LEVELS] = { { 0, 1 }, { 0, 0 }, { 1, 0 }, { 2, 0 } };
+static constexpr int TEXTURES_OWN_MIX = -1;		// the player's settings match none of the levels
+
+static void setTextureLevel( int level )
+{
+	if( level < 0 || level >= TEXTURES_LEVELS )
+		return;
+	CvarSystem::setValue( "fs_hqTextures", textureChoices[level].hqSet );
+	CvarSystem::setValue( "r_picmip", textureChoices[level].picmip );
+	CvarSystem::setValue( "ui_textures", level );
+}
+
+static int textureLevel()
+{
+	const int hqSet = CvarSystem::variableValue( "fs_hqTextures" );
+	const int picmip = CvarSystem::variableValue( "r_picmip" );
+	for( int level = 0; level < TEXTURES_LEVELS; level++ )
+	{
+		if( textureChoices[level].hqSet == hqSet && textureChoices[level].picmip == picmip )
+			return level;
+	}
+	return TEXTURES_OWN_MIX;
+}
+
+// set every cvar in every level
+enum qualityLevel_t { QUALITY_HIGH, QUALITY_NORMAL, QUALITY_FAST, QUALITY_FASTEST, QUALITY_LEVELS };
+struct qualityChoice_t { const char *cvar; float value[QUALITY_LEVELS]; };
+static constexpr textureLevel_t qualityTextures[QUALITY_LEVELS] = { TEXTURES_HIGH, TEXTURES_MEDIUM, TEXTURES_LOW, TEXTURES_LOWEST };
+static constexpr qualityChoice_t qualityChoices[] = {
+	//										high	normal	fast	fastest
+	{ "r_ext_framebuffer_multisample",		{ 4,	2,		0,		0 } },
+	{ "r_ext_multisample",					{ 4,	0,		0,		0 } },
+	{ "r_ssao",								{ 1,	1,		0,		0 } },
+	{ "r_ext_texture_filter_anisotropic",	{ 1,	1,		1,		1 } },
+	{ "r_ext_max_anisotropy",				{ 16,	8,		4,		2 } },
+	{ "r_sunShadows",						{ 1,	1,		1,		0 } },
+	{ "r_shadowMapSize",					{ 2048,	2048,	1024,	1024 } },
+	{ "r_dlightMode",						{ 1,	1,		0,		0 } },
+	{ "r_subdivisions",						{ 1,	4,		12,		20 } },
+	{ "r_lodbias",							{ 0,	1,		2,		3 } },
+	{ "r_fastSky",							{ 0,	0,		1,		1 } },
+	{ "r_inGameVideo",						{ 1,	1,		0,		0 } },
+	{ "cg_shadows",							{ 1,	0,		0,		0 } },
+	{ "cg_brassTime",						{ 2500,	2500,	0,		0 } },
+};
+
+static void setQuality( int level )
+{
+	if( level < 0 || level >= QUALITY_LEVELS )
+		return;
+	setTextureLevel( qualityTextures[level] );
+	for( const qualityChoice_t &choice : qualityChoices )
+		CvarSystem::setValue( choice.cvar, choice.value[level] );
+}
+
 static void UI_Update(const char *name) {
 	int	val = CvarSystem::variableValue(name);
 

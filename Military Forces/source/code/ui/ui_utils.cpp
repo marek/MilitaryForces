@@ -579,6 +579,7 @@ void UI_Utils::item_ValidateTypeData(itemDef_t *item)
 	else if (item->type == ITEM_TYPE_MULTI) 
 	{
 		item->typeData = alloc(sizeof(multiDef_t));
+		*static_cast<multiDef_t*>(item->typeData) = {};
 	} 
 	else if (item->type == ITEM_TYPE_MODEL) 
 	{
@@ -1393,6 +1394,51 @@ UI_Utils::item_YesNo_Paint( itemDef_t *item )
 	}
 }
 
+
+// keep the current value in the list even if it is not offered, its monitor may be switched off
+void
+UI_Utils::item_Multi_ReadList( itemDef_t *item )
+{
+	multiDef_t *multiPtr = static_cast<multiDef_t*>( item->typeData );
+	if( !multiPtr || !multiPtr->listCvar )
+		return;
+
+	char value[MAX_QPATH];
+	dc_->getCVarString( item->cvar, value, sizeof( value ) );
+	dc_->getCVarString( multiPtr->listCvar, multiPtr->listed, MAX_MULTI_LIST );
+	const int length = static_cast<int>( strlen( multiPtr->listed ) );
+
+	bool found = false;
+	multiPtr->count = 0;
+	for( char *name = multiPtr->listed; *name && multiPtr->count < MAX_MULTI_CVARS - 1; )
+	{
+		char *text = strchr( name, '\\' );
+		if( !text )
+			break;
+		*text++ = 0;
+		char *next = strchr( text, '\\' );
+		if( next )
+			*next++ = 0;
+		multiPtr->cvarList[multiPtr->count] = name;
+		multiPtr->cvarStr[multiPtr->count++] = text;
+		found |= !Q_stricmp( text, value );
+		if( !next )
+			break;
+		name = next;
+	}
+
+	if( found )
+		return;
+	char *own = multiPtr->listed + length + 1;
+	const int room = MAX_MULTI_LIST - length - 1;
+	const int valueSize = static_cast<int>( strlen( value ) ) + 1;
+	if( room <= valueSize )
+		return;
+	Q_strncpyz( own, value, room );
+	Com_sprintf( own + valueSize, room - valueSize, "%s (not connected)", value );
+	multiPtr->cvarStr[multiPtr->count] = own;
+	multiPtr->cvarList[multiPtr->count++] = own + valueSize;
+}
 
 void 
 UI_Utils::item_Multi_Paint( itemDef_t *item ) 

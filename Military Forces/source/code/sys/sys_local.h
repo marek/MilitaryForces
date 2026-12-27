@@ -59,6 +59,8 @@ char *Sys_StripAppBundle( char *pwd );
 
 void Sys_GLimpSafeInit( );
 void Sys_GLimpInit( );
+void Sys_GraphicsCards( char *names, int size );
+bool Sys_ChooseGraphicsCard( const char *name );
 void Sys_PlatformInit( );
 void Sys_PlatformExit( );
 void Sys_SigHandler( int signal ) Q_NO_RETURN;

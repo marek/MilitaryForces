@@ -1851,12 +1851,10 @@ static void CG_AssetCache()
 // NOTE: functions copied from v1.29h code to enable New scoreboard method
 
 /*
-=================
 CG_Init
 
 Called after every level change or subsystem restart
 Will perform callbacks to make the loading info screen update.
-=================
 */
 void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum ) {
 	const char	*s;
@@ -1877,6 +1875,7 @@ void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum ) {
 	cg.cameraAdjustCount = 0;
 	cg.cameraAdjustEnum = CAMADJ_NONE;
 	cg.zoomAmount = 1;
+	CGame::forgetView();
 
 	cgs.processedSnapshotNum = serverMessageNum;
 	cgs.serverCommandSequence = serverCommandSequence;
@@ -1885,8 +1884,6 @@ void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum ) {
 	cgs.media.charsetShader		= refExport.RegisterShader( "gfx/2d/bigchars" );
 	cgs.media.whiteShader		= refExport.RegisterShader( "white" );
 	cgs.media.charsetProp		= refExport.RegisterShaderNoMip( "menu/art/font1_prop.tga" );
-	cgs.media.charsetPropGlow	= refExport.RegisterShaderNoMip( "menu/art/font1_prop_glo.tga" );
-	cgs.media.charsetPropB		= refExport.RegisterShaderNoMip( "menu/art/font2_prop.tga" );
 
 	CG_RegisterCvars();
 

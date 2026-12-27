@@ -84,20 +84,28 @@ static int viewedVehicle()
 	return cg_vehicle.integer >= 0 && cg_vehicle.integer < bg_numberOfVehicles ? cg_vehicle.integer : 0;
 }
 
+static int cgameStarts = 0;
+
+void CGame::forgetView()
+{
+	cgameStarts++;
+}
+
 // What the camera's distance, height and seat position were last set up for. They are set up afresh for another
-// vehicle, for a new life in the same one, and for a new map: the values a player zoomed to, or the settings file
-// brought along, are for the life they were made in
+// vehicle, life or map, and when the client game starts
 struct ViewSetUpFor
 {
 	int	vehicle = -1;
 	int	life = -1;
 	int	level = -1;
+	int	start = -1;
 	bool stale()
 	{
 		const int nowVehicle = viewedVehicle();
 		const int nowLife = cg.snap ? cg.snap->ps.persistant[PERS_SPAWN_COUNT] : -1;
-		if( nowVehicle == vehicle && nowLife == life && cgs.levelStartTime == level )
+		if( nowVehicle == vehicle && nowLife == life && cgs.levelStartTime == level && start == cgameStarts )
 			return false;
+		start = cgameStarts;
 		vehicle = nowVehicle;
 		life = nowLife;
 		level = cgs.levelStartTime;

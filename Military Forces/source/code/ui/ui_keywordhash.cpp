@@ -797,11 +797,26 @@ ItemKeyword_CvarStrList::func( itemDef_t *item, int handle )
 			multiPtr->cvarStr[multiPtr->count] = utils_->string_Alloc(token.string_);
 			pass = 0;
 			multiPtr->count++;
-			if (multiPtr->count >= MAX_MULTI_CVARS)
-				return false;
 		}
 	}
 	return false; 	// bk001205 - LCC missing return value
+}
+
+// cvarListFrom <cvar>
+ItemKeyword_CvarListFrom::ItemKeyword_CvarListFrom() : KeywordHash( "cvarListFrom" )
+{}
+
+bool
+ItemKeyword_CvarListFrom::func( itemDef_t *item, int handle )
+{
+	utils_->item_ValidateTypeData( item );
+	multiDef_t *multiPtr = static_cast<multiDef_t*>( item->typeData );
+	if( !multiPtr )
+		return false;
+	multiPtr->count = 0;
+	multiPtr->strDef = true;
+	multiPtr->listed = static_cast<char*>( utils_->alloc( MAX_MULTI_LIST ) );
+	return multiPtr->listed && utils_->pc_String_Parse( handle, &multiPtr->listCvar );
 }
 
 ItemKeyword_CvarFloatList::ItemKeyword_CvarFloatList() : KeywordHash( "cvarFloatList" )

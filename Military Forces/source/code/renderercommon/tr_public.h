@@ -188,6 +188,8 @@ struct refimport_t {
 	void	(*Sys_SetEnv)( const char *name, const char *value );
 	void	(*Sys_GLimpSafeInit)( );
 	void	(*Sys_GLimpInit)( );
+	void	(*Sys_GraphicsCards)( char *names, int size );
+	bool	(*Sys_ChooseGraphicsCard)( const char *name );
 	bool (*Sys_LowPhysicalMemory)( );
 };
 

@@ -201,6 +201,7 @@ struct listBoxDef_s {
 	columnInfo_t columnInfo[MAX_LB_COLUMNS];
 	const char *doubleClick;
 	bool notselectable;
+	bool flat;				// flat list style, see ui_lists.cpp
 };
 using listBoxDef_t = listBoxDef_s;
 
@@ -216,6 +217,7 @@ struct editFieldDef_s {
 using editFieldDef_t = editFieldDef_s;
 
 inline constexpr int MAX_MULTI_CVARS = 32;
+inline constexpr int MAX_MULTI_LIST = 1024;		// most characters in a list of choices read from a cvar
 
 struct multiDef_s {
 	const char *cvarList[MAX_MULTI_CVARS];
@@ -223,6 +225,8 @@ struct multiDef_s {
 	float cvarValue[MAX_MULTI_CVARS];
 	int count;
 	bool strDef;
+	const char *listCvar;	// cvar that holds the choices as name\value\name\value
+	char *listed;			// copy of the text in listCvar, cut into single choices
 };
 using multiDef_t = multiDef_s;
 

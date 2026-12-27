@@ -366,14 +366,69 @@ static void GLimp_ClearProcAddresses( ) {
 	QGL_ARB_vertex_array_object_PROCS;
 	QGL_EXT_direct_state_access_PROCS;
 
-	qglActiveTextureARB = nullptr;
-	qglClientActiveTextureARB = nullptr;
-	qglMultiTexCoord2fARB = nullptr;
-
-	qglLockArraysEXT = nullptr;
-	qglUnlockArraysEXT = nullptr;
-
 #undef GLE
+}
+
+static constexpr int R_MODE_DESKTOP = -2;			// size of the desktop
+static constexpr int R_MODE_DESKTOP_PIXELS = -3;	// size of the desktop in physical pixels
+
+// format: name\value\name\value
+static void GLimp_AddChoice( char *list, int size, const char *name, const char *value )
+{
+	char plain[MAX_QPATH], choice[MAX_STRING_CHARS];
+	Q_strncpyz( plain, name, sizeof( plain ) );
+	for( char *c = plain; *c; c++ )
+		if( *c == '\\' || *c == '"' || *c == ';' )
+			*c = ' ';
+	Com_sprintf( choice, sizeof( choice ), "%s%s\\%s", list[0] ? "\\" : "", plain, value );
+	Q_strcat( list, size, choice );
+}
+
+static void GLimp_ListMonitors( )
+{
+	char list[MAX_STRING_CHARS] = { 0 };
+
+	GLimp_AddChoice( list, sizeof( list ), "Automatic", "0" );
+	for( int i = 0; i < SDL_GetNumVideoDisplays( ); i++ )
+	{
+		const char *name = SDL_GetDisplayName( i );
+		GLimp_AddChoice( list, sizeof( list ), va( "%d: %s", i + 1, name ? name : "Monitor" ), va( "%d", i + 1 ) );
+	}
+	ri.Cvar_Set( "r_monitors", list );
+}
+
+// must run before the first window is created, because the graphics driver stays loaded until exit
+static void GLimp_ChooseCard( )
+{
+	char names[MAX_STRING_CHARS], list[MAX_STRING_CHARS] = { 0 };
+
+	GLimp_AddChoice( list, sizeof( list ), "Automatic", "" );
+	ri.Sys_GraphicsCards( names, sizeof( names ) );
+	for( char *name = names, *end; ( end = strchr( name, '\n' ) ) != nullptr; name = end + 1 )
+	{
+		*end = 0;
+		GLimp_AddChoice( list, sizeof( list ), name, name );
+	}
+	ri.Cvar_Set( "r_gpus", list );
+
+	static bool chosen;
+	if( chosen )
+		return;
+	chosen = true;
+	if( !ri.Sys_ChooseGraphicsCard( r_gpu->asString( ) ) )
+		ri.Printf( PRINT_WARNING, "No graphics card \"%s\" to choose, the system chooses\n", r_gpu->asString( ) );
+}
+
+// -1 = none selected or the selected one is not connected
+static int GLimp_ChosenMonitor( )
+{
+	const int chosen = r_monitor->asInt( ) - 1;
+	if( chosen >= SDL_GetNumVideoDisplays( ) )
+	{
+		ri.Printf( PRINT_ALL, "Monitor %d is not connected\n", chosen + 1 );
+		return -1;
+	}
+	return chosen;
 }
 
 /*
@@ -395,12 +450,16 @@ static int GLimp_SetMode(int mode, bool fullscreen, bool noborder)
 	int samples;
 	int i = 0;
 	SDL_Surface *icon = nullptr;
-	Uint32 flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
+	Uint32 flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL;
 	SDL_DisplayMode desktopMode;
 	int display = 0;
 	int x = SDL_WINDOWPOS_UNDEFINED, y = SDL_WINDOWPOS_UNDEFINED;
 
 	ri.Printf( PRINT_ALL, "Initializing OpenGL display\n");
+
+	// high-DPI is too slow for many graphics cards, so it is used only on request
+	if ( mode == R_MODE_DESKTOP_PIXELS )
+		flags |= SDL_WINDOW_ALLOW_HIGHDPI;
 
 	if ( r_allowResize->asInt() )
 		flags |= SDL_WINDOW_RESIZABLE;
@@ -431,6 +490,10 @@ static int GLimp_SetMode(int mode, bool fullscreen, bool noborder)
 		}
 	}
 
+	const int monitor = GLimp_ChosenMonitor( );
+	if( monitor >= 0 )
+		display = monitor;
+
 	if( SDL_GetDesktopDisplayMode( display, &desktopMode ) == 0 )
 	{
 		displayAspect = static_cast<float>(desktopMode.w) / static_cast<float>(desktopMode.h);
@@ -447,7 +510,7 @@ static int GLimp_SetMode(int mode, bool fullscreen, bool noborder)
 
 	ri.Printf (PRINT_ALL, "...setting mode %d:", mode );
 
-	if (mode == -2)
+	if (mode == R_MODE_DESKTOP || mode == R_MODE_DESKTOP_PIXELS)
 	{
 		// use desktop video resolution
 		if( desktopMode.h > 0 )
@@ -494,6 +557,9 @@ static int GLimp_SetMode(int mode, bool fullscreen, bool noborder)
 		SDL_DestroyWindow( SDL_window );
 		SDL_window = nullptr;
 	}
+
+	if( monitor >= 0 )
+		x = y = SDL_WINDOWPOS_CENTERED_DISPLAY( monitor );
 
 	if( fullscreen )
 	{
@@ -798,7 +864,8 @@ static int GLimp_SetMode(int mode, bool fullscreen, bool noborder)
 
 	SDL_GL_GetDrawableSize( SDL_window, &glConfig.vidWidth, &glConfig.vidHeight );
 	glConfig.windowAspect = static_cast<float>(glConfig.vidWidth) / static_cast<float>(glConfig.vidHeight);
-	ri.Printf( PRINT_ALL, "Drawable size: %d x %d\n", glConfig.vidWidth, glConfig.vidHeight );
+	ri.Printf( PRINT_ALL, "Drawable size: %d x %d, on monitor %d\n", glConfig.vidWidth, glConfig.vidHeight,
+		SDL_GetWindowDisplayIndex( SDL_window ) + 1 );
 
 	GLimp_DetectAvailableModes();
 
@@ -834,6 +901,7 @@ static bool GLimp_StartDriverAndSetMode(int mode, bool fullscreen, bool noborder
 		driverName = SDL_GetCurrentVideoDriver( );
 		ri.Printf( PRINT_ALL, "SDL using driver \"%s\"\n", driverName );
 		ri.Cvar_Set( "r_sdlDriver", driverName );
+		GLimp_ListMonitors( );
 	}
 
 	if (fullscreen && ri.Cvar_VariableIntegerValue( "in_nograb" ) )
@@ -1021,6 +1089,10 @@ void GLimp_Init( bool )
 	r_allowResize = ri.Cvar_Get( "r_allowResize", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_glDebug = ri.Cvar_Get( "r_glDebug", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_centerWindow = ri.Cvar_Get( "r_centerWindow", "0", CVAR_ARCHIVE | CVAR_LATCH );
+	r_monitor = ri.Cvar_Get( "r_monitor", "0", CVAR_ARCHIVE | CVAR_LATCH );
+	r_gpu = ri.Cvar_Get( "r_gpu", "", CVAR_ARCHIVE | CVAR_LATCH );
+	ri.Cvar_Get( "r_monitors", "", CVAR_ROM );
+	ri.Cvar_Get( "r_gpus", "", CVAR_ROM );
 	r_preferOpenGLES = ri.Cvar_Get( "r_preferOpenGLES", "-1", CVAR_ARCHIVE | CVAR_LATCH );
 
 	if( ri.Cvar_VariableIntegerValue( "com_abnormalExit" ) )
@@ -1028,10 +1100,13 @@ void GLimp_Init( bool )
 		ri.Cvar_Set( "r_mode", va( "%d", R_MODE_FALLBACK ) );
 		ri.Cvar_Set( "r_fullscreen", "0" );
 		ri.Cvar_Set( "r_centerWindow", "0" );
+		ri.Cvar_Set( "r_monitor", "0" );
+		ri.Cvar_Set( "r_gpu", "" );
 		ri.Cvar_Set( "com_abnormalExit", "0" );
 	}
 
 	ri.Sys_GLimpInit( );
+	GLimp_ChooseCard( );
 
 	// Create the window and set up the context
 	if(GLimp_StartDriverAndSetMode(r_mode->asInt(), r_fullscreen->asInt(), r_noborder->asInt()))
@@ -1039,6 +1114,7 @@ void GLimp_Init( bool )
 
 	// Try again, this time in a platform specific "safe mode"
 	ri.Sys_GLimpSafeInit( );
+	ri.Sys_ChooseGraphicsCard( "" );
 
 	if(GLimp_StartDriverAndSetMode(r_mode->asInt(), r_fullscreen->asInt(), false))
 		goto success;
