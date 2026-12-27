@@ -72,7 +72,12 @@ qhandle_t R_RegisterMD3(const char *name, model_t *mod)
 
 		size = ri.FS_ReadFile( namebuf, &buf.v );
 		if(!buf.u)
+		{
+			// the most detailed level is optional, it can be in an HD pack
+			if(numLoaded)
+				break;
 			continue;
+		}
 		
 		ident = LittleLong(* buf.u);
 		if (ident == MD3_IDENT)

@@ -2,21 +2,31 @@
 #include "../cg_casings.h"
 #include "../cg_wind.h"
 #include <algorithm>
+#include <ranges>
+#include <string>
 
 constexpr int MAX_TEAM_SKIN_MODELS = 2048;
 
 static qhandle_t cg_teamSkins[2][MAX_TEAM_SKIN_MODELS];
 
+// true if any detail level of the model exists, the most detailed one can be in an HD pack
+static bool modelExists( const char *name )
+{
+	const std::string file = name;
+	const std::string base = file.substr( 0, file.rfind( '.' ) );
+	return OpenFile( name, FS_READ ) || std::ranges::any_of( std::views::iota( 1, MD3_MAX_LODS ),
+		[&]( int level ) { return static_cast<bool>( OpenFile( ( base + "_" + std::to_string( level ) + ".md3" ).c_str(), FS_READ ) ); } );
+}
+
 qhandle_t CGame::registerVehiclePart( const char *name, bool expected )
 {
 	fileHandle_t f;
 
-	if( FileSystem::fOpenFileByMode( name, &f, FS_READ ) < 0 ) {
+	if( !modelExists( name ) ) {
 		if( expected )
 			CGame::printf( "MFQ3 Warning: Unable to load model '%s'\n", name );
 		return 0;
 	}
-	FileSystem::fCloseFile( f );
 	qhandle_t model = refExport.RegisterModel( name );
 	if( model > 0 && model < MAX_TEAM_SKIN_MODELS ) {
 		char skin[128];
