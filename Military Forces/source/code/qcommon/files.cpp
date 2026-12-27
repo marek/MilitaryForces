@@ -611,7 +611,7 @@ FileSystem::remove
 void FileSystem::remove( const char *osPath ) {
 	FileSystem::checkFilenameIsMutable( osPath, __func__ );
 
-	remove( osPath );
+	::remove( osPath );
 }
 
 /*
@@ -623,8 +623,8 @@ FileSystem::remove_HomeData
 void FileSystem::remove_HomeData( const char *homePath ) {
 	FileSystem::checkFilenameIsMutable( homePath, __func__ );
 
-	remove( FileSystem::buildOSPath( fs_homedatapath->asString(),
-			fs_gamedir, homePath ) );
+	::remove( FileSystem::buildOSPath( fs_homedatapath->asString(),
+			BASEGAME, homePath ) );
 }
 
 /*
@@ -3322,6 +3322,7 @@ void FileSystem::startup( const char *gameName )
 	Common::printf( "----- FS_Startup -----\n" );
 
 	fs_packFiles = 0;
+	fs_refusedPak.clear();
 
 	fs_debug = CvarSystem::get( "fs_debug", "0", 0 );
 	fs_hqTextures = CvarSystem::get( "fs_hqTextures", "0", CVAR_ARCHIVE|CVAR_LATCH );
@@ -4090,13 +4091,8 @@ void FileSystem::initFilesystem( ) {
 	// busted and error out now, rather than getting an unreadable
 	// graphics screen when the font fails to load
 	if ( FileSystem::readFile( "default.cfg", nullptr ) <= 0 ) {
-		Common::error( ERR_FATAL, "Couldn't load default.cfg" );
+		Common::error( ERR_FATAL, "Couldn't load default.cfg%s", fs_refusedPak.c_str() );
 	}
-
-	Q_strncpyz(lastValidBase, fs_basepath->asString(), sizeof(lastValidBase));
-	Q_strncpyz(lastValidComBaseGame, com_basegame->asString(), sizeof(lastValidComBaseGame));
-	Q_strncpyz(lastValidFsBaseGame, fs_basegame->asString(), sizeof(lastValidFsBaseGame));
-	Q_strncpyz(lastValidGame, fs_gamedirvar->asString(), sizeof(lastValidGame));
 }
 
 
@@ -4106,8 +4102,6 @@ FileSystem::restart
 ================
 */
 void FileSystem::restart( int checksumFeed ) {
-	const char *lastGameDir;
-
 	// free anything we currently have loaded
 	FileSystem::shutdown(false);
 
@@ -4144,26 +4138,8 @@ void FileSystem::restart( int checksumFeed ) {
 			Common::error( ERR_DROP, "Invalid game folder" );
 			return;
 		}
-		Common::error( ERR_FATAL, "Couldn't load default.cfg" );
+		Common::error( ERR_FATAL, "Couldn't load default.cfg%s", fs_refusedPak.c_str() );
 	}
-
-	lastGameDir = ( lastValidGame[0] ) ? lastValidGame : lastValidComBaseGame;
-
-	if ( Q_stricmp( FileSystem::getCurrentGameDir(), lastGameDir ) ) {
-		System::removePIDFile( lastGameDir );
-		System::initPIDFile( FileSystem::getCurrentGameDir() );
-
-		// skip the q3config.cfg if "safe" is on the command line
-		if ( !Common::safeMode() ) {
-			CommandBuffer::addText ("exec " Q3CONFIG_CFG "\n");
-		}
-	}
-
-	Q_strncpyz(lastValidBase, fs_basepath->asString(), sizeof(lastValidBase));
-	Q_strncpyz(lastValidComBaseGame, com_basegame->asString(), sizeof(lastValidComBaseGame));
-	Q_strncpyz(lastValidFsBaseGame, fs_basegame->asString(), sizeof(lastValidFsBaseGame));
-	Q_strncpyz(lastValidGame, fs_gamedirvar->asString(), sizeof(lastValidGame));
-
 }
 
 /*

@@ -582,7 +582,7 @@ static void CM_TraceThroughBrush( traceWork_t *tw, cbrush_t *brush ) {
 		// and the earliest time the trace crosses a plane towards the exterior
 		//
 #if CM_SIMD
-		// distances of start and end to four side planes at a time, in the same order of operations as the plain code
+		// start and end distances to four side planes at once, same order of operations as the plain code
 		float distStart[4], distEnd[4];
 		const bool packed = brush->planeBlocks != nullptr;
 		const Float4 startX = Float4::splat( tw->start[0] ), startY = Float4::splat( tw->start[1] ), startZ = Float4::splat( tw->start[2] );
@@ -1116,7 +1116,7 @@ static void CM_TraceThroughTree( traceWork_t *tw, int num, float p1f, float p2f,
 		if ( tw->isPoint ) {
 			offset = 0;
 		} else {
-			// the box's real reach along the plane normal (was a flat 2048, which walked both sides of every angled split)
+			// how far the box reaches along the plane normal, a larger value visits both sides of too many planes
 			offset = fabs( tw->extents[0] * plane->normal[0] ) +
 				fabs( tw->extents[1] * plane->normal[1] ) +
 				fabs( tw->extents[2] * plane->normal[2] );
@@ -1196,7 +1196,7 @@ static void CM_TraceThroughTree( traceWork_t *tw, int num, float p1f, float p2f,
 CM_Trace
 ==================
 */
-static void CM_Trace( trace_t *results, const vec3_t start, const vec3_t end, vec3_t mins, vec3_t maxs,
+static void CM_Trace( trace_t *results, const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_t maxs,
 						  clipHandle_t model, const vec3_t origin, int brushmask, int capsule, sphere_t *sphere ) {
 	int			i;
 	traceWork_t	tw;
@@ -1415,7 +1415,7 @@ CollisionModel::boxTrace
 ==================
 */
 void CollisionModel::boxTrace( trace_t *results, const vec3_t start, const vec3_t end,
-						  vec3_t mins, vec3_t maxs,
+						  const vec3_t mins, const vec3_t maxs,
 						  clipHandle_t model, int brushmask, int capsule ) {
 	CM_Trace( results, start, end, mins, maxs, model, vec3_origin, brushmask, capsule, nullptr );
 }
@@ -1429,7 +1429,7 @@ rotating entities
 ==================
 */
 void CollisionModel::transformedBoxTrace( trace_t *results, const vec3_t start, const vec3_t end,
-						  vec3_t mins, vec3_t maxs,
+						  const vec3_t mins, const vec3_t maxs,
 						  clipHandle_t model, int brushmask,
 						  const vec3_t origin, const vec3_t angles, int capsule ) {
 	trace_t		trace;

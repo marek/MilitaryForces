@@ -1,10 +1,7 @@
 #!/bin/bash
 # build-deps.sh <x86_64|arm64>
-# Builds SDL2, FreeType and OpenAL Soft from source as shared libraries into deps/<arch>. The game build copies them
-# next to its executable, so the game needs nothing but the C library and the system's OpenGL. SDL2 and OpenAL Soft
-# open their video and audio backends (X11, Wayland, PulseAudio, PipeWire, ALSA) at run time, so the headers for
-# those are needed here but the libraries are not needed by the players. Sources are downloaded to a temporary
-# folder and removed afterwards.
+# Builds SDL2, FreeType and OpenAL Soft (shared) into deps/<arch>
+# Needs the X11, Wayland, PulseAudio, PipeWire and ALSA headers, the libraries are loaded at run time
 set -e
 ARCH=${1:?usage: build-deps.sh <x86_64|arm64>}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -15,7 +12,7 @@ SDL=2.32.8
 FT=2.13.3
 AL=1.24.3
 JOBS=$(nproc)
-# the C++ runtime goes into OpenAL Soft itself, so it does not ask for a newer libstdc++ than the player has
+# static C++ runtime, players may have an older libstdc++
 COMMON=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$OUT" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=ON
 	"-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc")
 cd "$WORK"
@@ -23,6 +20,15 @@ curl -fsSL -o sdl.tar.gz https://github.com/libsdl-org/SDL/releases/download/rel
 curl -fsSL -o ft.tar.gz https://download.savannah.gnu.org/releases/freetype/freetype-$FT.tar.gz
 curl -fsSL -o al.tar.gz https://github.com/kcat/openal-soft/archive/refs/tags/$AL.tar.gz
 tar xzf sdl.tar.gz; tar xzf ft.tar.gz; tar xzf al.tar.gz
+# packaged by cmake/package.cmake
+licence() {	# <library> <its source folder> [<more files>]
+	mkdir -p "$OUT/share/licenses/$1"
+	find "$2" -maxdepth 1 -type f \( -iname "COPYING*" -o -iname "LICENSE*" -o -iname "BSD-*" \) -exec cp {} "$OUT/share/licenses/$1/" \;
+	[ $# -lt 3 ] || cp "${@:3}" "$OUT/share/licenses/$1/"
+}
+licence SDL2 SDL2-$SDL
+licence freetype freetype-$FT freetype-$FT/docs/FTL.TXT freetype-$FT/docs/GPLv2.TXT
+licence openal-soft openal-soft-$AL
 
 cmake -S SDL2-$SDL -B sdl-build "${COMMON[@]}" -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF > sdl.log 2>&1 || { tail -30 sdl.log; exit 1; }
 cmake --build sdl-build -j$JOBS >> sdl.log 2>&1 || { tail -30 sdl.log; exit 1; }
@@ -42,6 +48,7 @@ cmake -S openal-soft-$AL -B al-build "${COMMON[@]}" -DLIBTYPE=SHARED -DALSOFT_UT
 	-DALSOFT_INSTALL_EXAMPLES=OFF -DALSOFT_INSTALL_UTILS=OFF -DALSOFT_EMBED_HRTF_DATA=ON > al.log 2>&1 || { tail -30 al.log; exit 1; }
 cmake --build al-build -j$JOBS >> al.log 2>&1 || { tail -30 al.log; exit 1; }
 cmake --install al-build >> al.log 2>&1
+
 
 for LIB in libSDL2-2.0.so.0 libfreetype.so.6 libopenal.so.1; do
 	echo "$LIB:"; readelf -d "$OUT/lib/$LIB" | grep NEEDED

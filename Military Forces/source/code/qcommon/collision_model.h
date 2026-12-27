@@ -14,8 +14,8 @@ public:
 	static char *entityString ();
 	static int pointContents( const vec3_t p, clipHandle_t model );
 	static int transformedPointContents( const vec3_t p, clipHandle_t model, const vec3_t origin, const vec3_t angles );
-	static void boxTrace ( trace_t *results, const vec3_t start, const vec3_t end, vec3_t mins, vec3_t maxs, clipHandle_t model, int brushmask, int capsule );
-	static void transformedBoxTrace( trace_t *results, const vec3_t start, const vec3_t end, vec3_t mins, vec3_t maxs, clipHandle_t model, int brushmask, const vec3_t origin, const vec3_t angles, int capsule );
+	static void boxTrace ( trace_t *results, const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_t maxs, clipHandle_t model, int brushmask, int capsule );
+	static void transformedBoxTrace( trace_t *results, const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_t maxs, clipHandle_t model, int brushmask, const vec3_t origin, const vec3_t angles, int capsule );
 	static byte *clusterPVS (int cluster);
 	static int pointLeafnum( const vec3_t p );
 	static int boxLeafnums( const vec3_t mins, const vec3_t maxs, int *list, int listsize, int *lastLeaf );

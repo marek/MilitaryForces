@@ -1707,8 +1707,9 @@ public:
 	static const char *placeString( int rank );
 	static void addPacketEntities( );
 	static void adjustPositionForMover( const vec3_t in, int moverNum, int fromTime, int toTime, vec3_t out );
-	static void positionEntityOnTag( refEntity_t *entity, const refEntity_t *parent, qhandle_t parentModel, char *tagName );
-	static void positionRotatedEntityOnTag( refEntity_t *entity, const refEntity_t *parent, qhandle_t parentModel, char *tagName );
+	static void positionEntityOnTag( refEntity_t *entity, const refEntity_t *parent, qhandle_t parentModel, const char *tagName );
+	static void positionRotatedEntityOnTag( refEntity_t *entity, const refEntity_t *parent, qhandle_t parentModel, const char *tagName );
+	static void hangFromCanopy( float yaw, vec3_t axis[3], float share = 1.0f );
 	static void nextWeapon_f( );
 	static void prevWeapon_f( );
 	static void weapon_f( );

@@ -87,6 +87,17 @@ foreach(RENDERER IN LISTS MF_RENDERERS)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:${RENDERER}> $<TARGET_FILE_DIR:${CLIENT_NAME}>)
 endforeach()
 
+# copy FreeType and other DLLs next to the executable
+if(MINGW)
+    get_filename_component(MF_COMPILER_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    foreach(RENDERER IN LISTS MF_RENDERERS)
+        add_custom_command(TARGET ${RENDERER} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -DBINARY=$<TARGET_FILE:${RENDERER}> -DFOLDER=$<TARGET_FILE_DIR:${CLIENT_NAME}> -DSEARCH=${MF_COMPILER_BIN} -DOBJDUMP=${CMAKE_OBJDUMP}
+                -P ${CMAKE_SOURCE_DIR}/cmake/utils/bundle_dlls.cmake
+            VERBATIM)
+    endforeach()
+endif()
+
 # (after the renderer copies above, so what is signed is what stays in the bundle)
 # An ad-hoc signature gives the app bundle a stable identity, so macOS remembers permissions (microphone)
 # for a given build instead of asking at every launch. A real signing identity can be set with MF_SIGN_IDENTITY.

@@ -920,22 +920,33 @@ void R_ExportCubemaps_f()
 /*
 ==================
 RB_TakeVideoFrameCmd
+
+Done at the end of the frame, the back buffer still holds an older one.
 ==================
 */
+static videoFrameCommand_t wantedVideoFrame;
+static bool videoFrameWanted = false;
+
 const void *RB_TakeVideoFrameCmd( const void *data )
 {
-	const videoFrameCommand_t	*cmd;
+	const videoFrameCommand_t *cmd = static_cast<const videoFrameCommand_t *>(data);
+	wantedVideoFrame = *cmd;
+	videoFrameWanted = true;
+	return reinterpret_cast<const void *>(cmd + 1);
+}
+
+void RB_WriteVideoFrame( )
+{
+	const videoFrameCommand_t	*cmd = &wantedVideoFrame;
 	byte				*cBuf;
 	size_t				memcount, bytesPerPixel, linelen, avilinelen;
 	int				padwidth, avipadwidth, padlen, avipadlen;
 	int				yin, xin, xout;
 	GLint packAlign, format;
 
-	// finish any 2D drawing if needed
-	if(tess.numIndexes)
-		RB_EndSurface();
-
-	cmd = static_cast<const videoFrameCommand_t *>(data);
+	if( !videoFrameWanted )
+		return;
+	videoFrameWanted = false;
 	
 	// OpenGL ES is only required to support reading GL_RGBA
 	if (qglesMajorVersion >= 1) {

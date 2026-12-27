@@ -22,8 +22,11 @@ else()
     foreach(RENDERER IN LISTS MF_RENDERERS)
         install(PROGRAMS $<TARGET_FILE:${RENDERER}> DESTINATION .)
     endforeach()
-    if(WIN32 AND TARGET SDL2::SDL2)
-        install(PROGRAMS $<TARGET_FILE:SDL2::SDL2> DESTINATION .)
+    # not recursive, cpack also builds its package below this folder
+    if(WIN32)
+        install(CODE "file(GLOB MF_DLLS \"$<TARGET_FILE_DIR:${CLIENT_NAME}>/*.dll\")
+            list(FILTER MF_DLLS EXCLUDE REGEX \"/renderer_[^/]*$\")
+            file(INSTALL \${MF_DLLS} DESTINATION \"\${CMAKE_INSTALL_PREFIX}\" TYPE PROGRAM)")
     endif()
     foreach(LIB IN LISTS MF_BUNDLED_LIBS)
         install(PROGRAMS $<TARGET_FILE_DIR:${CLIENT_NAME}>/${LIB} DESTINATION .)
@@ -34,6 +37,33 @@ install(PROGRAMS $<TARGET_FILE:${DEDICATED_NAME}> DESTINATION .)
 # paks that may not be distributed (q3_*) never go into a package, even when they were built locally
 install(DIRECTORY ${MF_DATA_DIR}/ DESTINATION mfdata OPTIONAL
     FILES_MATCHING PATTERN "*.pk3" PATTERN "q3_*" EXCLUDE)
+# licences for the code, art and libraries
+install(FILES ${CMAKE_SOURCE_DIR}/COPYING.txt DESTINATION .)
+install(FILES ${MF_DATA_DIR}/LICENSE-ART.txt DESTINATION . OPTIONAL)
+foreach(LIB libogg-1.3.6 libvorbis-1.3.7)
+    install(FILES ${SOURCE_DIR}/thirdparty/${LIB}/COPYING DESTINATION licenses/${LIB})
+endforeach()
+install(FILES ${SOURCE_DIR}/thirdparty/jpeg-9f/README DESTINATION licenses/jpeg-9f)
+install(FILES ${SOURCE_DIR}/thirdparty/opus-1.5.2/include/opus.h DESTINATION licenses/opus-1.5.2)     # its licence is at the top
+foreach(PREFIX IN LISTS CMAKE_PREFIX_PATH)
+    install(DIRECTORY ${PREFIX}/share/licenses/ DESTINATION licenses OPTIONAL)
+endforeach()
+if(MINGW)
+    foreach(LIB brotli bzip2 freetype gettext-runtime glib2 graphite2 harfbuzz libgcc libiconv libpng libwinpthread pcre2 zlib)
+        install(DIRECTORY ${MF_COMPILER_BIN}/../share/licenses/${LIB} DESTINATION licenses OPTIONAL)
+    endforeach()
+endif()
+
+# do not package encrypted pk3s if this build cannot read them
+if(NOT MF_SEALED_PACKS)
+    file(GLOB MF_OUR_PAKS "${MF_DATA_DIR}/mf_*.pk3" "${MF_DATA_DIR}/mk_*.pk3")
+    foreach(MF_PAK IN LISTS MF_OUR_PAKS)
+        file(READ "${MF_PAK}" MF_PAK_MAGIC LIMIT 8 HEX)
+        if(MF_PAK_MAGIC STREQUAL "4d465345414c4544")        # "MFSEALED"
+            message(FATAL_ERROR "${MF_PAK} is sealed and this build cannot read it: it needs USE_SEALED_PACKS")
+        endif()
+    endforeach()
+endif()
 
 # Linux also gets a .deb: everything in /opt/militaryforces, and symlinks to it for the commands in /usr/bin and the
 # entry in the applications menu; those only go into the .deb, the .zip runs from its own folder

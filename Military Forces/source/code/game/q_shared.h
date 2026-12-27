@@ -26,7 +26,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // q_shared.h -- included first by ALL program modules.
 // A user mod should never modify this file
 
-#ifdef STANDALONE
   #define PRODUCT_NAME				"Military Forces"
   #define BASEGAME					"mfdata"
   #define CLIENT_WINDOW_TITLE		"Military Forces"
@@ -39,20 +38,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
   #define GAMENAME_FOR_MASTER		"MilitaryForces"	// must NOT contain whitespace
   #define CONFIG_PREFIX			"mfconfig"
   #define MASTER_SERVER_NAME		"dpmaster.deathmask.net"
-#else
-  #define PRODUCT_NAME				"ioq3"
-  #define BASEGAME					"baseq3"
-  #define CLIENT_WINDOW_TITLE		"ioquake3"
-  #define CLIENT_WINDOW_MIN_TITLE	"ioq3"
-  #define HOMEPATH_NAME_UNIX_LEGACY	".q3a"
-  #define HOMEPATH_NAME				"Quake3"
-  #define GAMENAME_FOR_MASTER		"Quake3Arena"
-  #define CINEMATICS_LOGO		"idlogo.RoQ"
-  #define CINEMATICS_INTRO		"intro.RoQ"
-  #define LEGACY_PROTOCOL
-  #define PROTOCOL_HANDLER		"quake3"
-  #define CONFIG_PREFIX			"q3config"
-#endif
 
 // Heartbeat for dpmaster protocol. You shouldn't change this unless you know what you're doing
 #define HEARTBEAT_FOR_MASTER		"DarkPlaces"
@@ -62,7 +47,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define LEGACY_MASTER_GAMENAME		"Quake3Arena"
 #define LEGACY_HEARTBEAT_FOR_MASTER	"QuakeArena-1"
 
-#define BASETA				"missionpack"
 
 #ifndef PRODUCT_VERSION
   #define PRODUCT_VERSION "25.0.0"
@@ -137,30 +121,6 @@ inline constexpr int MAX_MASTER_SERVERS = 5; // number of supported master serve
 #define Q_EXPORT extern "C"
 #endif
 
-/**********************************************************************
-  VM Considerations
-
-  The VM can not use the standard system headers because we aren't really
-  using the compiler they were meant for.  We use bg_lib.h which contains
-  prototypes for the functions we define for our own use in bg_lib.c.
-
-  When writing mods, please add needed headers HERE, do not start including
-  stuff like <stdio.h> in the various .c files that make up each of the VMs
-  since you will be including system headers files can will have issues.
-
-  Remember, if you use a C library function that is not defined in bg_lib.c,
-  you will have to add your own version for support in the VM.
-
- **********************************************************************/
-
-#ifdef Q3_VM
-
-#include "../game/bg_lib.h"
-
-typedef int intptr_t;
-
-#else
-
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -189,9 +149,6 @@ typedef int intptr_t;
 #else
   #define Q_vsnprintf vsnprintf
 #endif
-
-#endif
-
 
 #include "q_platform.h"
 
@@ -500,14 +457,6 @@ int Q_isnan(float x);
 
   #define Q_ftol qftolsse
   #define Q_SnapVector qsnapvectorsse
-#elif id386
-  extern "C" long QDECL qftolx87(float f);
-  extern "C" long QDECL qftolsse(float f);
-  extern "C" void QDECL qsnapvectorx87(vec3_t vec);
-  extern "C" void QDECL qsnapvectorsse(vec3_t vec);
-
-  extern long (QDECL *Q_ftol)(float f);
-  extern void (QDECL *Q_SnapVector)(vec3_t vec);
 #else
   // Q_ftol must expand to a function name so the pluggable renderer can take
   // its address
@@ -537,34 +486,8 @@ int Q_isnan(float x);
 #endif
 */
 
-#if idppc
-
-static ID_INLINE float Q_rsqrt( float number ) {
-		float x = 0.5f * number;
-                float y;
-#ifdef __GNUC__            
-                asm("frsqrte %0,%1" : "=f" (y) : "f" (number));
-#else
-		y = __frsqrte( number );
-#endif
-		return y * (1.5f - (x * y * y));
-	}
-
-#ifdef __GNUC__            
-static ID_INLINE float Q_fabs(float x) {
-    float abs_x;
-    
-    asm("fabs %0,%1" : "=f" (abs_x) : "f" (x));
-    return abs_x;
-}
-#else
-#define Q_fabs __fabsf
-#endif
-
-#else
 float Q_fabs( float f );
 float Q_rsqrt( float f );		// reciprocal square root
-#endif
 
 #define SQRTFAST( x ) ( (x) * Q_rsqrt( x ) )
 
@@ -595,17 +518,6 @@ void ByteToDir( int b, vec3_t dir );
 
 #endif
 
-#ifdef Q3_VM
-#ifdef VectorCopy
-#undef VectorCopy
-// this is a little hack to get more efficient copies in our interpreter
-struct vec3struct_t {
-	float	v[3];
-};
-#define VectorCopy(a,b)	(*(vec3struct_t *)b=*(vec3struct_t *)a)
-#endif
-#endif
-
 #define VectorClear(a)			((a)[0]=(a)[1]=(a)[2]=0)
 #define VectorNegate(a,b)		((b)[0]=-(a)[0],(b)[1]=-(a)[1],(b)[2]=-(a)[2])
 #define VectorSet(v, x, y, z)	((v)[0]=(x), (v)[1]=(y), (v)[2]=(z))
@@ -634,7 +546,6 @@ float RadiusFromBounds( const vec3_t mins, const vec3_t maxs );
 void ClearBounds( vec3_t mins, vec3_t maxs );
 void AddPointToBounds( const vec3_t v, vec3_t mins, vec3_t maxs );
 
-#if !defined( Q3_VM ) || ( defined( Q3_VM ) && defined( __Q3_VM_MATH ) )
 static ID_INLINE int VectorCompare( const vec3_t v1, const vec3_t v2 ) {
 	if (v1[0] != v2[0] || v1[1] != v2[1] || v1[2] != v2[2]) {
 		return 0;
@@ -689,25 +600,6 @@ static ID_INLINE void CrossProduct( const vec3_t v1, const vec3_t v2, vec3_t cro
 	cross[2] = v1[0]*v2[1] - v1[1]*v2[0];
 }
 
-#else
-int VectorCompare( const vec3_t v1, const vec3_t v2 );
-
-vec_t VectorLength( const vec3_t v );
-
-vec_t VectorLengthSquared( const vec3_t v );
-
-vec_t Distance( const vec3_t p1, const vec3_t p2 );
-
-vec_t DistanceSquared( const vec3_t p1, const vec3_t p2 );
-
-void VectorNormalizeFast( vec3_t v );
-
-void VectorInverse( vec3_t v );
-
-void CrossProduct( const vec3_t v1, const vec3_t v2, vec3_t cross );
-
-#endif
-
 vec_t VectorNormalize (vec3_t v);		// returns vector length
 vec_t VectorNormalize2( const vec3_t v, vec3_t out );
 void Vector4Scale( const vec4_t in, vec_t scale, vec4_t out );
@@ -731,7 +623,7 @@ void QuatToAngles( const quat_t q, vec3_t angles );
 void QuatInterpolate( const quat_t from, const quat_t to, float frac, quat_t out );
 
 void AxisClear( vec3_t axis[3] );
-void AxisCopy( vec3_t in[3], vec3_t out[3] );
+void AxisCopy( const vec3_t in[3], vec3_t out[3] );
 
 void SetPlaneSignbits( struct cplane_s *out );
 int BoxOnPlaneSide (vec3_t emins, vec3_t emaxs, struct cplane_s *plane);
@@ -820,6 +712,9 @@ void	COM_BeginParseSession( const char *name );
 int		COM_GetCurrentParseLine( );
 char	*COM_Parse( char **data_p );
 char	*COM_ParseExt( char **data_p, bool allowLineBreak );
+// does not change the text
+inline const char *COM_Parse( const char **data_p ) { return COM_Parse( const_cast<char **>( data_p ) ); }
+inline const char *COM_ParseExt( const char **data_p, bool allowLineBreak ) { return COM_ParseExt( const_cast<char **>( data_p ), allowLineBreak ); }
 int		COM_Compress( char *data_p );
 void	COM_ParseError( char *format, ... ) Q_PRINTF_FUNC(1, 2);
 void	COM_ParseWarning( char *format, ... ) Q_PRINTF_FUNC(1, 2);
@@ -1002,14 +897,14 @@ public:
 	float		asFloat() const { return value_; }			// atof( string )
 	bool		asBool() const { return integer_ != 0; }
 	const char	*asString() const { return string_; }
-	// changes the number only, not the string, for code that masks a setting for a moment
+	// changes only the number and not the string, for code that overrides a setting for a short time
 	void		overrideInt( int value ) { integer_ = value; }
 
 	const char	*name() const { return name_; }
 	const char	*resetString() const { return resetString_; }
-	const char	*latchedString() const { return latchedString_; }	// null unless a latched change is waiting
+	const char	*latchedString() const { return latchedString_; }	// null = no latched change is waiting
 	int			flags() const { return flags_; }
-	// set each time the value changes; whoever acts on a change clears it
+	// set at each change of the value. The code that reacts to the change clears it
 	bool		modified() const { return modified_; }
 	void		setModified( bool modified ) { modified_ = modified; }
 	int			modificationCount() const { return modificationCount_; }
@@ -1183,7 +1078,7 @@ inline constexpr int SNAPFLAG_ENTITY_RESET = 8;
 //
 // per-level limits
 //
-inline constexpr int MAX_CLIENTS = 64; // absolute limit
+inline constexpr int MAX_CLIENTS = 257; // one more than the player limit, because clients are numbered from 1
 inline constexpr int MAX_LOCATIONS = 64;
 
 inline constexpr int GENTITYNUM_BITS = 12;
@@ -1211,7 +1106,7 @@ inline constexpr int CS_SYSTEMINFO = 1; // an info string for server system to c
 
 inline constexpr int RESERVED_CONFIGSTRINGS = 2; // game can't modify below this, only the system can
 
-inline constexpr int MAX_GAMESTATE_CHARS = 16000;
+inline constexpr int MAX_GAMESTATE_CHARS = 65536; // must fit the strings of all players
 struct gameState_t {
 	int			stringOffsets[MAX_CONFIGSTRINGS];
 	char		stringData[MAX_GAMESTATE_CHARS];
@@ -1483,7 +1378,7 @@ enum class trType_t {
 	TR_SINE,					// value = base + sin( time / duration ) * delta
 	TR_GRAVITY,
 	TR_GRAVITY_10,
-	TR_ACCEL
+	TR_ACCEL					// see bg_missileflight.h
 };
 
 using enum trType_t;
@@ -1661,8 +1556,6 @@ inline constexpr int SAY_ALL = 0;
 inline constexpr int SAY_TEAM = 1;
 inline constexpr int SAY_TELL = 2;
 
-inline constexpr int CDKEY_LEN = 16;
-inline constexpr int CDCHKSUM_LEN = 2;
 
 
 template<typename A, typename B, typename W> constexpr auto LERP( A a, B b, W w ) { return a * ( 1.0f - w ) + b * w; }

@@ -1479,6 +1479,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 	}
 
 	RB_PresentToScreen();
+	RB_WriteVideoFrame();
 
 	if ( !glState.finishCalled ) {
 		qglFinish();

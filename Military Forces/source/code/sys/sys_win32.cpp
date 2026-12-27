@@ -83,6 +83,72 @@ void Sys_SetFloatEnv(void)
 	_controlfp(FPUCW, FPUCWMASK);
 }
 
+// Windows can block Documents even with full rights, so write a test file
+static bool Sys_CanWriteIn( const char *folder )
+{
+	char path[ MAX_OSPATH ];
+	Q_strncpyz( path, folder, sizeof(path) );
+	if( char *last = strrchr( path, PATH_SEP ) )
+	{
+		*last = 0;
+		CreateDirectoryA( path, NULL );
+	}
+	CreateDirectoryA( folder, NULL );
+
+	Com_sprintf( path, sizeof(path), "%s%cwrite.tmp", folder, PATH_SEP );
+	const HANDLE file = CreateFileA( path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL );
+	if( file == INVALID_HANDLE_VALUE )
+		return false;
+	CloseHandle( file );
+	return true;
+}
+
+// only the player can allow this in Windows
+// true = we can write now
+static bool Sys_AskForDocuments( const char *folder, const char *instead )
+{
+#ifdef DEDICATED
+	(void)folder; (void)instead;
+	return false;
+#else
+	char declined[ MAX_OSPATH ];
+	Com_sprintf( declined, sizeof(declined), "%s%cplay-without-documents.txt", instead, PATH_SEP );
+	if( GetFileAttributesA( declined ) != INVALID_FILE_ATTRIBUTES )
+		return false;
+
+	char program[ MAX_OSPATH ] = { 0 };
+	GetModuleFileNameA( NULL, program, sizeof(program) - 1 );
+	char text[ 4 * MAX_OSPATH ];
+	Com_sprintf( text, sizeof(text),
+		"Windows is stopping Military Forces from saving your settings in\n%s\n\n"
+		"To allow it, open Windows Security, choose \"Allow an app through Controlled folder access\" and add\n%s\n\n"
+		"Yes: open Windows Security now\n"
+		"No: play without it. Your settings are kept in\n%s", folder, program, instead );
+	if( MessageBoxA( NULL, text, "Military Forces", MB_YESNO | MB_ICONINFORMATION | MB_SETFOREGROUND ) == IDYES )
+	{
+		ShellExecuteA( NULL, "open", "windowsdefender://ransomwareprotection", NULL, NULL, SW_SHOWNORMAL );
+		while( MessageBoxA( NULL, "Choose Retry when Military Forces has been allowed.\n\nCancel plays without it this time.",
+			"Military Forces", MB_RETRYCANCEL | MB_ICONINFORMATION | MB_SETFOREGROUND ) == IDRETRY )
+		{
+			if( Sys_CanWriteIn( folder ) )
+				return true;
+		}
+		return false;
+	}
+
+	CreateDirectoryA( instead, NULL );
+	const HANDLE file = CreateFileA( declined, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
+	if( file != INVALID_HANDLE_VALUE )
+	{
+		const char note[] = "Settings are kept here because Windows guards Documents. Delete this file to be asked again.\r\n";
+		DWORD written;
+		WriteFile( file, note, sizeof(note) - 1, &written, NULL );
+		CloseHandle( file );
+	}
+	return false;
+#endif
+}
+
 /*
 ================
 Sys_DefaultHomePath
@@ -110,18 +176,34 @@ static char *Sys_DefaultHomePath( void )
 			return homePath;
 		}
 
-		// settings live in Documents\My Games; an existing folder in AppData from before keeps being used,
-		// and AppData is the fallback when there is no Documents folder
-		char legacy[ MAX_OSPATH ];
-		Com_sprintf(legacy, sizeof(legacy), "%s%c%s", szPath, PATH_SEP, HOMEPATH_NAME);
+		// use AppData if we can't write to Documents
+		char other[ MAX_OSPATH ];
+		Com_sprintf(other, sizeof(other), "%s%c%s", szPath, PATH_SEP, HOMEPATH_NAME);
+		Q_strncpyz( homePath, other, sizeof(homePath) );
+
+		// player picked a folder
+		if( CvarSystem::variableString( "fs_homepath" )[0] )
+			return homePath;
+
 		if( SUCCEEDED( SHGetFolderPathA( NULL, CSIDL_PERSONAL, NULL, 0, szDocuments ) ) )
 		{
-			Com_sprintf(homePath, sizeof(homePath), "%s%c%s", szDocuments, PATH_SEP, HOMEPATH_NAME_WINDOWS);
-			if( GetFileAttributesA( homePath ) == INVALID_FILE_ATTRIBUTES && GetFileAttributesA( legacy ) != INVALID_FILE_ATTRIBUTES )
-				Q_strncpyz( homePath, legacy, sizeof(homePath) );
+			char documents[ MAX_OSPATH ];
+			Com_sprintf(documents, sizeof(documents), "%s%c%s", szDocuments, PATH_SEP, HOMEPATH_NAME_WINDOWS);
+			const bool fresh = GetFileAttributesA( documents ) == INVALID_FILE_ATTRIBUTES;
+			if( Sys_CanWriteIn( documents ) || Sys_AskForDocuments( documents, other ) )
+			{
+				// can't move to another drive, keep the old folder
+				if( fresh && GetFileAttributesA( other ) != INVALID_FILE_ATTRIBUTES )
+				{
+					RemoveDirectoryA( documents );
+					if( !MoveFileExA( other, documents, 0 ) )
+						return homePath;
+				}
+				Q_strncpyz( homePath, documents, sizeof(homePath) );
+			}
+			else
+				Common::printf( "Windows does not let the game write in %s, settings go to %s\n", documents, other );
 		}
-		else
-			Q_strncpyz( homePath, legacy, sizeof(homePath) );
 	}
 
 	return homePath;
@@ -138,56 +220,7 @@ System::steamPath
 */
 char *System::steamPath( void )
 {
-#ifndef STANDALONE
-
-#define STEAMPATH_NAME "Quake 3 Arena"
-#define STEAMPATH_APPID "2200"
-
-	static char steamPath[ MAX_OSPATH ] = { 0 };
-
-	HKEY steamRegKey;
-	DWORD pathLen = MAX_OSPATH;
-	bool finishPath = false;
-
-	// Assuming Steam is a 32-bit app
-	if (!steamPath[0] && !RegOpenKeyEx(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Steam App "
-		STEAMPATH_APPID, 0, KEY_QUERY_VALUE | KEY_WOW64_32KEY, &steamRegKey))
-	{
-		pathLen = MAX_OSPATH;
-		if (RegQueryValueEx(steamRegKey, "InstallLocation", NULL, NULL, (LPBYTE)steamPath, &pathLen))
-			steamPath[0] = '\0';
-
-		RegCloseKey(steamRegKey);
-	}
-
-	if (!steamPath[0] && !RegOpenKeyEx(HKEY_CURRENT_USER, "Software\\Valve\\Steam", 0, KEY_QUERY_VALUE, &steamRegKey))
-	{
-		pathLen = MAX_OSPATH;
-		if (RegQueryValueEx(steamRegKey, "SteamPath", NULL, NULL, (LPBYTE)steamPath, &pathLen))
-			if (RegQueryValueEx(steamRegKey, "InstallPath", NULL, NULL, (LPBYTE)steamPath, &pathLen))
-				steamPath[0] = '\0';
-
-		if (steamPath[0])
-			finishPath = true;
-
-		RegCloseKey(steamRegKey);
-	}
-
-	if (steamPath[0])
-	{
-		if (pathLen == MAX_OSPATH)
-			pathLen--;
-
-		steamPath[pathLen] = '\0';
-
-		if (finishPath)
-			Q_strcat(steamPath, MAX_OSPATH, "\\SteamApps\\common\\" STEAMPATH_NAME );
-	}
-
-	return steamPath;
-#else
 	return "";
-#endif
 }
 
 /*
@@ -197,36 +230,7 @@ System::gogPath
 */
 char *System::gogPath( void )
 {
-#ifndef STANDALONE
-
-#define GOGPATH_ID "1441704920"
-
-	static char gogPath[ MAX_OSPATH ] = { 0 };
-
-	HKEY gogRegKey;
-	DWORD pathLen = MAX_OSPATH;
-
-	if (!gogPath[0] && !RegOpenKeyEx(HKEY_LOCAL_MACHINE, "SOFTWARE\\GOG.com\\Games\\" GOGPATH_ID, 0, KEY_QUERY_VALUE | KEY_WOW64_32KEY, &gogRegKey))
-	{
-		pathLen = MAX_OSPATH;
-		if (RegQueryValueEx(gogRegKey, "PATH", NULL, NULL, (LPBYTE)gogPath, &pathLen))
-			gogPath[0] = '\0';
-
-		RegCloseKey(gogRegKey);
-	}
-
-	if (gogPath[0])
-	{
-		if (pathLen == MAX_OSPATH)
-			pathLen--;
-
-		gogPath[pathLen] = '\0';
-	}
-
-	return gogPath;
-#else
 	return "";
-#endif
 }
 
 /*
@@ -236,31 +240,7 @@ System::microsoftStorePath
 */
 char* System::microsoftStorePath(void)
 {
-#ifndef STANDALONE
-
-#define MSSTORE_PATH "Quake 3"
-
-	static char microsoftStorePath[MAX_OSPATH] = { 0 };
-
-	if (!microsoftStorePath[0]) 
-	{
-		TCHAR szPath[MAX_PATH];
-
-		if( !SUCCEEDED( SHGetFolderPathA( NULL, CSIDL_PROGRAM_FILES,
-						NULL, 0, szPath ) ) )
-		{
-			Common::printf("Unable to detect CSIDL_PROGRAM_FILES\n");
-			return microsoftStorePath;
-		}
-
-		// default: C:\Program Files\ModifiableWindowsApps\Quake 3\EN
-		Com_sprintf(microsoftStorePath, sizeof(microsoftStorePath), "%s%cModifiableWindowsApps%c%s%cEN", szPath, PATH_SEP, PATH_SEP, MSSTORE_PATH, PATH_SEP);
-	}
-
-	return microsoftStorePath;
-#else
 	return "";
-#endif
 }
 
 /*
@@ -731,13 +711,14 @@ void System::sleepMsec( int msec )
 ==============
 Sys_ErrorDialog
 
-Display an error message
+Display an error message. Servers only print it, no one may be there to close a window
 ==============
 */
 void Sys_ErrorDialog( const char *error )
 {
 	System::print( va( "%s\n", error ) );
 
+#ifndef DEDICATED
 	if( System::dialog( DT_YES_NO, va( "%s. Copy console log to clipboard?", error ),
 			"Error" ) == DR_YES )
 	{
@@ -768,6 +749,7 @@ void Sys_ErrorDialog( const char *error )
 			CloseClipboard( );
 		}
 	}
+#endif
 }
 
 /*

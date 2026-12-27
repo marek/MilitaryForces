@@ -1,95 +1,159 @@
 name: build
 
-# Runs only when a v* tag is pushed or when started by hand from the Actions tab. Builds every platform, fetches
-# the game data (private repository, read-only deploy key in the ASSETS_DEPLOY_KEY secret), starts a server on a
-# map and keeps the packages; a v* tag also drafts a release from them.
+# Runs on v* tags or when started by hand, creates a draft release
+#
+# Secrets:
+#   ASSETS_DEPLOY_KEY   read-only deploy key for the assets repo
+#   PACK_KEY            key file for encrypted pk3s
+#
+# Without the secrets a manual run only packages the binaries, a tag fails
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      assets_ref:
+        description: Branch, tag or commit of the game data
+        default: master
+      with_data:
+        description: Put the game data into the packages
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
+  data:
+    name: game data
+    runs-on: ubuntu-24.04
+    outputs:
+      sealed: ${{ steps.seal.outputs.sealed }}
+    env:
+      WANTED: ${{ github.event_name == 'push' || inputs.with_data }}
+      HAVE_SECRETS: ${{ secrets.ASSETS_DEPLOY_KEY != '' && secrets.PACK_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v7
+        if: env.WANTED == 'true' && env.HAVE_SECRETS == 'true'
+        with:
+          repository: marek/MilitaryForcesAssets
+          ref: ${{ inputs.assets_ref || 'master' }}
+          ssh-key: ${{ secrets.ASSETS_DEPLOY_KEY }}
+          persist-credentials: false
+          path: assets
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+
+      - name: build and seal the paks
+        id: seal
+        env:
+          PACK_KEY: ${{ secrets.PACK_KEY }}
+        run: |
+          without() {
+            echo "sealed=false" >> "$GITHUB_OUTPUT"
+            [ "$GITHUB_EVENT_NAME" != push ] || { echo "::error::No release without the game data: $1"; exit 1; }
+            echo "::notice::The packages hold the programs alone: $1"
+            exit 0
+          }
+          [ "$WANTED" = true ] || without "not asked for"
+          [ "$HAVE_SECRETS" = true ] || without "ASSETS_DEPLOY_KEY or PACK_KEY is not set"
+          [ -f assets/tools/seal-paks.py ] || without "this version of it cannot be sealed"
+          pip install --quiet cryptography
+          export MF_PACK_KEY="$RUNNER_TEMP/mf_packs.key"
+          (umask 077; printf '%s\n' "$PACK_KEY" > "$MF_PACK_KEY")
+          python assets/build.py --release "$PWD/data/mfdata"
+          rm "$MF_PACK_KEY"
+          echo "sealed=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.seal.outputs.sealed == 'true'
+        with:
+          name: data
+          path: data
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  draft:
+    name: draft release
+    needs: data
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      release: ${{ steps.draft.outputs.release }}
+    steps:
+      - name: make the draft
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            release=$GITHUB_REF_NAME title="Military Forces $GITHUB_REF_NAME"
+          else
+            release=build-$GITHUB_RUN_NUMBER title="Test build $GITHUB_RUN_NUMBER (${GITHUB_SHA::8})"
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          if gh release view "$release" > /dev/null 2>&1; then
+            [ "$GITHUB_RUN_ATTEMPT" != 1 ] || { echo "::error::There is a release $release already: delete it first"; exit 1; }
+          else
+            gh release create "$release" --draft --target "$GITHUB_SHA" --title "$title" --notes "Not complete: the build is running or has failed."
+          fi
+
   build:
     name: ${{ matrix.platform }}
+    needs: [data, draft]
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.experimental }}
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { platform: darwin-arm, os: macos-15, arch: arm64, shell: bash, experimental: false }
-          - { platform: darwin-x86, os: macos-15-intel, arch: x86_64, shell: bash, experimental: false }
-          # not built anywhere yet: reported, but they do not fail the run
-          - { platform: linux-x86, os: ubuntu-24.04, arch: x86_64, shell: bash, experimental: true }
-          - { platform: linux-arm, os: ubuntu-24.04-arm, arch: arm64, shell: bash, experimental: true }
-          - { platform: windows, os: windows-latest, shell: 'msys2 {0}', experimental: true }
+          - { platform: darwin-arm, os: macos-15, arch: arm64, deps: macos, shell: bash }
+          - { platform: darwin-x86, os: macos-15-intel, arch: x86_64, deps: macos, shell: bash }
+          - { platform: linux-x86, os: ubuntu-24.04, arch: x86_64, deps: linux, shell: bash }
+          - { platform: linux-arm, os: ubuntu-24.04-arm, arch: arm64, deps: linux, shell: bash }
+          - { platform: windows, os: windows-latest, arch: x86_64, deps: windows, shell: 'msys2 {0}' }
     env:
-      WITH_ASSETS: ${{ secrets.ASSETS_DEPLOY_KEY != '' }}
+      WITH_DATA: ${{ needs.data.outputs.sealed }}
     defaults:
       run:
         shell: ${{ matrix.shell }}
-        working-directory: MilitaryForces
     steps:
-      # same layout as the workspace: MilitaryForces/ and assets/ side by side
       - uses: actions/checkout@v7
         with:
-          path: MilitaryForces
+          persist-credentials: false
 
-      - name: game data
-        if: env.WITH_ASSETS == 'true'
-        uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        if: env.WITH_DATA == 'true'
         with:
-          repository: marek/MilitaryForcesAssets
-          ssh-key: ${{ secrets.ASSETS_DEPLOY_KEY }}
-          path: assets
+          name: data
+          path: data
 
-      - uses: actions/setup-python@v7
-        if: env.WITH_ASSETS == 'true'
-        with:
-          python-version: '3.x'
-
-      - name: build paks
-        if: env.WITH_ASSETS == 'true'
-        shell: bash
-        working-directory: assets
-        run: python build.py
-
-      # SDL2, FreeType and OpenAL Soft, built from source and shipped beside the game
       - name: libraries (cached)
-        if: runner.os != 'Windows'
         id: deps
         uses: actions/cache@v6
         with:
-          path: MilitaryForces/deps
-          key: deps-${{ matrix.platform }}-${{ hashFiles('MilitaryForces/misc/*/build-deps.sh') }}
+          path: deps
+          key: deps-${{ matrix.platform }}-${{ hashFiles(format('misc/{0}/build-deps.sh', matrix.deps)) }}
 
       - name: macOS tools
         if: runner.os == 'macOS'
-        run: brew install ninja
-
-      - name: macOS libraries
-        if: runner.os == 'macOS' && steps.deps.outputs.cache-hit != 'true'
-        run: misc/macos/build-deps.sh ${{ matrix.arch }}
+        run: brew list ninja >/dev/null 2>&1 || brew install ninja
 
       # the headers of the video and audio systems SDL2 and OpenAL Soft open at run time; the players need none of them
       - name: Linux packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build g++-14 libcurl4-openssl-dev libgl-dev libegl-dev \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev \
-            libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev \
-            libpulse-dev libasound2-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev
+          xargs sudo apt-get install -y < misc/linux/packages.txt
           echo "CC=gcc-14" >> "$GITHUB_ENV"
           echo "CXX=g++-14" >> "$GITHUB_ENV"
-
-      - name: Linux libraries
-        if: runner.os == 'Linux' && steps.deps.outputs.cache-hit != 'true'
-        run: misc/linux/build-deps.sh ${{ matrix.arch }}
 
       - name: Windows packages
         if: runner.os == 'Windows'
@@ -98,20 +162,32 @@ jobs:
           msystem: MINGW64
           update: true
           install: >-
-            mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-SDL2 mingw-w64-x86_64-freetype
+            diffutils mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-python mingw-w64-x86_64-SDL2 mingw-w64-x86_64-freetype
 
-      - name: configure
-        run: cmake --preset ${{ matrix.platform }}
+      - name: build the libraries
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: misc/${{ matrix.deps }}/build-deps.sh ${{ matrix.arch }}
 
-      - name: build
-        run: cmake --build --preset ${{ matrix.platform }}
+      - name: configure and build
+        env:
+          PACK_KEY: ${{ secrets.PACK_KEY }}
+        run: |
+          here=$(cygpath -m "$PWD" 2>/dev/null || pwd)
+          key=
+          if [ -n "$PACK_KEY" ]; then
+            key=$here/../mf_packs.key
+            (umask 077; printf '%s\n' "$PACK_KEY" > "$key")
+          fi
+          cmake --preset ${{ matrix.platform }} -DMF_DATA_DIR="$here/data/mfdata" -DMF_PACK_KEY="$key"
+          cmake --build --preset ${{ matrix.platform }}
 
       - name: server starts a map
-        if: env.WITH_ASSETS == 'true' && runner.os != 'Windows'
+        if: env.WITH_DATA == 'true'
         run: |
-          ./builds/${{ matrix.platform }}/MilitaryForcesDed +set fs_basepath "$PWD/../assets/build" \
-            +set fs_homepath "$RUNNER_TEMP/home" +set sv_pure 0 +map mfq3_atoll +wait 200 +quit > ded.log 2>&1 < /dev/null &
+          here=$(cygpath -m "$PWD" 2>/dev/null || pwd)
+          ./builds/${{ matrix.platform }}/MilitaryForcesDed +set fs_basepath "$here/data" \
+            +set fs_homepath "$here/home" +set sv_pure 0 +map mfq3_atoll +wait 200 +quit > ded.log 2>&1 < /dev/null &
           PID=$!
           for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 1; done
           if kill -0 $PID 2>/dev/null; then kill -KILL $PID; echo "server did not quit"; tail -20 ded.log; exit 1; fi
@@ -121,37 +197,45 @@ jobs:
       - name: package
         run: cpack --preset ${{ matrix.platform }}
 
-      - name: keep packages
-        uses: actions/upload-artifact@v7
-        with:
-          name: package-${{ matrix.platform }}
-          path: MilitaryForces/dist/militaryforces-*
-          if-no-files-found: error
+      - name: packages into the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "${{ needs.draft.outputs.release }}" dist/militaryforces-* --clobber
 
       - name: keep symbols
         uses: actions/upload-artifact@v7
         with:
           name: symbols-${{ matrix.platform }}
-          path: MilitaryForces/builds/${{ matrix.platform }}/symbols
+          path: builds/${{ matrix.platform }}/symbols
           if-no-files-found: ignore
 
-  release:
-    name: draft release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+  finish:
+    name: release notes
+    needs: [draft, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE: ${{ needs.draft.outputs.release }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
         with:
-          pattern: package-*
-          path: dist
-          merge-multiple: true
+          persist-credentials: false
+      # empty files, the notes only need names and sizes
       - name: release notes grouped by operating system
-        run: cmake -DDIST=$PWD/dist -DTAG=${{ github.ref_name }} -P cmake/utils/release_notes.cmake
-      - name: draft the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/militaryforces-* --draft --title "Military Forces ${{ github.ref_name }}" --notes-file dist/RELEASE_NOTES.md
+        run: |
+          mkdir dist
+          gh release view "$RELEASE" --json assets --jq '.assets[] | "\(.size) \(.name)"' |
+            while read -r size name; do truncate -s "$size" "dist/$name"; done
+          cmake -DDIST=$PWD/dist -DTAG="$RELEASE" -P cmake/utils/release_notes.cmake
+          gh release edit "$RELEASE" --draft --notes-file dist/RELEASE_NOTES.md
+      # a failed run keeps them for a day so jobs can be restarted
+      - name: remove the sealed paks from the run
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name == "data") | .id' |
+            while read -r id; do gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"; done

@@ -185,7 +185,7 @@ int Text_Width(const char *text, float scale, int limit)
 {
 	int count,len;
 	float out;
-	glyphInfo_t *glyph;
+	const glyphInfo_t *glyph;
 	float useScale;
 // TTimo: FIXME: use const unsigned char to avoid getting a warning in linux debug (.so) when using glyph = &font->glyphs[*s];
 // but use const char to build with lcc..
@@ -233,7 +233,7 @@ int Text_Height(const char *text, float scale, int limit)
 {
 	int len, count;
 	float max;
-	glyphInfo_t *glyph;
+	const glyphInfo_t *glyph;
 	float useScale;
 // TTimo: FIXME
 //	const unsigned char *s = text; // bk001206 - unsigned
@@ -292,7 +292,7 @@ void Text_Paint(float x, float y, float scale, const vec4_t color, const char *t
 {
 	int len, count;
 	vec4_t newColor;
-	glyphInfo_t *glyph;
+	const glyphInfo_t *glyph;
 	float useScale;
 	fontInfo_t *font = &uiInfo.uiUtils.dc_->assets_.textFont;
 	if (scale <= ui_smallFont.value) 
@@ -373,7 +373,7 @@ void Text_PaintWithCursor(float x, float y, float scale, const vec4_t color, con
 {
   int len, count;
 	vec4_t newColor;
-	glyphInfo_t *glyph, *glyph2;
+	const glyphInfo_t *glyph, *glyph2;
 	float yadj;
 	float useScale;
 	fontInfo_t *font = &uiInfo.uiUtils.dc_->assets_.textFont;
@@ -485,7 +485,7 @@ static void Text_Paint_Limit(float *maxX, float x, float y, float scale, const v
 {
 	int len, count;
 	vec4_t newColor;
-	glyphInfo_t *glyph;
+	const glyphInfo_t *glyph;
 	if (text) 
 	{
 // TTimo: FIXME

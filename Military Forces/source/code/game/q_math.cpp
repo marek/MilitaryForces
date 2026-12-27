@@ -22,13 +22,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //
 // q_math.c -- stateless support routines that are included in each code module
 
-// Some of the vector functions are static inline in q_shared.h. q3asm
-// doesn't understand static functions though, so we only want them in
-// one file. That's what this is about.
-#ifdef Q3_VM
-#define __Q3_VM_MATH
-#endif
-
 #include "q_shared.h"
 
 vec3_t	vec3_origin = {0.0f, 0.0f, 0.0f};
@@ -559,7 +552,7 @@ void AxisClear( vec3_t axis[3] ) {
 	axis[2][2] = 1;
 }
 
-void AxisCopy( vec3_t in[3], vec3_t out[3] ) {
+void AxisCopy( const vec3_t in[3], vec3_t out[3] ) {
 	VectorCopy( in[0], out[0] );
 	VectorCopy( in[1], out[1] );
 	VectorCopy( in[2], out[2] );
@@ -572,9 +565,7 @@ void ProjectPointOnPlane( vec3_t dst, const vec3_t p, const vec3_t normal )
 	float inv_denom;
 
 	inv_denom =  DotProduct( normal, normal );
-#ifndef Q3_VM
 	assert( Q_fabs(inv_denom) != 0.0f ); // zero vectors get here
-#endif
 	inv_denom = 1.0f / inv_denom;
 
 	d = DotProduct( normal, p ) * inv_denom;
@@ -621,7 +612,6 @@ void VectorRotate( vec3_t in, vec3_t matrix[3], vec3_t out )
 
 //============================================================================
 
-#if !idppc
 /*
 ** float q_rsqrt( float number )
 */
@@ -647,7 +637,6 @@ float Q_fabs( float f ) {
 	fi.i &= 0x7FFFFFFF;
 	return fi.f;
 }
-#endif
 
 //============================================================
 
@@ -1139,7 +1128,6 @@ int Q_isnan( float x )
 }
 //------------------------------------------------------------------------
 
-#ifndef Q3_VM
 /*
 =====================
 Q_acos
@@ -1165,7 +1153,6 @@ float Q_acos(float c) {
 	}
 	return angle;
 }
-#endif
 
 /*
 ===============

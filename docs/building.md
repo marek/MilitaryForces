@@ -2,7 +2,8 @@
 
 Needs CMake 3.25 or newer, Ninja and a C++23 compiler. On macOS, `misc/macos/build-deps.sh x86_64` (or `arm64`)
 builds SDL2, FreeType and OpenAL Soft into `deps/` first; on Linux, `misc/linux/build-deps.sh x86_64` (or `arm64`)
-does the same (it needs the X11, Wayland, PulseAudio, PipeWire and ALSA headers: see the workflow's Linux packages).
+does the same (it needs a compiler and the X11, Wayland, PulseAudio, PipeWire and ALSA headers: the Debian and Ubuntu
+packages are listed in `misc/linux/packages.txt`).
 The game carries those libraries beside itself; without `deps/` the system's own are used.
 
 ```bash
@@ -21,19 +22,18 @@ pacman -S --needed \
   mingw-w64-x86_64-cmake \
   mingw-w64-x86_64-ninja \
   mingw-w64-x86_64-gcc \
-  mingw-w64-x86_64-SDL2 \
   mingw-w64-x86_64-freetype \
-  mingw-w64-x86_64-pkgconf
+  mingw-w64-x86_64-python
 ```
 
 ```bash
+misc/windows/build-deps.sh
 cmake --preset windows
 cmake --build --preset windows
 ```
 
-Output is `builds/windows/`. SDL2 is copied beside the executable. OpenAL Soft is opened at run time as
-`OpenAL64.dll`: put Soft's DLL there as that name (rename `soft_oal.dll` if needed), and keep a copy in
-`deps/windows/OpenAL64.dll` (git-ignored) so a clean rebuild copies it back next to the exe.
+Output is `builds/windows/`, with SDL2 and the other libraries copied beside the executable. `build-deps.sh`, needed once,
+makes SDL2 and OpenAL Soft in `deps/windows` (git-ignored).
 
 Presets: `darwin-x86`, `darwin-arm`, `linux-x86`, `linux-arm`, `windows`. Each builds into `builds/<preset>`, and
 `cpack` writes `dist/militaryforces-<version>-<preset>.zip` together with `dist/RELEASE_NOTES.md`. Linux also gets a

@@ -156,7 +156,7 @@ void Mat4SimpleInverse( const mat4_t in, mat4_t out)
 	out[ 3] = 0.0f; out[ 7] = 0.0f; out[11] = 0.0f; out[15] = 1.0f;
 }
 
-void VectorLerp( vec3_t a, vec3_t b, float lerp, vec3_t c)
+void VectorLerp( const vec3_t a, const vec3_t b, float lerp, vec3_t c)
 {
 	c[0] = a[0] * (1.0f - lerp) + b[0] * lerp;
 	c[1] = a[1] * (1.0f - lerp) + b[1] * lerp;
