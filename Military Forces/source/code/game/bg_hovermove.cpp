@@ -61,7 +61,10 @@ bool PlayerMove::flyOnNozzles()
 
 bool PlayerMove::liftsOff() const
 {
-	return (pm->ps->ONOFF & OO_LANDED) && (pm->ps->ONOFF & OO_SPEEDBRAKE) && pm->ps->speed == 0 && (pm->cmd.buttons & BUTTON_INCREASE);
+	if( !(pm->ps->ONOFF & OO_LANDED) || !(pm->cmd.buttons & BUTTON_INCREASE) )
+		return false;
+	// a rolling take-off is not possible on open ground, on a runway the wheel brakes choose between the two
+	return (pm->ps->ONOFF & OO_LANDEDTERRAIN) || ((pm->ps->ONOFF & OO_SPEEDBRAKE) && pm->ps->speed == 0);
 }
 
 // fails when stalled or about to touch the ground
