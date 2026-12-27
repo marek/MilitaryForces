@@ -110,6 +110,14 @@ CG_FragmentBounceMark
 ================
 */
 void LocalEntity::fragmentBounceMark( trace_t *trace ) {
+	if( this->leMarkType == LEMT_NONE )
+		return;
+	if( this->leMarkType == LEMT_BLOOD )
+	{
+		Gibs::stain( Vec3( trace->endpos ), Vec3( trace->plane.normal ), this->radius );
+		this->leMarkType = LEMT_NONE;
+		return;
+	}
 	int			radius;
 
 	radius = 8 + (rand()&15);

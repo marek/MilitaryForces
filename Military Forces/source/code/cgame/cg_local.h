@@ -366,7 +366,6 @@ using enum leMarkType_t;			// fragment local entities can leave marks on walls
 
 enum class leBounceSoundType_t {
 	LEBS_NONE,
-	LEBS_BRASS,
 	LEBS_BLOOD
 };
 
