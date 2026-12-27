@@ -59,7 +59,7 @@ inline constexpr int MAX_ITEMACTION = 64;
 inline constexpr int MAX_MENUDEFFILE = 4096;
 inline constexpr int MAX_MENUFILE = 32768;
 inline constexpr int MAX_MENUS = 64;
-inline constexpr int MAX_MENUITEMS = 96;
+inline constexpr int MAX_MENUITEMS = 256;
 inline constexpr int MAX_COLOR_RANGES = 10;
 inline constexpr int MAX_OPEN_MENUS = 16;
 
@@ -87,6 +87,33 @@ inline constexpr int WINDOW_FORCED = 0x00100000; // forced open
 inline constexpr int WINDOW_POPUP = 0x00200000; // popup
 inline constexpr int WINDOW_BACKCOLORSET = 0x00400000; // backcolor was explicitly set
 inline constexpr int WINDOW_TIMEDVISIBLE = 0x00800000; // visibility timing ( NOT implemented )
+inline constexpr int WINDOW_FILL = 0x01000000; // full screen
+inline constexpr int WINDOW_BOLD = 0x04000000; // text uses the bold font
+inline constexpr int WINDOW_FILL_HEIGHT = 0x02000000; // full screen height
+
+// where a menu is placed when the display has another shape than the menu's design size
+inline constexpr int ANCHOR_START = 0;	// left or top
+inline constexpr int ANCHOR_CENTER = 1;
+inline constexpr int ANCHOR_END = 2;		// right or bottom
+
+inline constexpr int LAYOUT_NONE = 0;
+inline constexpr int LAYOUT_COLUMN = 1;		// items one below the other
+inline constexpr int LAYOUT_ROW = 2;			// items side by side
+
+inline constexpr int CONTROL_STEPPER = 0;	// shows the current choice between two arrows
+inline constexpr int CONTROL_SEGMENTED = 1;	// shows all choices side by side
+inline constexpr int CONTROL_DROPDOWN = 2;	// shows the current choice, a list opens below it
+
+inline constexpr int CONTROL_COUNTER = 3;	// a number between two arrows
+
+inline constexpr int FULLSCREEN_NEVER = 0;
+inline constexpr int FULLSCREEN_ALWAYS = 1;
+inline constexpr int FULLSCREEN_OUT_OF_GAME = 2;	// covers the display, except during a match, where the game shows behind it
+
+inline constexpr int HOVER_BACK = 1;
+inline constexpr int HOVER_FORE = 2;
+inline constexpr int HOVER_BORDER = 4;
+inline constexpr float HOVER_MSEC = 120;	// msec to fade to the hover colours and back
 
 
 // CGAME cursor type bits
@@ -274,13 +301,50 @@ struct itemDef_t
 	colorRangeDef_t colorRanges[MAX_COLOR_RANGES];
 	float special;								 // used for feeder id's etc.. diff per type
   int cursorPos;                 // cursor position in characters
+  int hoverFlags;                // HOVER_* flags, which of the hover colours are set
+  vec4_t hoverBackColor;         // colours while the pointer or focus is on the item
+  vec4_t hoverForeColor;
+  vec4_t hoverBorderColor;
+  float hoverAmount;             // 0 = normal colours, 1 = hover colours
+  float controlWidth;            // width of the control in menu units, 0 = the item has none
+  int controlKind;               // CONTROL_*, how the choices are shown
+  float controlAmount;           // position of a switch's knob, 0 = off, 1 = on
+  float controlStep;             // amount a counter changes per click
+  const char *zeroText;          // text a counter shows for 0
+  const char *description;       // second, fainter line under a row's label
+  bool centreText;               // centre the text horizontally and vertically
+  bool rowLine;                  // thin line under the row
+  const char *tabCvar;           // click sets this cvar
+  const char *tabValue;
+  const char *opens;             // click opens this menu
+  const char *containerName;     // name of the item this one is laid out in
+  itemDef_t *container;
+  int layoutKind;                // LAYOUT_*, how this item arranges the items in it
+  float layoutGap;               // space between the items in it, in menu units
+  float layoutPad;               // space between its edge and the items in it, in menu units
+  bool layoutScroll;             // scrolls when the items in it do not fit
+  bool clipped;                  // scrolled out of view: not drawn, cannot be clicked
+  int scrollFirst;               // index of the first visible item
+  int scrollMax;                 // largest value of scrollFirst
+  bool layoutHasBar;
+  rectDef_t layoutBar;           // area the scroll bar moves in
+  rectDef_t layoutThumb;
 	void *typeData;								 // type specific data ptr's	
 };
 
 struct menuDef_t {
   Window window;
   const char  *font;								// font
-  bool fullScreen;							// covers entire screen 
+  int fullScreen;							// FULLSCREEN_*
+  float designW, designH;					// size of the menu's own coordinate space, 0 = the standard 640x480 space
+  int anchorH, anchorV;						// ANCHOR_*, where the menu is placed on a wider or taller display
+  vec4_t controlBackColor;						// inside of the controls
+  vec4_t controlLineColor;						// edge of the controls
+  vec4_t controlAccentColor;					// chosen or active part of a control
+  vec4_t controlOnAccentColor;					// text on controlAccentColor
+  bool hasLayout;								// at least one item is laid out by a container
+  int fadeInTime;								// msec to fade in when opened, 0 = no fade
+  int openTime;									// msec, time the menu was last opened
   int itemCount;										// number of items;
   int fontIndex;										// 
   int cursorItem;										// which item as the cursor
@@ -297,6 +361,30 @@ struct menuDef_t {
   itemDef_t *items[MAX_MENUITEMS];	// items this menu contains   
 };
 
+inline constexpr int MAX_FONT_FAMILY_SIZES = 8;
+inline constexpr float FONT_UNITS_AT_SCALE_ONE = 48;	// height of text in menu units at a textscale of 1
+inline constexpr float FONT_SIZE_SLACK = 0.5f;			// menu units, a font this much smaller than the text is still used
+
+// one font in several sizes, smallest first
+struct fontFamily_t
+{
+	fontInfo_t fonts[MAX_FONT_FAMILY_SIZES];
+	int sizes[MAX_FONT_FAMILY_SIZES];
+	int count;
+
+	// the smallest font that is big enough, a smaller one looks bad when enlarged
+	const fontInfo_t *forScale( float scale ) const
+	{
+		const float wanted = scale * FONT_UNITS_AT_SCALE_ONE - FONT_SIZE_SLACK;
+		for( int i = 0; i < count; i++ )
+		{
+			if( sizes[i] >= wanted )
+				return &fonts[i];
+		}
+		return count > 0 ? &fonts[count - 1] : nullptr;
+	}
+};
+
 struct cachedAssets_t
 {
   const char *fontStr;
@@ -307,6 +395,8 @@ struct cachedAssets_t
   fontInfo_t textFont;
   fontInfo_t smallFont;
   fontInfo_t bigFont;
+  fontFamily_t family;		// normal menu text
+  fontFamily_t boldFamily;	// bold menu text
 
   qhandle_t midPanelGfx;
   qhandle_t cursor;

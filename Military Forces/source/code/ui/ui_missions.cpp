@@ -29,7 +29,8 @@ const char* MissionMenu::itemText( int index )
 	if( index < 0 || index >= count() )
 		return "";
 	const MissionListing& listed = missions[index];
-	return va( "%s %s", listed.done ? "[x]" : "[ ]", listed.overview.missionname[0] ? listed.overview.missionname : listed.id );
+	return va( "%s, %s%s", listed.overview.missionname[0] ? listed.overview.missionname : listed.id,
+		Menus::mapTitle( listed.overview.mapname ), listed.done ? "  (done)" : "" );
 }
 
 void MissionMenu::select( int index )
@@ -45,7 +46,7 @@ void MissionMenu::select( int index )
 	const mission_overview_t& overview = missions[index].overview;
 	CvarSystem::set( titleCvar, overview.missionname[0] ? overview.missionname : missions[index].id );
 	CvarSystem::set( briefingCvar, overview.briefing[0] ? overview.briefing : overview.description );
-	CvarSystem::set( mapCvar, overview.mapname );
+	CvarSystem::set( mapCvar, Menus::mapTitle( overview.mapname ) );
 }
 
 void MissionMenu::run()

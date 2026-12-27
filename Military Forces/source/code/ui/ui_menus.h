@@ -13,6 +13,20 @@ public:
 	static void registerCvars( );
 	static void updateCvars( );
 	static void drawConnectScreen( bool overlay );
+	static void drawProgressScreen( const char *map, const char *kicker, const char *title, const char *detail,
+									const char *stage, float fraction );
+	static void drawLoadingScreen( const char *stage, float fraction );
+	static void drawBackdrop( float shade );
+	static void updateMatchInfo();
+	static void refreshMatchInfo( int realtime );
+	static bool matchPanelAlone;		// true = the panel was opened with its own key, not from the match menu
+	static void openMatchMenu( const char *menu, bool alone );
+	static void closeMatchPanel();
+	static void leaveMenus();
+	static void rememberGame( const char *command, const char *map, const char *title, const char *detail );
+	static const char *gameTypeName( int type );
+	static const char *mapTitle( const char *map );
+	static void drawMapPicture( const rectDef_t &r, const char *map );
 	static void shutdown( );
 	static bool consoleCommand( int realTime );
 	static float clampCvar( float min, float max, float value );
@@ -26,6 +40,7 @@ public:
 	static void setColor( const float *rgba );
 	static bool cursorInRect (int x, int y, int width, int height);
 	static void adjustFrom640( float *x, float *y, float *w, float *h );
+	static float unitsToPixels( float size );
 	static void drawTextBox (int x, int y, int width, int lines);
 	static char *argv( int arg );
 	static char *cvar_VariableString( const char *var_name );
@@ -68,6 +83,31 @@ private:
 	static char lastLoadingText[MAX_INFO_VALUE];
 	static connstate_t lastConnState;
 	static bool updateOpponentModel;
+};
+
+enum class VehicleRating { SPEED, ARMOUR, FIREPOWER };
+
+// vehicles and loadouts the player can choose on the selection screen
+class VehicleMenu
+{
+public:
+	static void refresh();
+	static void pickOwn();
+	static int own();
+	static const char *kind( int vehicle );
+	static int count( int feeder );
+	static const char *itemText( int feeder, int index );
+	static qhandle_t itemImage( int index );
+	static void select( int feeder, int index );
+	static void drawPicture( const rectDef_t &r );
+	static void drawOwnPicture( const rectDef_t &r );
+	static void drawRating( const itemDef_t *item, VehicleRating what );
+
+private:
+	static void buildLoadouts( int vehicle );
+	static void choose( int vehicle );
+	static qhandle_t picture( int vehicle );
+	static float rating( VehicleRating what );
 };
 
 #endif

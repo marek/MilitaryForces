@@ -23,8 +23,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define __TR_PUBLIC_H
 
 #include "tr_types.h"
+#include "tr_backdrop.h"
 
-inline constexpr int REF_API_VERSION = 8;
+inline constexpr int REF_API_VERSION = 13;
 
 //
 // these are the functions exported by the refresh module
@@ -101,6 +102,9 @@ struct refexport_t {
 	bool (*inPVS)( const vec3_t p1, const vec3_t p2 );
 
 	void (*TakeVideoFrame)( int h, int w, byte* captureBuffer, byte *encodeBuffer, bool motionJpeg );
+
+	// Draw is nullptr when unsupported
+	backdropExport_t backdrop;
 };
 
 //

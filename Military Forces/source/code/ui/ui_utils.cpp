@@ -5,9 +5,12 @@
 #include "ui_controls.h"
 #include "ui_itemcapture.h"
 #include "ui_precomp.h"
+#include "ui_local.h"
 
 
 
+
+static constexpr float OPEN_LINE_H = 3;		// menu units, height of the line under a tab whose menu is open
 
 UI_PrecompilerTools	UI_Utils::precomp_;
 
@@ -232,7 +235,11 @@ UI_Utils::item_TextColor(itemDef_t *item, vec4_t *newColor)
 	fade( &item->window.flags, &item->window.foreColor[3], parent->fadeClamp, &item->window.nextTime, 
 		  parent->fadeCycle, true, parent->fadeAmount );
 
-	if ( item->window.flags & WINDOW_HASFOCUS ) 
+	if ( item->hoverFlags & HOVER_FORE )
+	{
+		memcpy(newColor, &item->window.foreColor, sizeof(vec4_t));
+	}
+	else if ( item->window.flags & WINDOW_HASFOCUS ) 
 	{
 		lowLight[0] = 0.8 * parent->focusColor[0]; 
 		lowLight[1] = 0.8 * parent->focusColor[1]; 
@@ -317,8 +324,8 @@ UI_Utils::item_SetFocus(itemDef_t *item, float x, float y)
 	bool playSound = false;
 	menuDef_t *parent; // bk001206: = (menuDef_t*)item->parent;
 
-	// sanity check, non-null, not a decoration and does not already have the focus
-	if ( item == nullptr || (item->window.flags & WINDOW_DECORATION) || (item->window.flags & WINDOW_HASFOCUS) ||
+	// sanity check, non-null, not a decoration or a container and does not already have the focus
+	if ( item == nullptr || item->layoutKind != LAYOUT_NONE || (item->window.flags & WINDOW_DECORATION) || (item->window.flags & WINDOW_HASFOCUS) ||
 		!(item->window.flags & WINDOW_VISIBLE)) 
 	{
 		return false;
@@ -588,8 +595,86 @@ void UI_Utils::item_ValidateTypeData(itemDef_t *item)
 }
 
 
+static float easeInOut( float t )
+{
+	if( t <= 0 )
+		return 0;
+	if( t >= 1 )
+		return 1;
+	return t * t * ( 3.0f - 2.0f * t );
+}
+
+// Paints an item and fades it to its hover colours while the pointer or focus is on it.
 void 
 UI_Utils::item_Paint(itemDef_t *item) 
+{
+	if (item == nullptr || item->clipped) 
+		return;
+
+	if( item_OpensOwnMenu( item ) )
+	{
+		const menuDef_t *menu = static_cast<menuDef_t*>( item->parent );
+		const rectDef_t &r = item->window.rect;
+		vec4_t fore;
+		memcpy( fore, item->window.foreColor, sizeof(vec4_t) );
+		memcpy( item->window.foreColor, menu->controlAccentColor, sizeof(vec4_t) );
+		item_PaintBody( item );
+		memcpy( item->window.foreColor, fore, sizeof(vec4_t) );
+		dc_->fillRect( r.x, r.y + r.h - OPEN_LINE_H, r.w, OPEN_LINE_H, menu->controlAccentColor );
+		return;
+	}
+
+	if( item_TabChosen( item ) )
+	{
+		const menuDef_t *menu = static_cast<menuDef_t*>( item->parent );
+		vec4_t back, fore;
+		memcpy( back, item->window.backColor, sizeof(vec4_t) );
+		memcpy( fore, item->window.foreColor, sizeof(vec4_t) );
+		memcpy( item->window.backColor, menu->controlAccentColor, sizeof(vec4_t) );
+		memcpy( item->window.foreColor, menu->controlOnAccentColor, sizeof(vec4_t) );
+		item_PaintBody( item );
+		memcpy( item->window.backColor, back, sizeof(vec4_t) );
+		memcpy( item->window.foreColor, fore, sizeof(vec4_t) );
+		return;
+	}
+
+	if( !item->hoverFlags )
+	{
+		item_PaintBody( item );
+		return;
+	}
+
+	const bool on = pointerLed_ ? ( item->window.flags & WINDOW_MOUSEOVER ) != 0
+		: ( item->window.flags & WINDOW_HASFOCUS ) != 0;
+	const float step = dc_->frameTime_ / HOVER_MSEC;
+	item->hoverAmount += on ? step : -step;
+	if( item->hoverAmount < 0 )
+		item->hoverAmount = 0;
+	else if( item->hoverAmount > 1 )
+		item->hoverAmount = 1;
+
+	vec4_t back, fore, border;
+	memcpy( back, item->window.backColor, sizeof(vec4_t) );
+	memcpy( fore, item->window.foreColor, sizeof(vec4_t) );
+	memcpy( border, item->window.borderColor, sizeof(vec4_t) );
+
+	const float t = easeInOut( item->hoverAmount );
+	if( item->hoverFlags & HOVER_BACK )
+		lerpColor( back, item->hoverBackColor, item->window.backColor, t );
+	if( item->hoverFlags & HOVER_FORE )
+		lerpColor( fore, item->hoverForeColor, item->window.foreColor, t );
+	if( item->hoverFlags & HOVER_BORDER )
+		lerpColor( border, item->hoverBorderColor, item->window.borderColor, t );
+
+	item_PaintBody( item );
+
+	memcpy( item->window.backColor, back, sizeof(vec4_t) );
+	memcpy( item->window.foreColor, fore, sizeof(vec4_t) );
+	memcpy( item->window.borderColor, border, sizeof(vec4_t) );
+}
+
+void 
+UI_Utils::item_PaintBody(itemDef_t *item) 
 {
 	vec4_t red;
 	menuDef_t *parent = static_cast<menuDef_t*>(item->parent);
@@ -765,8 +850,14 @@ UI_Utils::item_Paint(itemDef_t *item)
 		return;
 	}
 
+	dc_->boldText_ = ( item->window.flags & WINDOW_BOLD ) != 0;
+
 	// paint the rect first.. 
+	dc_->spaceFill_ = ( item->window.flags & WINDOW_FILL ) != 0;
+	dc_->spaceFillHeight_ = ( item->window.flags & WINDOW_FILL_HEIGHT ) != 0;
 	window_Paint(&item->window, parent->fadeAmount , parent->fadeClamp, parent->fadeCycle);
+	dc_->spaceFill_ = false;
+	dc_->spaceFillHeight_ = false;
 
 	if (debugMode_) 
 	{
@@ -822,6 +913,7 @@ UI_Utils::item_Paint(itemDef_t *item)
     default:
 		break;
 	}
+	item_Row_PaintExtras( item );
 }
 
 void
@@ -1041,6 +1133,12 @@ UI_Utils::item_Text_AutoWrapped_Paint( itemDef_t *item )
 void
 UI_Utils::item_TextField_Paint( itemDef_t *item ) 
 {
+	if( item->controlWidth > 0 )
+	{
+		item_TextBox_Paint( item );
+		return;
+	}
+
 	char buff[1024];
 	vec4_t newColor, lowLight;
 	int offset;
@@ -1094,6 +1192,12 @@ UI_Utils::item_ListBox_Paint( itemDef_t *item )
 	qhandle_t image;
 	qhandle_t optionalImage;
 	listBoxDef_t *listPtr = static_cast<listBoxDef_t*>(item->typeData);
+
+	if( listPtr->flat )
+	{
+		item_FlatList_Paint( item );
+		return;
+	}
 
 	// the listbox is horizontal or vertical and has a fixed size scroll bar going either direction
 	// elements are enumerated from the DC and either text or image handles are acquired from the DC as well
@@ -1362,6 +1466,12 @@ UI_Utils::item_Model_Paint( itemDef_t *item )
 void 
 UI_Utils::item_YesNo_Paint( itemDef_t *item ) 
 {
+	if( item->controlWidth > 0 )
+	{
+		item_Switch_Paint( item );
+		return;
+	}
+
 	vec4_t newColor, lowLight;
 	float value;
 	menuDef_t *parent = static_cast<menuDef_t*>(item->parent);
@@ -1443,6 +1553,19 @@ UI_Utils::item_Multi_ReadList( itemDef_t *item )
 void 
 UI_Utils::item_Multi_Paint( itemDef_t *item ) 
 {
+	item_Multi_ReadList( item );
+
+	if( item->controlWidth > 0 )
+	{
+		if( item->controlKind == CONTROL_SEGMENTED )
+			item_Segmented_Paint( item );
+		else if( item->controlKind == CONTROL_DROPDOWN )
+			item_Dropdown_Paint( item );
+		else
+			item_Stepper_Paint( item );
+		return;
+	}
+
 	vec4_t newColor, lowLight;
 	const char *text = "";
 	menuDef_t *parent = static_cast<menuDef_t*>(item->parent);
@@ -1482,6 +1605,11 @@ UI_Utils::item_Bind_Paint( itemDef_t *item )
 	int maxChars = 0;
 	menuDef_t *parent = static_cast<menuDef_t*>(item->parent);
 	editFieldDef_t *editPtr = static_cast<editFieldDef_t*>(item->typeData);
+	if (item->controlWidth > 0) 
+	{
+		item_BindRow_Paint(item);
+		return;
+	}
 	if (editPtr) 
 		maxChars = editPtr->maxPaintChars;
 
@@ -1532,6 +1660,12 @@ UI_Utils::item_Bind_Paint( itemDef_t *item )
 void 
 UI_Utils::item_Slider_Paint(itemDef_t *item) 
 {
+	if( item->controlWidth > 0 )
+	{
+		item_SliderBar_Paint( item );
+		return;
+	}
+
 	vec4_t newColor, lowLight;
 	float x, y, value;
 	menuDef_t *parent = static_cast<menuDef_t*>(item->parent);
@@ -1632,13 +1766,14 @@ UI_Utils::item_SetTextExtents( itemDef_t *item, int *width, int *height, const c
 	if (textPtr == nullptr ) 
 		return;
 
+	dc_->boldText_ = ( item->window.flags & WINDOW_BOLD ) != 0;
 	*width = item->textRect.w;
 	*height = item->textRect.h;
 
 	// keeps us from computing the widths and heights more than once
-	if (*width == 0 || (item->type == ITEM_TYPE_OWNERDRAW && item->textalignment == ITEM_ALIGN_CENTER)) 
+	if (*width == 0 || (item->cvar && textPtr != item->text) || (item->type == ITEM_TYPE_OWNERDRAW && item->textalignment == ITEM_ALIGN_CENTER)) 
 	{
-		int originalWidth = dc_->textWidth(item->text, item->textscale, 0);
+		int originalWidth = dc_->textWidth(textPtr, item->textscale, 0);
 
 		if (item->type == ITEM_TYPE_OWNERDRAW && (item->textalignment == ITEM_ALIGN_CENTER || 
 			item->textalignment == ITEM_ALIGN_RIGHT)) 
@@ -1658,6 +1793,11 @@ UI_Utils::item_SetTextExtents( itemDef_t *item, int *width, int *height, const c
 		item->textRect.h = *height;
 		item->textRect.x = item->textalignx;
 		item->textRect.y = item->textaligny;
+		if (item->centreText) 
+		{
+			item->textRect.x = ( item->window.rect.w - *width ) * 0.5f;
+			item->textRect.y = ( item->window.rect.h + *height ) * 0.5f;
+		}
 		if (item->textalignment == ITEM_ALIGN_RIGHT) 
 		{
 			item->textRect.x = item->textalignx - originalWidth;
@@ -1776,6 +1916,12 @@ UI_Utils::item_Multi_Setting( itemDef_t *item )
  			}
  		}
 	}
+	static char byHand[MAX_CVAR_VALUE_STRING];
+	if( multiPtr && item->cvar )
+	{
+		dc_->getCVarString( item->cvar, byHand, sizeof(byHand) );
+		return byHand;
+	}
 	return "";
 }
 
@@ -1783,13 +1929,10 @@ UI_Utils::item_Multi_Setting( itemDef_t *item )
 float 
 UI_Utils::item_Slider_ThumbPosition( itemDef_t *item ) 
 {
-	float value, range, x;
+	float value, range, x, width;
 	editFieldDef_t *editDef = reinterpret_cast<editFieldDef_t*>(item->typeData);
 
-	if (item->text) 
-		x = item->textRect.x + item->textRect.w + 8;
-	else 
-		x = item->window.rect.x;
+	item_Slider_Track( item, &x, &width );
 
 	if (!editDef || !item->cvar) 
 		return x;
@@ -1805,7 +1948,7 @@ UI_Utils::item_Slider_ThumbPosition( itemDef_t *item )
 	value -= editDef->minVal;
 	value /= range;
 	//value /= (editDef->maxVal - editDef->minVal);
-	value *= SLIDER_WIDTH;
+	value *= width;
 	x += value;
 	// vm fuckage
 	//x = x + (((float)value / editDef->maxVal) * SLIDER_WIDTH);
@@ -1924,6 +2067,8 @@ UI_Utils::item_ListBox_MouseEnter(itemDef_t *item, float x, float y)
         
 	item->window.flags &= ~(WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW | WINDOW_LB_THUMB | WINDOW_LB_PGUP | WINDOW_LB_PGDN);
 	item->window.flags |= item_ListBox_OverLB(item, x, y);
+	if( listPtr->flat )
+		return;
 
 	if (item->window.flags & WINDOW_HORIZONTAL) 
 	{
@@ -1974,6 +2119,8 @@ UI_Utils::item_ListBox_OverLB( itemDef_t *item, float x, float y )
 
 	count = dc_->feederCount(item->special);
 	listPtr = static_cast<listBoxDef_t*>(item->typeData);
+	if( listPtr->flat )
+		return item_FlatList_OverBar( item, x, y );
 	if (item->window.flags & WINDOW_HORIZONTAL) 
 	{
 		// check if on left arrow
@@ -2052,19 +2199,19 @@ UI_Utils::item_Bind_HandleKey( itemDef_t *item, int key, int down )
 {
 	int			id;
 
-	if (rect_ContainsPoint(&item->window.rect, dc_->cursorX_, dc_->cursorY_) && 
-		!waitingForKey_)
+	if (!waitingForKey_)
 	{
-		if (down && (key == K_MOUSE1 || key == K_ENTER)) 
-		{
-			waitingForKey_ = true;
-			bindItem_ = item;
-			pendingBindKey_ = -1;
-		}
+		const bool clicked = key == K_MOUSE1 && rect_ContainsPoint(&item->window.rect, dc_->cursorX_, dc_->cursorY_);
+		if (!down || !(clicked || key == K_ENTER)) 
+			return false;
+
+		waitingForKey_ = true;
+		bindItem_ = item;
+		pendingBindKey_ = -1;
 		return true;
 	}
 
-	if (!waitingForKey_ || bindItem_ == nullptr) 
+	if (bindItem_ == nullptr) 
 		return true;
 
 	if (key & K_CHAR_FLAG) 
@@ -2359,8 +2506,26 @@ UI_Utils::item_Action( itemDef_t *item )
 {
 	if (item) 
 	{
+		if (item->tabCvar) 
+			dc_->setCVar(item->tabCvar, item->tabValue);
 		item_RunScript(item, item->action);
+		if (item->opens)
+			item_OpenInPlace(item);
 	}
+}
+
+void 
+UI_Utils::item_OpenInPlace( itemDef_t *item ) 
+{
+	menuDef_t *menu = static_cast<menuDef_t*>( item->parent );
+	if( item_OpensOwnMenu( item ) )
+	{
+		item_RunScript( item, menu->onESC );
+		return;
+	}
+	menu_CloseByName( menu->window.name );
+	if( menuDef_t *opened = menu_ActivateByName( item->opens ) )
+		opened->openTime = dc_->realTime_ - opened->fadeInTime;		// no fade, both menus look alike
 }
 
 
@@ -2466,6 +2631,8 @@ UI_Utils::item_StartCapture( itemDef_t *item, int key )
 		}
 		case ITEM_TYPE_SLIDER:
 		{
+			if (item->controlKind == CONTROL_COUNTER) 
+				break;
 			flags = item_Slider_OverSlider(item, dc_->cursorX_, dc_->cursorY_);
 			if (flags & WINDOW_LB_THUMB) 
 			{
@@ -2502,6 +2669,9 @@ UI_Utils::item_ListBox_HandleKey( itemDef_t *item, int key, int down, bool force
 	listBoxDef_t *listPtr = static_cast<listBoxDef_t*>(item->typeData);
 	int count = dc_->feederCount(item->special);
 	int max, viewmax;
+
+	if( listPtr->flat )
+		return item_FlatList_HandleKey( item, key, force );
 
 	if (force || (rect_ContainsPoint(&item->window.rect, dc_->cursorX_, dc_->cursorY_) && 
 		(item->window.flags & WINDOW_HASFOCUS))) 
@@ -2740,6 +2910,8 @@ UI_Utils::item_ListBox_HandleKey( itemDef_t *item, int key, int down, bool force
 bool
 UI_Utils::item_YesNo_HandleKey( itemDef_t *item, int key )  
 {
+	if( item->controlWidth > 0 )
+		return item_Switch_HandleKey( item, key );
 
   if (rect_ContainsPoint(&item->window.rect, dc_->cursorX_, dc_->cursorY_) && 
 	  (item->window.flags & WINDOW_HASFOCUS) && item->cvar) 
@@ -2756,6 +2928,9 @@ UI_Utils::item_YesNo_HandleKey( itemDef_t *item, int key )
 bool 
 UI_Utils::item_Multi_HandleKey( itemDef_t *item, int key ) 
 {
+	if( item->controlWidth > 0 )
+		return item_Choice_HandleKey( item, key );
+
 	multiDef_t *multiPtr = static_cast<multiDef_t*>(item->typeData);
 	if (multiPtr) 
 	{
@@ -2795,6 +2970,18 @@ UI_Utils::item_Slider_HandleKey( itemDef_t *item, int key, int down )
 {
 	float x, value, width, work;
 
+	if( item->controlKind == CONTROL_COUNTER )
+		return item_Counter_HandleKey( item, key );
+	if( item->controlWidth > 0 )
+	{
+		rectDef_t number;
+		item_Slider_NumberRect( item, &number );
+		if( number_AskedToType( item, key, number ) )
+			return false;
+	}
+	if( item->controlWidth > 0 && ( key == K_LEFTARROW || key == K_RIGHTARROW ) )
+		return item_SliderBar_HandleArrow( item, key );
+
 	//DC->Print("slider handle key\n");
 	if (item->window.flags & WINDOW_HASFOCUS && 
 		item->cvar && rect_ContainsPoint(&item->window.rect, dc_->cursorX_, dc_->cursorY_)) 
@@ -2805,18 +2992,14 @@ UI_Utils::item_Slider_HandleKey( itemDef_t *item, int key, int down )
 			if (editDef) 
 			{
 				rectDef_t testRect;
-				width = SLIDER_WIDTH;
-				if (item->text) 
-					x = item->textRect.x + item->textRect.w + 8;
-				else 
-					x = item->window.rect.x;
+				item_Slider_Track( item, &x, &width );
 
 				testRect = item->window.rect;
 				testRect.x = x;
 				value = static_cast<float>(SLIDER_THUMB_WIDTH) / 2;
 				testRect.x -= value;
 				//DC->Print("slider x: %f\n", testRect.x);
-				testRect.w = (SLIDER_WIDTH + static_cast<float>(SLIDER_THUMB_WIDTH) / 2);
+				testRect.w = (width + static_cast<float>(SLIDER_THUMB_WIDTH) / 2);
 				//DC->Print("slider w: %f\n", testRect.w);
 				if (rect_ContainsPoint(&testRect, dc_->cursorX_, dc_->cursorY_)) 
 				{
@@ -2832,7 +3015,6 @@ UI_Utils::item_Slider_HandleKey( itemDef_t *item, int key, int down )
 			}
 		}
 	}
-	Common::printf("slider handle key exit\n");
 	return false;
 }
 
@@ -2897,6 +3079,16 @@ int
 UI_Utils::item_Slider_OverSlider( itemDef_t *item, float x, float y ) 
 {
 	rectDef_t r;
+
+	if( item->controlWidth > 0 )
+	{
+		float trackX, trackWidth;
+		item_Control_Rect( item, &r );
+		item_Slider_Track( item, &trackX, &trackWidth );
+		r.x = trackX - SLIDER_THUMB_WIDTH / 2;
+		r.w = trackWidth + SLIDER_THUMB_WIDTH;
+		return rect_ContainsPoint( &r, x, y ) ? WINDOW_LB_THUMB : 0;
+	}
 
 	r.x = item_Slider_ThumbPosition(item) - (SLIDER_THUMB_WIDTH / 2);
 	r.y = item->window.rect.y - 2;
@@ -3165,8 +3357,8 @@ UI_Utils::menu_PostParse( menuDef_t *menu)
 	{
 		menu->window.rect.x = 0;
 		menu->window.rect.y = 0;
-		menu->window.rect.w = 640;
-		menu->window.rect.h = 480;
+		menu->window.rect.w = menu->designW > 0 ? menu->designW : 640;
+		menu->window.rect.h = menu->designH > 0 ? menu->designH : 480;
 	}
 	menu_UpdatePosition(menu);
 }
@@ -3250,6 +3442,7 @@ UI_Utils::menu_HandleOOBClick( menuDef_t *menu, int key, int down )
 				menu_HandleKey(&menus_[i], key, down);
 			}
 		}
+		enterMenuSpace( menu );
 
 		if (display_VisibleMenuCount() == 0) 
 		{
@@ -3264,6 +3457,10 @@ UI_Utils::menu_HandleOOBClick( menuDef_t *menu, int key, int down )
 bool 
 UI_Utils::menu_OverActiveItem( menuDef_t *menu, float x, float y )
 {
+	enterMenuSpace( menu );
+	x = dc_->cursorX_;
+	y = dc_->cursorY_;
+
  	if (menu && menu->window.flags & (WINDOW_VISIBLE | WINDOW_FORCED)) 
 	{
 		if (rect_ContainsPoint(&menu->window.rect, x, y)) 
@@ -3313,13 +3510,25 @@ UI_Utils::menu_GetFocused()
 	return nullptr;
 }
 
+// Whether the menu hides everything behind it. FULLSCREEN_OUT_OF_GAME menus do so only outside a match.
+bool
+UI_Utils::menu_CoversDisplay( const menuDef_t *menu )
+{
+	if( menu->fullScreen != FULLSCREEN_OUT_OF_GAME )
+		return menu->fullScreen != FULLSCREEN_NEVER;
+
+	uiClientState_t state;
+	GetClientState( &state );
+	return state.connState != CA_ACTIVE;
+}
+
 bool
 UI_Utils::menu_AnyFullScreenVisible() 
 {
 	int i;
 	for (i = 0; i < menuCount_; i++) 
 	{
-		if( (menus_[i].window.flags & WINDOW_VISIBLE) && menus_[i].fullScreen) 
+		if( (menus_[i].window.flags & WINDOW_VISIBLE) && menu_CoversDisplay( &menus_[i] ) ) 
 		{
 			return true;
 		}
@@ -3335,7 +3544,8 @@ UI_Utils::menu_ActivateByName( const char *p )
 	menuDef_t *focus = menu_GetFocused();
 	for (i = 0; i < menuCount_; i++) 
 	{
-		if (Q_stricmp(menus_[i].window.name, p) == 0) 
+		// two menus can have this name, open the first
+		if (!m && Q_stricmp(menus_[i].window.name, p) == 0) 
 		{
 			m = &menus_[i];
 			menu_Activate(m);
@@ -3359,7 +3569,19 @@ UI_Utils::menu_ActivateByName( const char *p )
 void 
 UI_Utils::menu_Activate( menuDef_t *menu ) 
 {
+	if( !( menu->window.flags & WINDOW_VISIBLE ) )
+	{
+		menu->openTime = dc_->realTime_;
+		for( int i = 0; i < menu->itemCount; i++ )
+		{
+			menu->items[i]->window.flags &= ~( WINDOW_HASFOCUS | WINDOW_MOUSEOVER | WINDOW_MOUSEOVERTEXT );
+			menu->items[i]->hoverAmount = 0;
+		}
+	}
 	menu->window.flags |= (WINDOW_HASFOCUS | WINDOW_VISIBLE);
+	openDropdown_ = nullptr;
+	typedItem_ = nullptr;
+	frameDrag_ = nullptr;
 	if (menu->onOpen) 
 	{
 		itemDef_t item;
@@ -3379,16 +3601,18 @@ UI_Utils::menu_Activate( menuDef_t *menu )
 void 
 UI_Utils::menu_New( int handle ) 
 {
-	menuDef_t *menu = &menus_[menuCount_];
-
-	if( menuCount_ < MAX_MENUS ) 
+	if( menuCount_ >= MAX_MENUS )
 	{
-		menu_Init(menu);
-		if( menu_Parse(handle, menu) ) 
-		{
-			menu_PostParse(menu);
-			menuCount_++;
-		}
+		pc_SourceError(handle, "more than %d menus, this one is dropped", MAX_MENUS);
+		return;
+	}
+
+	menuDef_t *menu = &menus_[menuCount_];
+	menu_Init(menu);
+	if( menu_Parse(handle, menu) ) 
+	{
+		menu_PostParse(menu);
+		menuCount_++;
 	}
 }
 
@@ -3397,6 +3621,8 @@ UI_Utils::menu_Init(menuDef_t *menu)
 {
 	memset(menu, 0, sizeof(menuDef_t));
 	menu->cursorItem = -1;
+	menu->anchorH = ANCHOR_CENTER;
+	menu->anchorV = ANCHOR_CENTER;
 	menu->fadeAmount = dc_->assets_.fadeAmount;
 	menu->fadeClamp = dc_->assets_.fadeClamp;
 	menu->fadeCycle = dc_->assets_.fadeCycle;
@@ -3464,8 +3690,15 @@ UI_Utils::menu_Paint( menuDef_t *menu, bool forcePaint )
 		menu->window.flags |= WINDOW_FORCED;
 	}
 
+	enterMenuSpace( menu );
+
+	dc_->alphaScale_ = 1;
+	if( menu->fadeInTime > 0 )
+		dc_->alphaScale_ = easeInOut( static_cast<float>( dc_->realTime_ - menu->openTime ) / menu->fadeInTime );
+	dc_->setColor( nullptr );
+
 	// draw the background if necessary
-	if (menu->fullScreen) 
+	if (menu->fullScreen && menu->window.background) 
 	{
 		// implies a background shader
 		// FIXME: make sure we have a default shader if fullscreen is set with no background
@@ -3480,10 +3713,15 @@ UI_Utils::menu_Paint( menuDef_t *menu, bool forcePaint )
 	// paint the background and or border
 	window_Paint(&menu->window, menu->fadeAmount, menu->fadeClamp, menu->fadeCycle );
 
+	menu_Layout( menu );
+
 	for( i = 0; i < menu->itemCount; i++ )
 	{
 		item_Paint(menu->items[i]);
 	}
+
+	dc_->boldText_ = false;
+	menu_PaintFrameBars( menu );
 
 	if (debugMode_) 
 	{
@@ -3492,6 +3730,12 @@ UI_Utils::menu_Paint( menuDef_t *menu, bool forcePaint )
 		color[1] = 0;
 		dc_->drawRect(menu->window.rect.x, menu->window.rect.y, menu->window.rect.w, menu->window.rect.h, 1, color);
 	}
+
+	if( openDropdown_ && openDropdown_->parent == menu )
+		item_Dropdown_PaintList( openDropdown_ );
+
+	dc_->alphaScale_ = 1;
+	dc_->setColor( nullptr );
 }
 
 void
@@ -3522,6 +3766,16 @@ UI_Utils::menu_HandleMouseMove( menuDef_t *menu, float x, float y )
 	
 	if (!(menu->window.flags & (WINDOW_VISIBLE | WINDOW_FORCED)))
 		return;
+
+	enterMenuSpace( menu );
+	pointerLed_ = true;
+	menu_PointAt( menu, dc_->cursorX_, dc_->cursorY_ );
+}
+
+// Gives the focus to the item at this point of the menu and removes the mouse-over from the others.
+void
+UI_Utils::menu_PointAt( menuDef_t *menu, float x, float y ) 
+{
 	
 	if (itemCapture_) 
 	{
@@ -3529,7 +3783,7 @@ UI_Utils::menu_HandleMouseMove( menuDef_t *menu, float x, float y )
 		return;
 	}
 
-	if (waitingForKey_ || editingField_) {
+	if (waitingForKey_ || editingField_ || openDropdown_ || frameDrag_) {
 		return;
 	}
 
@@ -3597,6 +3851,9 @@ UI_Utils::menu_HandleMouseMove( menuDef_t *menu, float x, float y )
 void 
 UI_Utils::menu_HandleKey( menuDef_t *menu, int key, int down ) 
 {
+	if( down && !( key >= K_MOUSE1 && key <= K_MOUSE5 ) && key != K_MWHEELUP && key != K_MWHEELDOWN )
+		pointerLed_ = false;
+
 	int i;
 	itemDef_t *item = nullptr;
 	bool inHandler = false;
@@ -3606,10 +3863,18 @@ UI_Utils::menu_HandleKey( menuDef_t *menu, int key, int down )
 	if (inHandler) 
 		return;
 
+	enterMenuSpace( menu );
+
 	inHandler = true;
 	if (waitingForKey_) 
 	{
 		item_Bind_HandleKey(bindItem_, key, down);
+		inHandler = false;
+		return;
+	}
+
+	if (down && number_TypeKey(key)) 
+	{
 		inHandler = false;
 		return;
 	}
@@ -3641,6 +3906,39 @@ UI_Utils::menu_HandleKey( menuDef_t *menu, int key, int down )
 		return;
 	}
 
+	if (down && dropdown_HandleKey(menu, key)) 
+	{
+		inHandler = false;
+		return;
+	}
+
+	if (down && (key == K_MWHEELUP || key == K_MWHEELDOWN)) 
+	{
+		// scroll the list under the mouse
+		for (i = menu->itemCount - 1; i >= 0; i--) 
+		{
+			itemDef_t *over = menu->items[i];
+			if (over->type != ITEM_TYPE_LISTBOX || !(over->window.flags & WINDOW_VISIBLE) || !over->typeData ||
+				!static_cast<listBoxDef_t*>(over->typeData)->flat ||
+				!rect_ContainsPoint(&over->window.rect, dc_->cursorX_, dc_->cursorY_)) 
+				continue;
+
+			if (item_FlatList_Wheel(over, key)) 
+			{
+				inHandler = false;
+				return;
+			}
+		}
+	}
+
+	if (menu_Frame_HandleKey(menu, key, down)) 
+	{
+		menu_Layout(menu);
+		menu_HandleMouseMove(menu, dc_->cursorX_, dc_->cursorY_);
+		inHandler = false;
+		return;
+	}
+
 		// see if the mouse is within the window bounds and if so is this a mouse click
 	if (down && !(menu->window.flags & WINDOW_POPUP) && !rect_ContainsPoint(&menu->window.rect, dc_->cursorX_, dc_->cursorY_)) 
 	{
@@ -3665,7 +3963,8 @@ UI_Utils::menu_HandleKey( menuDef_t *menu, int key, int down )
 		}
 	}
 
-	if (item != nullptr) 
+	// Escape is for the menu
+	if (item != nullptr && key != K_ESCAPE) 
 	{
 		if (item_HandleKey(item, key, down)) 
 		{
@@ -3800,32 +4099,36 @@ UI_Utils::menu_HandleKey( menuDef_t *menu, int key, int down )
 itemDef_t* 
 UI_Utils::menu_SetNextCursorItem( menuDef_t *menu ) 
 {
+	return menu_StepCursorItem( menu, 1 );
+}
 
-	bool wrapped = false;
-	int oldCursor = menu->cursorItem;
+// Moves the focus to the next (step 1) or previous (step -1) item that accepts it and wraps around at
+// both ends of the menu.
+itemDef_t*
+UI_Utils::menu_StepCursorItem( menuDef_t *menu, int step ) 
+{
+	int start = step > 0 ? -1 : menu->itemCount;
 
-
-	if (menu->cursorItem == -1) 
+	for (int i = 0; i < menu->itemCount; i++) 
 	{
-		menu->cursorItem = 0;
-		wrapped = true;
+		if (menu->items[i]->window.flags & WINDOW_HASFOCUS) 
+			start = i;
 	}
 
-	while (menu->cursorItem < menu->itemCount) 
+	for (int n = 1; n <= menu->itemCount; n++) 
 	{
-	    menu->cursorItem++;
-		if (menu->cursorItem >= menu->itemCount && !wrapped) 
+		const int i = (start + step * n + menu->itemCount) % menu->itemCount;
+		itemDef_t *item = menu->items[i];
+
+		if (item_SetFocus(item, dc_->cursorX_, dc_->cursorY_)) 
 		{
-			wrapped = true;
-			menu->cursorItem = 0;
-		}
-		if (item_SetFocus(menu->items[menu->cursorItem], dc_->cursorX_, dc_->cursorY_)) 
-		{
-			menu_HandleMouseMove(menu, menu->items[menu->cursorItem]->window.rect.x + 1, menu->items[menu->cursorItem]->window.rect.y + 1);
-			return menu->items[menu->cursorItem];
+			menu->cursorItem = i;
+			// may need to scroll to it
+			menu_Layout(menu);
+			menu_PointAt(menu, item->window.rect.x + 1, item->window.rect.y + 1);
+			return item;
 		}
 	}
-	menu->cursorItem = oldCursor;
 	return nullptr;
 }
 
@@ -3833,33 +4136,7 @@ UI_Utils::menu_SetNextCursorItem( menuDef_t *menu )
 itemDef_t* 
 UI_Utils::menu_SetPrevCursorItem( menuDef_t *menu ) 
 {
-	bool wrapped = false;
-	int oldCursor = menu->cursorItem;
-  
-	if (menu->cursorItem < 0) 
-	{
-		menu->cursorItem = menu->itemCount-1;
-		wrapped = true;
-	} 
-
-	while (menu->cursorItem > -1) 
-	{
-        menu->cursorItem--;
-		if (menu->cursorItem < 0 && !wrapped) 
-		{
-			wrapped = true;
-			menu->cursorItem = menu->itemCount -1;
-		}
-
-		if (item_SetFocus(menu->items[menu->cursorItem], dc_->cursorX_, dc_->cursorY_)) 
-		{
-			menu_HandleMouseMove(menu, menu->items[menu->cursorItem]->window.rect.x + 1, 
-								 menu->items[menu->cursorItem]->window.rect.y + 1);
-			return menu->items[menu->cursorItem];
-		}
-	}
-	menu->cursorItem = oldCursor;
-	return nullptr;
+	return menu_StepCursorItem( menu, -1 );
 }
 
 int
@@ -3880,6 +4157,7 @@ UI_Utils::menu_PaintAll()
 	int i;
 	if (captureTool_) 
 	{
+		enterMenuSpace( itemCapture_ ? static_cast<menuDef_t*>( itemCapture_->parent ) : nullptr );
 		captureTool_->capture();
 	}
 
@@ -3887,6 +4165,7 @@ UI_Utils::menu_PaintAll()
 	{
 		menu_Paint(&menus_[i], false);
 	}
+	enterMenuSpace( nullptr );
 
 	if (debugMode_) 
 	{
@@ -4031,9 +4310,11 @@ UI_Utils::display_CaptureItem( int x, int y )
 	{
 		// turn off focus each item
 		// menu->items[i].window.flags &= ~WINDOW_HASFOCUS;
-		if (rect_ContainsPoint(&menus_[i].window.rect, x, y)) 
+		enterMenuSpace( &menus_[i] );
+		if (rect_ContainsPoint(&menus_[i].window.rect, dc_->cursorX_, dc_->cursorY_)) 
 			return &menus_[i];
 	}
+	enterMenuSpace( nullptr );
 	return nullptr;
 }
 
@@ -4358,7 +4639,7 @@ UI_Utils::fade(int *flags, float *f, float clamp, int *nextTime, int offsetTime,
 }
 
 bool 
-UI_Utils::rect_ContainsPoint( rectDef_t *rect, float x, float y ) 
+UI_Utils::rect_ContainsPoint( const rectDef_t *rect, float x, float y ) 
 {
 	if (rect) 
 	{
@@ -4386,9 +4667,91 @@ UI_Utils::rect_ToWindowCoords( rectDef_t *rect, windowDef_t *window )
 	toWindowCoords(&rect->x, &rect->y, window);
 }
 
+// menu = nullptr selects the 640x480 space
+void
+UI_Utils::enterMenuSpace( const menuDef_t *menu )
+{
+	const float vidW = dc_->glConfig_.vidWidth;
+	const float vidH = dc_->glConfig_.vidHeight;
+	float w = SCREEN_WIDTH;
+	float h = SCREEN_HEIGHT;
+	int anchorH = ANCHOR_CENTER;
+	int anchorV = ANCHOR_CENTER;
+
+	dc_->spaceDesigned_ = menu && menu->designW > 0 && menu->designH > 0;
+	dc_->spaceFill_ = false;
+	dc_->spaceFillHeight_ = false;
+	if( dc_->spaceDesigned_ )
+	{
+		w = menu->designW;
+		h = menu->designH;
+		anchorH = menu->anchorH;
+		anchorV = menu->anchorV;
+	}
+
+	float scale = vidW / w < vidH / h ? vidW / w : vidH / h;
+	if( scale <= 0 )
+		scale = 1;
+	dc_->spaceScale_ = scale;
+	dc_->spaceX_ = 0.5f * anchorH * ( vidW - w * scale );
+	dc_->spaceY_ = 0.5f * anchorV * ( vidH - h * scale );
+
+	dc_->cursorX_ = static_cast<int>( floorf( ( dc_->cursorPxX_ - dc_->spaceX_ ) / scale ) );
+	dc_->cursorY_ = static_cast<int>( floorf( ( dc_->cursorPxY_ - dc_->spaceY_ ) / scale ) );
+}
+
+// menu units to display pixels, at least 1 pixel in a menu with a designSize
+float
+UI_Utils::unitsToPixels( float size ) const
+{
+	if( !dc_->spaceDesigned_ )
+		return size * ( dc_->xScale_ < dc_->yScale_ ? dc_->xScale_ : dc_->yScale_ );
+	if( size <= 0 )
+		return 0;
+	const float pixels = floorf( size * dc_->spaceScale_ + 0.5f );
+	return pixels < 1 ? 1 : pixels;
+}
+
+// Moves the corner of a letter to a whole pixel but keeps its size, so that its shape does not change.
+void
+UI_Utils::adjustGlyphFrom640( float *x, float *y, float *w, float *h )
+{
+	if( !dc_->spaceDesigned_ )
+	{
+		adjustFrom640( x, y, w, h );
+		return;
+	}
+	*x = floorf( dc_->spaceX_ + *x * dc_->spaceScale_ + 0.5f );
+	*y = floorf( dc_->spaceY_ + *y * dc_->spaceScale_ + 0.5f );
+	*w *= dc_->spaceScale_;
+	*h *= dc_->spaceScale_;
+}
+
 void 
 UI_Utils::adjustFrom640( float *x, float *y, float *w, float *h ) 
 {
+	if( dc_->spaceDesigned_ )
+	{
+		if( dc_->spaceFill_ )
+		{
+			*x = 0;
+			*y = 0;
+			*w = dc_->glConfig_.vidWidth;
+			*h = dc_->glConfig_.vidHeight;
+			return;
+		}
+		// round both sides, else there are gaps
+		const float x0 = floorf( dc_->spaceX_ + *x * dc_->spaceScale_ + 0.5f );
+		const float y0 = dc_->spaceFillHeight_ ? 0 : floorf( dc_->spaceY_ + *y * dc_->spaceScale_ + 0.5f );
+		const float x1 = floorf( dc_->spaceX_ + ( *x + *w ) * dc_->spaceScale_ + 0.5f );
+		const float y1 = dc_->spaceFillHeight_ ? dc_->glConfig_.vidHeight : floorf( dc_->spaceY_ + ( *y + *h ) * dc_->spaceScale_ + 0.5f );
+		*x = x0;
+		*y = y0;
+		*w = ( *w > 0 && x1 <= x0 ) ? 1 : x1 - x0;
+		*h = ( *h > 0 && y1 <= y0 ) ? 1 : y1 - y0;
+		return;
+	}
+
 	float scale = dc_->xScale_ < dc_->yScale_ ? dc_->xScale_ : dc_->yScale_;
 
 	// Corner chips (anniversary banner): touch the right/left of the 640 box and sit

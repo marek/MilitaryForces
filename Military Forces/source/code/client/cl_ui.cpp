@@ -27,7 +27,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 //extern	botlib_export_t	*botlib_export;
 
-//vm_t *uivm;
 UserInterface& theUI = UserInterface::getInstance();
 
 /*
@@ -43,6 +42,11 @@ void GetClientState( uiClientState_t *state )
 	Q_strncpyz( state->updateInfoString, cls.updateInfoString, sizeof( state->updateInfoString ) );
 	Q_strncpyz( state->messageString, clc.serverMessage, sizeof( state->messageString ) );
 	state->clientNum = cl.snap.ps.clientNum;
+}
+
+const playerState_t &GetPlayerState()
+{
+	return cl.snap.ps;
 }
 
 /*
@@ -296,7 +300,6 @@ void LAN_GetServerInfo( int source, int n, char *buf, int buflen ) {
 		Info::setValueForKey( info, "ping", va("%i",server->ping));
 		Info::setValueForKey( info, "minping", va("%i",server->minPing));
 		Info::setValueForKey( info, "maxping", va("%i",server->maxPing));
-		Info::setValueForKey( info, "game", server->game);
 		Info::setValueForKey( info, "gametype", va("%i",server->gameType));
 		Info::setValueForKey( info, "nettype", va("%i",server->netType));
 		Info::setValueForKey( info, "addr", Network::adrToStringwPort(server->adr));
@@ -586,48 +589,6 @@ void Key_GetBindingBuf( int keynum, char *buf, int buflen )
 	}
 }
 
-
-
-///*
-//====================
-//CLUI_GetCDKey
-//====================
-//*/
-//void CLUI_GetCDKey( char *buf, int buflen ) 
-//{
-//	cvar_t	*fs;
-//	fs = CvarSystem::get ("fs_game", "", CVAR_INIT|CVAR_SYSTEMINFO );
-//	if (UI_usesUniqueCDKey() && fs && fs->asString()[0] != 0) {
-//		Com_Memcpy( buf, &cl_cdkey[16], 16);
-//		buf[16] = 0;
-//	} else {
-//		Com_Memcpy( buf, cl_cdkey, 16);
-//		buf[16] = 0;
-//	}
-//}
-
-
-///*
-//====================
-//CLUI_SetCDKey
-//====================
-//*/
-//void CLUI_SetCDKey( char *buf ) 
-//{
-//	cvar_t	*fs;
-//	fs = CvarSystem::get ("fs_game", "", CVAR_INIT|CVAR_SYSTEMINFO );
-//	if (UI_usesUniqueCDKey() && fs && fs->asString()[0] != 0) {
-//		Com_Memcpy( &cl_cdkey[16], buf, 16 );
-//		cl_cdkey[32] = 0;
-//		// set the flag so the fle will be written at the next opportunity
-//		CvarSystem::setModified( CVAR_ARCHIVE );
-//	} else {
-//		Com_Memcpy( cl_cdkey, buf, 16 );
-//		// set the flag so the fle will be written at the next opportunity
-//		CvarSystem::setModified( CVAR_ARCHIVE );
-//	}
-//}
-
 /*
 ====================
 GetConfigString
@@ -676,14 +637,6 @@ void Client::initUI( ) {
 	// init for this gamestate
 	theUI.init( (clc.state >= CA_AUTHORIZING && clc.state < CA_ACTIVE) );
 }
-
-//bool UI_usesUniqueCDKey() 
-//{
-//	if( theUI.isInitialized() )
-//		return theUI.hasUniqueCDKey();
-//
-//	return false;
-//}
 
 /*
 ====================

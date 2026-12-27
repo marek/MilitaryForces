@@ -361,6 +361,7 @@ void Bots::fill()
 		GameClient* cl = theLevel.getClient( i );
 		if( !cl || cl->pers_.connected_ == GameClient::ClientPersistant::CON_DISCONNECTED )
 			continue;
+		taken++;
 		if( isBot( i ) )
 			lastBot = i;
 		else if( cl->sess_.sessionTeam_ == ClientBase::TEAM_SPECTATOR )

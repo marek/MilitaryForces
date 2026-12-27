@@ -3,9 +3,12 @@
 
 
 
-UI_DisplayContext::UI_DisplayContext()
+UI_DisplayContext::UI_DisplayContext() :
+	yScale_(1), xScale_(1), bias_(0), realTime_(0), frameTime_(0), cursorX_(0), cursorY_(0),
+	cursorPxX_(0), cursorPxY_(0), spaceScale_(1), spaceX_(0), spaceY_(0), spaceDesigned_(false), spaceFill_(false), spaceFillHeight_(false), alphaScale_(1), boldText_(false)
 {
 	memset( &assets_, 0, sizeof(assets_) );
+	memset( &glConfig_, 0, sizeof(glConfig_) );
 }
 
 
@@ -18,7 +21,7 @@ UI_DisplayContext::registerShaderNoMip( const char* p )
 void
 UI_DisplayContext::setColor( const float* v )
 {
-	refExport.SetColor( v );
+	Menus::setColor( v );
 }
 
 void

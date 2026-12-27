@@ -35,6 +35,7 @@ set(RENDERER_SOURCES ${RENDERER_COMMON_SOURCES} ${RENDERER_GL2_SOURCES} ${RENDER
 
 set(DYNAMIC_RENDERER_SOURCES
     ${SOURCE_DIR}/renderercommon/tr_subs.cpp
+    ${SOURCE_DIR}/qcommon/json.cpp
     ${SOURCE_DIR}/game/q_shared.cpp
     ${SOURCE_DIR}/game/q_math.cpp)
 

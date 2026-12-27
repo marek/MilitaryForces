@@ -10,6 +10,7 @@ USER INTERFACE MAIN
 */
 
 #include "ui_local.h"
+#include "ui_backdrop.h"
 #include "ui_missions.h"
 #include "ui_utils.h"
 #include "ui_controls.h"
@@ -17,6 +18,8 @@ USER INTERFACE MAIN
 
 uiInfo_t uiInfo;
 
+
+static constexpr float MAP_DIM = 0.62f;		// how much the menu background is darkened, 0 to 1 = black
 
 static const char *MonthAbbrev[] = {
 	"Jan","Feb","Mar",
@@ -44,11 +47,6 @@ static const char *netSources[] = {
 	"Favorites"
 };
 static const int numNetSources = sizeof(netSources) / sizeof(const char*);
-
-static const serverFilter_t serverFilters[] = {
-	{"All", "" },
-	{"Military Forces", "" },
-};
 
 static const char *teamArenaGameTypes[] = {
 	"DM",
@@ -139,10 +137,12 @@ static void AssetCache()
 	uiInfo.newHighScoreSound = SoundSystem::registerAnnouncerLine("sound/feedback/voc_newhighscore.wav", false);
 }
 
+constexpr float CURSOR_SIZE = 32;	// size of the mouse pointer, in units of the 640x480 screen
+
 void _UI_DrawSides(float x, float y, float w, float h, float size) 
 {
 	Menus::adjustFrom640( &x, &y, &w, &h );
-	size *= ( uiInfo.uiUtils.dc_->xScale_ < uiInfo.uiUtils.dc_->yScale_ ? uiInfo.uiUtils.dc_->xScale_ : uiInfo.uiUtils.dc_->yScale_ );
+	size = Menus::unitsToPixels( size );
 	refExport.DrawStretchPic( x, y, size, h, 0, 0, 0, 0, uiInfo.uiUtils.dc_->whiteShader_ );
 	refExport.DrawStretchPic( x + w - size, y, size, h, 0, 0, 0, 0, uiInfo.uiUtils.dc_->whiteShader_ );
 }
@@ -150,7 +150,7 @@ void _UI_DrawSides(float x, float y, float w, float h, float size)
 void _UI_DrawTopBottom(float x, float y, float w, float h, float size) 
 {
 	Menus::adjustFrom640( &x, &y, &w, &h );
-	size *= ( uiInfo.uiUtils.dc_->xScale_ < uiInfo.uiUtils.dc_->yScale_ ? uiInfo.uiUtils.dc_->xScale_ : uiInfo.uiUtils.dc_->yScale_ );
+	size = Menus::unitsToPixels( size );
 	refExport.DrawStretchPic( x, y, w, size, 0, 0, 0, 0, uiInfo.uiUtils.dc_->whiteShader_ );
 	refExport.DrawStretchPic( x, y + h - size, w, size, 0, 0, 0, 0, uiInfo.uiUtils.dc_->whiteShader_ );
 }
@@ -164,16 +164,33 @@ Coordinates are 640*480 virtual values
 */
 void _UI_DrawRect( float x, float y, float width, float height, float size, const float *color ) 
 {
-	refExport.SetColor( color );
+	Menus::setColor( color );
 
 	_UI_DrawTopBottom(x, y, width, height, size);
 	_UI_DrawSides(x, y, width, height, size);
 
-	refExport.SetColor( nullptr );
+	Menus::setColor( nullptr );
 }
 
 
 
+
+static const fontInfo_t *fontForScale( float scale )
+{
+	const cachedAssets_t &assets = uiInfo.uiUtils.dc_->assets_;
+	const fontInfo_t *font = uiInfo.uiUtils.dc_->boldText_ ? assets.boldFamily.forScale( scale ) : nullptr;
+
+	if( !font )
+		font = assets.family.forScale( scale );
+	if( font )
+		return font;
+
+	if( scale <= ui_smallFont.value )
+		return &assets.smallFont;
+	if( scale >= ui_bigFont.value )
+		return &assets.bigFont;
+	return &assets.textFont;
+}
 
 int Text_Width(const char *text, float scale, int limit) 
 {
@@ -185,15 +202,7 @@ int Text_Width(const char *text, float scale, int limit)
 // but use const char to build with lcc..
 // const unsigned char *s = text; // bk001206 - unsigned
 	const char *s = text;
-	fontInfo_t *font = &uiInfo.uiUtils.dc_->assets_.textFont;
-	if (scale <= ui_smallFont.value) 
-	{
-		font = &uiInfo.uiUtils.dc_->assets_.smallFont;
-	} 
-	else if (scale >= ui_bigFont.value) 
-	{
-		font = &uiInfo.uiUtils.dc_->assets_.bigFont;
-	}
+	const fontInfo_t *font = fontForScale( scale );
 	useScale = scale * font->glyphScale;
 	out = 0;
 	if (text) 
@@ -232,15 +241,7 @@ int Text_Height(const char *text, float scale, int limit)
 // TTimo: FIXME
 //	const unsigned char *s = text; // bk001206 - unsigned
 	const char *s = text; // bk001206 - unsigned
-	fontInfo_t *font = &uiInfo.uiUtils.dc_->assets_.textFont;
-	if (scale <= ui_smallFont.value) 
-	{
-		font = &uiInfo.uiUtils.dc_->assets_.smallFont;
-	} 
-	else if (scale >= ui_bigFont.value) 
-	{
-		font = &uiInfo.uiUtils.dc_->assets_.bigFont;
-	}
+	const fontInfo_t *font = fontForScale( scale );
 	useScale = scale * font->glyphScale;
 	max = 0;
 	if (text) 
@@ -278,7 +279,7 @@ static void Text_PaintChar(float x, float y, float width, float height, float sc
 	float w, h;
 	w = width * scale;
 	h = height * scale;
-	Menus::adjustFrom640( &x, &y, &w, &h );
+	uiInfo.uiUtils.adjustGlyphFrom640( &x, &y, &w, &h );
 	refExport.DrawStretchPic( x, y, w, h, s, t, s2, t2, hShader );
 }
 
@@ -288,22 +289,14 @@ void Text_Paint(float x, float y, float scale, const vec4_t color, const char *t
 	vec4_t newColor;
 	const glyphInfo_t *glyph;
 	float useScale;
-	fontInfo_t *font = &uiInfo.uiUtils.dc_->assets_.textFont;
-	if (scale <= ui_smallFont.value) 
-	{
-		font = &uiInfo.uiUtils.dc_->assets_.smallFont;
-	} 
-	else if (scale >= ui_bigFont.value) 
-	{
-		font = &uiInfo.uiUtils.dc_->assets_.bigFont;
-	}
+	const fontInfo_t *font = fontForScale( scale );
 	useScale = scale * font->glyphScale;
 	if (text) 
 	{
 // TTimo: FIXME  	
 //    const unsigned char *s = text; // bk001206 - unsigned
 		const char *s = text; // bk001206 - unsigned
-		refExport.SetColor( color );
+		Menus::setColor( color );
 		memcpy(&newColor[0], &color[0], sizeof(vec4_t));
 		len = strlen(text);
 		if (limit > 0 && len > limit) 
@@ -319,7 +312,7 @@ void Text_Paint(float x, float y, float scale, const vec4_t color, const char *t
 			{
 				memcpy( newColor, g_color_table[ColorIndex(*(s+1))], sizeof( newColor ) );
 				newColor[3] = color[3];
-				refExport.SetColor( newColor );
+				Menus::setColor( newColor );
 				s += 2;
 				continue;
 			} 
@@ -330,7 +323,7 @@ void Text_Paint(float x, float y, float scale, const vec4_t color, const char *t
 				{
 					int ofs = style == ITEM_TEXTSTYLE_SHADOWED ? 1 : 2;
 					colorBlack[3] = newColor[3];
-					refExport.SetColor( colorBlack );
+					Menus::setColor( colorBlack );
 					Text_PaintChar(x + ofs, y - yadj + ofs, 
 														glyph->imageWidth,
 														glyph->imageHeight,
@@ -340,7 +333,7 @@ void Text_Paint(float x, float y, float scale, const vec4_t color, const char *t
 														glyph->s2,
 														glyph->t2,
 														glyph->glyph);
-					refExport.SetColor( newColor );
+					Menus::setColor( newColor );
 					colorBlack[3] = 1.0;
 				}
 				Text_PaintChar(x, y - yadj, 
@@ -358,7 +351,7 @@ void Text_Paint(float x, float y, float scale, const vec4_t color, const char *t
 				count++;
 			}
 		}
-		refExport.SetColor( nullptr );
+		Menus::setColor( nullptr );
 	}
 }
 
@@ -370,19 +363,14 @@ void Text_PaintWithCursor(float x, float y, float scale, const vec4_t color, con
 	const glyphInfo_t *glyph, *glyph2;
 	float yadj;
 	float useScale;
-	fontInfo_t *font = &uiInfo.uiUtils.dc_->assets_.textFont;
-	if (scale <= ui_smallFont.value) {
-		font = &uiInfo.uiUtils.dc_->assets_.smallFont;
-	} else if (scale >= ui_bigFont.value) {
-		font = &uiInfo.uiUtils.dc_->assets_.bigFont;
-	}
+	const fontInfo_t *font = fontForScale( scale );
 	useScale = scale * font->glyphScale;
 	if (text) 
 	{
 // TTimo: FIXME
 //    const unsigned char *s = text; // bk001206 - unsigned
 		const char *s = text; // bk001206 - unsigned
-		refExport.SetColor( color );
+		Menus::setColor( color );
 		memcpy(&newColor[0], &color[0], sizeof(vec4_t));
 		len = strlen(text);
 		if (limit > 0 && len > limit) 
@@ -400,7 +388,7 @@ void Text_PaintWithCursor(float x, float y, float scale, const vec4_t color, con
 			{
 				memcpy( newColor, g_color_table[ColorIndex(*(s+1))], sizeof( newColor ) );
 				newColor[3] = color[3];
-				refExport.SetColor( newColor );
+				Menus::setColor( newColor );
 				s += 2;
 				continue;
 			} 
@@ -411,7 +399,7 @@ void Text_PaintWithCursor(float x, float y, float scale, const vec4_t color, con
 				{
 					int ofs = style == ITEM_TEXTSTYLE_SHADOWED ? 1 : 2;
 					colorBlack[3] = newColor[3];
-					refExport.SetColor( colorBlack );
+					Menus::setColor( colorBlack );
 					Text_PaintChar(x + ofs, y - yadj + ofs, 
 														glyph->imageWidth,
 														glyph->imageHeight,
@@ -422,7 +410,7 @@ void Text_PaintWithCursor(float x, float y, float scale, const vec4_t color, con
 														glyph->t2,
 														glyph->glyph);
 					colorBlack[3] = 1.0;
-					refExport.SetColor( newColor );
+					Menus::setColor( newColor );
 				}
 				Text_PaintChar(x, y - yadj, 
 													glyph->imageWidth,
@@ -469,7 +457,7 @@ void Text_PaintWithCursor(float x, float y, float scale, const vec4_t color, con
                           glyph2->glyph);
 
 		}
-		refExport.SetColor( nullptr );
+		Menus::setColor( nullptr );
 	}
 }
 
@@ -487,17 +475,9 @@ static void Text_Paint_Limit(float *maxX, float x, float y, float scale, const v
 		const char *s = text; // bk001206 - unsigned
 		float max = *maxX;
 		float useScale;
-		fontInfo_t *font = &uiInfo.uiUtils.dc_->assets_.textFont;
-		if (scale <= ui_smallFont.value) 
-		{
-			font = &uiInfo.uiUtils.dc_->assets_.smallFont;
-		} 
-		else if (scale > ui_bigFont.value) 
-		{
-			font = &uiInfo.uiUtils.dc_->assets_.bigFont;
-		}
+		const fontInfo_t *font = fontForScale( scale );
 		useScale = scale * font->glyphScale;
-		refExport.SetColor( color );
+		Menus::setColor( color );
 		len = strlen(text);					 
 		if (limit > 0 && len > limit) 
 		{
@@ -511,7 +491,7 @@ static void Text_Paint_Limit(float *maxX, float x, float y, float scale, const v
 			{
 				memcpy( newColor, g_color_table[ColorIndex(*(s+1))], sizeof( newColor ) );
 				newColor[3] = color[3];
-				refExport.SetColor( newColor );
+				Menus::setColor( newColor );
 				s += 2;
 				continue;
 			} 
@@ -538,7 +518,7 @@ static void Text_Paint_Limit(float *maxX, float x, float y, float scale, const v
 				s++;
 			}
 		}
-		refExport.SetColor( nullptr );
+		Menus::setColor( nullptr );
 	}
 }
 
@@ -602,7 +582,11 @@ void Menus::drawMouse( )
 	if( uiInfo.uiUtils.menu_Count() > 0 && cstate.connState != CA_LOADING && !uiInfo.customChat.active
 		&& CvarSystem::variableIntegerValue( "r_fullscreen" ) )
 	{
-		Menus::drawHandlePic( uiInfo.uiUtils.dc_->cursorX_ + offsetX, uiInfo.uiUtils.dc_->cursorY_ + offsetY, 32, 32, cursorHandle );
+		// in real pixels, because menus have different sizes
+		const UI_DisplayContext *dc = uiInfo.uiUtils.dc_.get();
+		const float cursorScale = dc->xScale_ < dc->yScale_ ? dc->xScale_ : dc->yScale_;
+		refExport.DrawStretchPic( dc->cursorPxX_ + offsetX * cursorScale, dc->cursorPxY_ + offsetY * cursorScale,
+			CURSOR_SIZE * cursorScale, CURSOR_SIZE * cursorScale, 0, 0, 1, 1, cursorHandle );
 	}
 
 #ifndef NDEBUG
@@ -654,6 +638,7 @@ void _UI_Refresh( int realtime )
 	}
 
 	Menus::updateCvars();
+	Menus::refreshMatchInfo( realtime );
 
 	if (uiInfo.uiUtils.menu_Count() > 0) {
 		// paint all the menus
@@ -739,6 +724,20 @@ static bool Asset_Parse(int handle)
 			}
 			refExport.RegisterFont(tempStr, pointSize, &uiInfo.uiUtils.dc_->assets_.textFont);
 			uiInfo.uiUtils.dc_->assets_.fontRegistered = true;
+			continue;
+		}
+
+		if (Q_stricmp(token.string_, "fontFamily") == 0) {
+			if (!uiInfo.uiUtils.pc_FontFamily_Parse(handle, &uiInfo.uiUtils.dc_->assets_.family)) {
+				return false;
+			}
+			continue;
+		}
+
+		if (Q_stricmp(token.string_, "boldFontFamily") == 0) {
+			if (!uiInfo.uiUtils.pc_FontFamily_Parse(handle, &uiInfo.uiUtils.dc_->assets_.boldFamily)) {
+				return false;
+			}
 			continue;
 		}
 
@@ -1101,7 +1100,7 @@ static void UI_DrawClanLogo(rectDef_t *rect, float scale, const vec4_t color) {
   int i;
   i = UI_TeamIndexFromName(Menus::cvar_VariableString("ui_teamName"));
   if (i >= 0 && i < uiInfo.teamCount) {
-  	refExport.SetColor( color );
+  	Menus::setColor( color );
 
 		if (uiInfo.teamList[i].teamIcon == -1) {
       uiInfo.teamList[i].teamIcon = refExport.RegisterShaderNoMip(uiInfo.teamList[i].imageName);
@@ -1110,7 +1109,7 @@ static void UI_DrawClanLogo(rectDef_t *rect, float scale, const vec4_t color) {
 		}
 
   	Menus::drawHandlePic( rect->x, rect->y, rect->w, rect->h, uiInfo.teamList[i].teamIcon);
-    refExport.SetColor(nullptr);
+    Menus::setColor(nullptr);
   }
 }
 
@@ -1128,15 +1127,15 @@ static void UI_DrawClanCinematic(rectDef_t *rect, float scale, const vec4_t colo
 				CIN_SetExtents(uiInfo.teamList[i].cinematic, rect->x, rect->y, rect->w, rect->h);
 	 			CIN_DrawCinematic(uiInfo.teamList[i].cinematic);
 			} else {
-			  	refExport.SetColor( color );
+			  	Menus::setColor( color );
 				Menus::drawHandlePic( rect->x, rect->y, rect->w, rect->h, uiInfo.teamList[i].teamIcon_Metal);
-				refExport.SetColor(nullptr);
+				Menus::setColor(nullptr);
 				uiInfo.teamList[i].cinematic = -2;
 			}
 		} else {
-	  	refExport.SetColor( color );
+	  	Menus::setColor( color );
 			Menus::drawHandlePic( rect->x, rect->y, rect->w, rect->h, uiInfo.teamList[i].teamIcon);
-			refExport.SetColor(nullptr);
+			Menus::setColor(nullptr);
 		}
 	}
 
@@ -1465,9 +1464,9 @@ static void	UI_DrawPlayerLogo(rectDef_t *rect, const vec3_t color) {
     uiInfo.teamList[i].teamIcon_Name = refExport.RegisterShaderNoMip(va("%s_name", uiInfo.teamList[i].imageName));
 	}
 
- 	refExport.SetColor( color );
+ 	Menus::setColor( color );
 	Menus::drawHandlePic( rect->x, rect->y, rect->w, rect->h, uiInfo.teamList[i].teamIcon );
- 	refExport.SetColor( nullptr );
+ 	Menus::setColor( nullptr );
 }
 
 static void	UI_DrawPlayerLogoMetal(rectDef_t *rect, const vec3_t color) {
@@ -1478,9 +1477,9 @@ static void	UI_DrawPlayerLogoMetal(rectDef_t *rect, const vec3_t color) {
     uiInfo.teamList[i].teamIcon_Name = refExport.RegisterShaderNoMip(va("%s_name", uiInfo.teamList[i].imageName));
 	}
 
- 	refExport.SetColor( color );
+ 	Menus::setColor( color );
 	Menus::drawHandlePic( rect->x, rect->y, rect->w, rect->h, uiInfo.teamList[i].teamIcon_Metal );
- 	refExport.SetColor( nullptr );
+ 	Menus::setColor( nullptr );
 }
 
 static void	UI_DrawPlayerLogoName(rectDef_t *rect, const vec3_t color) {
@@ -1491,9 +1490,9 @@ static void	UI_DrawPlayerLogoName(rectDef_t *rect, const vec3_t color) {
     uiInfo.teamList[i].teamIcon_Name = refExport.RegisterShaderNoMip(va("%s_name", uiInfo.teamList[i].imageName));
 	}
 
- 	refExport.SetColor( color );
+ 	Menus::setColor( color );
 	Menus::drawHandlePic( rect->x, rect->y, rect->w, rect->h, uiInfo.teamList[i].teamIcon_Name );
- 	refExport.SetColor( nullptr );
+ 	Menus::setColor( nullptr );
 }
 
 static void	UI_DrawOpponentLogo(rectDef_t *rect, const vec3_t color) {
@@ -1504,9 +1503,9 @@ static void	UI_DrawOpponentLogo(rectDef_t *rect, const vec3_t color) {
     uiInfo.teamList[i].teamIcon_Name = refExport.RegisterShaderNoMip(va("%s_name", uiInfo.teamList[i].imageName));
 	}
 
- 	refExport.SetColor( color );
+ 	Menus::setColor( color );
 	Menus::drawHandlePic( rect->x, rect->y, rect->w, rect->h, uiInfo.teamList[i].teamIcon );
- 	refExport.SetColor( nullptr );
+ 	Menus::setColor( nullptr );
 }
 
 static void	UI_DrawOpponentLogoMetal(rectDef_t *rect, const vec3_t color) {
@@ -1517,9 +1516,9 @@ static void	UI_DrawOpponentLogoMetal(rectDef_t *rect, const vec3_t color) {
     uiInfo.teamList[i].teamIcon_Name = refExport.RegisterShaderNoMip(va("%s_name", uiInfo.teamList[i].imageName));
 	}
 
- 	refExport.SetColor( color );
+ 	Menus::setColor( color );
 	Menus::drawHandlePic( rect->x, rect->y, rect->w, rect->h, uiInfo.teamList[i].teamIcon_Metal );
- 	refExport.SetColor( nullptr );
+ 	Menus::setColor( nullptr );
 }
 
 static void	UI_DrawOpponentLogoName(rectDef_t *rect, const vec3_t color) {
@@ -1530,9 +1529,9 @@ static void	UI_DrawOpponentLogoName(rectDef_t *rect, const vec3_t color) {
     uiInfo.teamList[i].teamIcon_Name = refExport.RegisterShaderNoMip(va("%s_name", uiInfo.teamList[i].imageName));
 	}
 
- 	refExport.SetColor( color );
+ 	Menus::setColor( color );
 	Menus::drawHandlePic( rect->x, rect->y, rect->w, rect->h, uiInfo.teamList[i].teamIcon_Name );
- 	refExport.SetColor( nullptr );
+ 	Menus::setColor( nullptr );
 }
 
 static void UI_DrawAllMapsSelection(rectDef_t *rect, float scale, const vec4_t color, int textStyle, bool net) {
@@ -1693,12 +1692,12 @@ static void UI_DrawRedBlue(rectDef_t *rect, float scale, const vec4_t color, int
 }
 
 static void UI_DrawCrosshair(rectDef_t *rect, float scale, const vec4_t color) {
- 	refExport.SetColor( color );
+ 	Menus::setColor( color );
 	if (uiInfo.currentCrosshair < 0 || uiInfo.currentCrosshair >= NUM_CROSSHAIRS) {
 		uiInfo.currentCrosshair = 0;
 	}
 	Menus::drawHandlePic( rect->x, rect->y - rect->h, rect->w, rect->h, uiInfo.uiUtils.dc_->assets_.crosshairShader[uiInfo.currentCrosshair]);
- 	refExport.SetColor( nullptr );
+ 	Menus::setColor( nullptr );
 }
 
 /*
@@ -1919,8 +1918,7 @@ static void UI_DrawVehiclePreview( rectDef_t *rect, float scale, const vec4_t co
 	int vehicleCat = -1;
 //	char * dir = NULL;
 	char * pIconString = nullptr;
-	// Looked up by name every time it is drawn. A picture's number is good only until the renderer loads the next
-	// map: kept from before, it draws whatever picture has that number now
+	// looked up on every draw, because a map change gives the pictures new handles
 	qhandle_t pictureHandle = 0;
 
 	// find out the current UI vehicle index
@@ -1950,98 +1948,47 @@ UI_DrawCredits
 =================
 */
 
-constexpr int HOFFSET = 4;
-constexpr int VOFFSET = 4;
-constexpr int SVSPACER = 12;
-constexpr int BVSPACER = 18;
-constexpr int SPEED_DIVIDER = 40;
+constexpr float CREDITS_LINE = 18;
+constexpr float CREDITS_HEAD_ABOVE = 16;		// extra space above a heading, in units
+constexpr float CREDITS_SPEED = 28;			// units per second
+constexpr float CREDITS_START = 0.6f;		// where the first line starts, as a fraction of the height, so there is text to read at once
+constexpr float CREDITS_FADE = 70;			// units at the top and at the bottom in which the text fades out
+constexpr float CREDITS_HEAD_SCALE = 1.15f;
 
 static void UI_DrawCredits( rectDef_t *rect, float scale, const vec4_t inColor, int textStyle )
 {
-	// statics
-	static float z = 0;
-	static bool initialised = false;
-	vec4_t color;
+	static float rolled = 0;
+	static const vec4_t headColor = { 0.95f, 0.64f, 0.23f, 1 };
+	UI_DisplayContext *dc = uiInfo.uiUtils.dc_.get();
+	float y = rect->y + rect->h * CREDITS_START - rolled;
 
-	memcpy( color, inColor, sizeof(vec4_t) );
-
-	// dynamic locals
-	int bx = rect->x + HOFFSET, by = rect->y + VOFFSET;
-	int centreY = rect->y + (rect->h * 0.5f);
-	int i, y = 0;
-
-	// initialise?
-	if( initialised == false )
+	for( int i = 0; i < uiInfo.creditLines; i++ )
 	{
-		z = rect->h - BVSPACER;
+		const char *line = uiInfo.pCredits[i];
+		const char kind = *line++;
 
-		// never again
-		initialised = true;
+		if( kind == 'R' )
+			break;
+
+		const bool head = kind == 'B';
+		y += CREDITS_LINE + ( head ? CREDITS_HEAD_ABOVE : 0 );
+		if( ( !head && kind != 'S' ) || y < rect->y || y > rect->y + rect->h )
+			continue;
+
+		const float edge = std::min( y - rect->y, rect->y + rect->h - y );
+		vec4_t color;
+		memcpy( color, head ? headColor : inColor, sizeof(vec4_t) );
+		color[3] *= std::min( edge / CREDITS_FADE, 1.0f );
+
+		const float size = head ? scale * CREDITS_HEAD_SCALE : scale;
+		dc->boldText_ = head;
+		Text_Paint( rect->x + ( rect->w - Text_Width( line, size, 0 ) ) / 2, y, size, color, line, 0, 0, textStyle );
+		dc->boldText_ = false;
 	}
 
-	// for all credit lines
-	for( i=0; i<uiInfo.creditLines; i++ )
-	{
-		// default size is 'small'
-		int spacer = SVSPACER;
-		float tScale = 0.0f;
-		bool draw = false;
-		int drawY = 0;
-		char firstChar = 0;
-
-		// get line
-		char * pLine = uiInfo.pCredits[ i ];
-
-		// move to base of text
-		y += spacer;
-		drawY = by + y + z;
-
-		// which text size?
-		firstChar = *pLine++;
-		if( firstChar == 'B' )
-		{
-			// 'big'
-			tScale = 0.35f;
-			spacer = BVSPACER;
-			draw = true;
-			color[2] = 0.5f;
-		}
-		else if( firstChar == 'S' )
-		{
-			// 'small'
-			tScale = 0.25f;
-			spacer = SVSPACER; 
-			draw = true;
-			color[2] = 1.0f;
-		}
-		else if( firstChar == 'R' && (drawY < by) )
-		{
-			// reset
-			initialised = false;
-		}
-
-		// draw line
-		if( draw )
-		{
-			float alpha = 0.0f;
-
-			// outside draw zone? (approximations on bounding box - this is just to reduce draws)
-			if( drawY < rect->y || drawY > (rect->y+rect->h) )
-			{
-				continue;
-			}
-
-			// alter alpha based upon distance from centre vertical
-			alpha = 1.0f - (static_cast<float>(abs( centreY - drawY ))/90) + 0.40f;
-			VehicleData::limitFloat( &alpha, 0.0f, 1.0f );
-			color[3] = alpha;
-
-			Text_Paint( bx, drawY, tScale, color, pLine, 0, 0, textStyle );
-		}
-	}
-	
-	// scroll
-	z -= static_cast<float>(uiInfo.uiUtils.dc_->frameTime_)/SPEED_DIVIDER;
+	rolled += dc->frameTime_ * CREDITS_SPEED / 1000;
+	if( y < rect->y )
+		rolled = -rect->h * ( 1 - CREDITS_START );
 }
 
 /*
@@ -2209,6 +2156,38 @@ void Menus::ownerDraw(float x, float y, float w, float h, float text_x, float te
 			UI_DrawVehiclePreview(&rect,scale, color, textStyle);
 			break;
 		// MFQ3: drawing the credits
+		case UI_BACKDROP:
+			Menus::drawBackdrop( special );
+			break;
+		case UI_SCENES:
+			if( !Backdrop::draw( uiInfo.uiUtils.unitsToPixels( special ) ) )
+				Menus::drawBackdrop( MAP_DIM );
+			break;
+		case UI_VEHICLE_PICTURE:
+			VehicleMenu::drawPicture( item->window.rect );
+			break;
+		case UI_OWN_PICTURE:
+			VehicleMenu::drawOwnPicture( item->window.rect );
+			break;
+		case UI_VEHICLE_SPEED:
+			VehicleMenu::drawRating( item, VehicleRating::SPEED );
+			break;
+		case UI_VEHICLE_ARMOUR:
+			VehicleMenu::drawRating( item, VehicleRating::ARMOUR );
+			break;
+		case UI_VEHICLE_FIREPOWER:
+			VehicleMenu::drawRating( item, VehicleRating::FIREPOWER );
+			break;
+		case UI_NETMAP_PICTURE:
+			if( ui_currentNetMap.integer >= 0 && ui_currentNetMap.integer < uiInfo.mapCount )
+				Menus::drawMapPicture( item->window.rect, uiInfo.mapList[ui_currentNetMap.integer].mapLoadName );
+			break;
+		case UI_LAST_PICTURE:
+			Menus::drawMapPicture( item->window.rect, Menus::cvar_VariableString( "ui_lastMap" ) );
+			break;
+		case UI_SERVER_PICTURE:
+			Menus::drawMapPicture( item->window.rect, Menus::cvar_VariableString( "ui_serverMap" ) );
+			break;
 		case UI_CREDITS:
 			UI_DrawCredits(&rect,scale, color, textStyle);
 			break;
@@ -3223,221 +3202,6 @@ static void UI_InitialiseUI( )
 
 /*
 ===============
-UI_RefreshVehicleSelect
-===============
-*/
-static void UI_RefreshVehicleSelect( int change_vehicle )
-{
-	int vehicleCat = -1;
-	int vehicleClass = -1;
-	static int vehicleType = -1;
-	int vehicle = -1;
-	int gameset = -1;
-	int gametype = -1;
-	int team = -1;
-	const char * pCat = nullptr;
-	const char * pClass = nullptr;
-	const char * pVehicle = nullptr;
-	int levelCats = 0;
-	char info[MAX_INFO_STRING];
-	bool allowNukes;
-
-	// Get server info
-	GetConfigString( CS_SERVERINFO, info, sizeof(info) );
-
-	// Nukes
-	allowNukes = (atoi( Info::valueForKey( info, "mf_allowNukes" ) )!=0);
-	VehicleData::testVehicles_ = atoi( Info::valueForKey( info, "g_testVehicles" ) ) != 0;
-
-	// ----------> GAMESET & TEAM <-----------
-
-	// get gameset & team (as MF_GAMESET_x and MF_TEAM_x)
-	gameset = MF_UI_GetGameset( false );
-	team = MF_UI_GetTeam();
-	gametype = CvarSystem::variableValue("g_gametype");
-	// ----------> AVAILABLE VEHICLES <-----------
-
-	switch( team )
-	{
-	default:
-	case MF_TEAM_ANY:
-		CvarSystem::set( "ui_availableVehicleTxt", "ALL" );
-		break;
-	case MF_TEAM_1:
-		CvarSystem::set( "ui_availableVehicleTxt", "RED TEAM" );
-		break;
-	case MF_TEAM_2:
-		CvarSystem::set( "ui_availableVehicleTxt", "BLUE TEAM" );
-		break;
-	}
-
-	// ----------> CATAGORY <-----------
-
-	// find out the current UI vehicle (based upon the known catagory+class)
-	vehicle = CvarSystem::variableValue("ui_vehicle");
-
-	// find out the current UI catagory
-	vehicleCat = CvarSystem::variableValue("ui_vehicleCat");
-
-	// level check (don't allow selection of vehicles that can't spawn on the current level)
-	levelCats = atoi( Info::valueForKey( info, "mf_lvcat" ) );
-
-	// step through the categories until one is valid for the current gameset, team and level; every category is
-	// tried once, so a level with nothing to offer cannot hang the menu
-	for( int tries = 0; tries <= MF_MAX_CATEGORIES; ++tries )
-	{
-		pCat = cat_items[ vehicleCat ];	// get the text
-		vehicle = VehicleData::getIndexOfVehicleEx( (vehicle-1), gameset, team, vehicleCat, -1, -1, 0, allowNukes);
-
-		if( pCat && vehicle >= 0 && (levelCats & (1 << vehicleCat)) ) 
-		{
-			// update the text in the dialog for the UI catagory
-			CvarSystem::set( "ui_vehicleCatTxt", pCat );
-			break;
-		} 
-		// the 'ui_vehicleCat' must be invalid try the next one
-		vehicleCat++;
-		if( vehicleCat >= MF_MAX_CATEGORIES ) 
-			vehicleCat = 0;
-	}
-	CvarSystem::set( "ui_vehicleCat", va( "%d", vehicleCat ) );
-
-	// ----------> CLASS <-----------
-
-	// find out the current UI class (based upon the known catagory)
-	vehicleClass = CvarSystem::variableValue("ui_vehicleClass");
-
-	// the same for the class within that category
-	for( int tries = 0; tries <= MF_MAX_CLASSES; ++tries )
-	{
-		pClass = class_items[ vehicleCat ][ vehicleClass ];
-
-		vehicle = VehicleData::getIndexOfVehicleEx( (vehicle-1), gameset, team, vehicleCat, vehicleClass, -1, 0, allowNukes);
-			
-		if( pClass && vehicle >= 0 ) 
-		{
-			// update the text in the dialog for the UI class
-			CvarSystem::set( "ui_vehicleClassTxt", pClass );
-			break;
-		} 
-		vehicleClass++;
-		if( vehicleClass >= MF_MAX_CLASSES )
-			vehicleClass = 0;
-	}
-	CvarSystem::set( "ui_vehicleClass", va( "%d", vehicleClass ) );
-
-	// ----------> VEHICLE <-----------
-		
-	// is the vehicle valid for the current gameset+team+catagory+class?
-
-	// Use proper selector for vehicle/GI
-	vehicle = VehicleData::getIndexOfVehicleEx( (vehicle-1), gameset, team, vehicleCat, vehicleClass, vehicleType, change_vehicle, allowNukes);
-
-	// -1 means this is not a suitable combination
-	if( vehicle == -1 )
-	{
-		// prevent change & say so
-		CvarSystem::set( "ui_vehicle", "-1" );
-		CvarSystem::set( "ui_vehicleTxt", "<Nothing Available>" );
-		CvarSystem::set( "ui_vehicleLoadout", "-1" );
-		CvarSystem::set( "ui_vehicleLoadoutTxt", "<Nothing Available>" );
-		return;
-	}
-
-	// get the text
-	pVehicle = availableVehicles[ vehicle ].tinyName;
-	
-	if( pVehicle ) 
-	{
-		// update the text in the dialog for the UI vehicle
-		CvarSystem::set( "ui_vehicleTxt", pVehicle );
-		// If it wasnt rejected in the first place its safe to update vehicleType
-		vehicleType = vehicle;
-	} 
-	else 
-	{
-		// the 'ui_vehicle' must be invalid, reset
-		CvarSystem::set( "ui_vehicle", "0" );
-		vehicle = 0;
-	}
-
-	// always set back the vehicle index
-	CvarSystem::set( "ui_vehicle", va( "%d", vehicle ));
-	
-	// get the text
-	pVehicle = availableVehicles[ vehicle ].descriptiveName;
-
-	if( pVehicle ) 
-	{
-		// update the text in the dialog for the UI vehicle
-		CvarSystem::set( "ui_vehicleLoadoutTxt", pVehicle );
-	} 
-	else 
-	{
-		// the 'ui_vehicleLoadout' must be invalid, reset
-		CvarSystem::set( "ui_vehicleLoadout", "0" );
-		vehicle = 0;
-	}
-		
-}
-
-/*
-===============
-UI_CycleVehicleSelect
-===============
-*/
-static void UI_CycleVehicleSelect( int cycleIdx )
-{
-	int idx = -1;
-	int operation = 0;
-	const char * pVar = nullptr;
-
-	// switch on what was asked to cycle
-	switch( cycleIdx )
-	{
-	// Catagory
-	case 0:
-		pVar = "ui_vehicleCat";
-
-		// reset dependent
-		CvarSystem::set( "ui_vehicleClass", "0" );
-
-		break;
-
-	// Class
-	case 1:
-		pVar = "ui_vehicleClass";
-		break;
-
-	// Vehicle
-	case 2:
-		// Nothing will be done here
-		pVar = "ui_vehicle";
-		operation = 1;
-		break;
-	// Loadout
-	case 3:
-		pVar = "ui_vehicle";
-		operation = 2;
-		break;
-	default:
-		return;
-	}
-
-
-	if(cycleIdx != 2) {
-		// cycle numeric var
-		idx = CvarSystem::variableValue( pVar );
-		idx++;
-		CvarSystem::set( pVar, va( "%d", idx ));
-	}
-	// update the dialog
-	UI_RefreshVehicleSelect(operation);
-
-}
-
-/*
-===============
 UI_SelectVehicle
 ===============
 */
@@ -3471,12 +3235,13 @@ void Menus::runMenuScript(char **args)
 	const char *name, *name2;
 	char buff[1024];
 
+	// the click may have changed a cvar
+	Menus::updateCvars();
+
 	if (uiInfo.uiUtils.string_Parse(args, &name)) 
 	{
 		if (Q_stricmp(name, "StartServer") == 0) 
 		{
-			int i, clients, oldclients;
-			float skill;
 			// CvarSystem::set("cg_thirdPerson", "0"); - removed MFQ3
 			CvarSystem::set("cg_cameraOrbit", "0");
 			CvarSystem::set("ui_singlePlayerActive", "0");
@@ -3485,34 +3250,26 @@ void Menus::runMenuScript(char **args)
 			CvarSystem::set("g_redTeam", Menus::cvar_VariableString("ui_teamName"));
 			CvarSystem::set("g_blueTeam", Menus::cvar_VariableString("ui_opponentName"));
 			CommandBuffer::executeText( EXEC_APPEND, va( "wait ; wait ; map %s\n", uiInfo.mapList[ui_currentNetMap.integer].mapLoadName ) );
-			skill = CvarSystem::variableValue( "g_spSkill" );
-			// set max clients based on spots
-			oldclients = CvarSystem::variableValue( "sv_maxClients" );
-			clients = 0;
-			for (i = 0; i < PLAYERS_PER_TEAM; i++) 
+			Menus::rememberGame( "", uiInfo.mapList[ui_currentNetMap.integer].mapLoadName, uiInfo.mapList[ui_currentNetMap.integer].mapName,
+				va( "%s, your server", Menus::gameTypeName( uiInfo.gameTypes[ui_netGameType.integer].gtEnum ) ) );
+		} 
+		else if (Q_stricmp(name, "playLast") == 0) 
+		{
+			if (Menus::cvar_VariableString("ui_lastCommand")[0])
 			{
-				int bot = CvarSystem::variableValue( va("ui_blueteam%i", i+1));
-				if (bot >= 0) 
-				{
-					clients++;
-				}
-				bot = CvarSystem::variableValue( va("ui_redteam%i", i+1));
-				if (bot >= 0) 
-				{
-					clients++;
-				}
+				CommandBuffer::executeText( EXEC_APPEND, va( "connect %s\n", Menus::cvar_VariableString("ui_lastCommand") ) );
 			}
-			if (clients == 0) 
+			else
 			{
-				clients = 8;
+				Menus::loadArenas();
+				char script[] = "StartServer";
+				char *start = script;
+				runMenuScript( &start );
 			}
-			
-			if (oldclients > clients) 
-			{
-				clients = oldclients;
-			}
-
-			CvarSystem::set("sv_maxClients", va("%d",clients));
+		} 
+		else if (Q_stricmp(name, "matchInfo") == 0) 
+		{
+			Menus::updateMatchInfo();
 		} 
 		else if (Q_stricmp(name, "updateSPMenu") == 0) 
 		{
@@ -3532,49 +3289,11 @@ void Menus::runMenuScript(char **args)
 			CvarSystem::set("com_introPlayed", "1" );
 			CommandBuffer::executeText( EXEC_APPEND, "vid_restart\n" );
 		} 
-		else if (Q_stricmp(name, "getCDKey") == 0) 
-		{
-			//char out[17];
-			//CLUI_GetCDKey(buff, 17);
-			//CvarSystem::set("cdkey1", "");
-			//CvarSystem::set("cdkey2", "");
-			//CvarSystem::set("cdkey3", "");
-			//CvarSystem::set("cdkey4", "");
-			//if (strlen(buff) == CDKEY_LEN) {
-			//	Q_strncpyz(out, buff, 5);
-			//	CvarSystem::set("cdkey1", out);
-			//	Q_strncpyz(out, buff + 4, 5);
-			//	CvarSystem::set("cdkey2", out);
-			//	Q_strncpyz(out, buff + 8, 5);
-			//	CvarSystem::set("cdkey3", out);
-			//	Q_strncpyz(out, buff + 12, 5);
-			//	CvarSystem::set("cdkey4", out);
-			//}
-
-		} 
-		else if (Q_stricmp(name, "verifyCDKey") == 0) 
-		{
-			//buff[0] = '\0';
-			//Q_strcat(buff, 1024, Menus::cvar_VariableString("cdkey1")); 
-			//Q_strcat(buff, 1024, Menus::cvar_VariableString("cdkey2")); 
-			//Q_strcat(buff, 1024, Menus::cvar_VariableString("cdkey3")); 
-			//Q_strcat(buff, 1024, Menus::cvar_VariableString("cdkey4")); 
-			//CvarSystem::set("cdkey", buff);
-			//if (CL_CDKeyValidate(buff, Menus::cvar_VariableString("cdkeychecksum"))) 
-			//{
-			//	CvarSystem::set("ui_cdkeyvalid", "CD Key Appears to be valid.");
-			//	CLUI_SetCDKey(buff);
-			//} 
-			//else 
-			//{
-			//	CvarSystem::set("ui_cdkeyvalid", "CD Key does not appear to be valid.");
-			//}
-		} 
 		else if (Q_stricmp(name, "loadArenas") == 0) 
 		{
 			Menus::loadArenas();
 			UI_MapCountByGameType(false);
-			uiInfo.uiUtils.menu_SetFeederSelection(nullptr, FEEDER_ALLMAPS, 0, "createserver");
+			uiInfo.uiUtils.menu_SetFeederSelection(nullptr, FEEDER_ALLMAPS, UI_GetIndexFromSelection(ui_currentNetMap.integer), "createserver");
 		} 
 		else if (Q_stricmp(name, "saveControls") == 0) 
 		{
@@ -3700,6 +3419,7 @@ void Menus::runMenuScript(char **args)
 			if (uiInfo.serverStatus.currentServer >= 0 && uiInfo.serverStatus.currentServer < uiInfo.serverStatus.numDisplayServers) {
 				LAN_GetServerAddressString(ui_netSource.integer, uiInfo.serverStatus.displayServers[uiInfo.serverStatus.currentServer], buff, 1024);
 				CommandBuffer::executeText( EXEC_APPEND, va( "connect %s\n", buff ) );
+				Menus::rememberGame( buff, Menus::cvar_VariableString("ui_serverMap"), Menus::cvar_VariableString("ui_serverName"), buff );
 			}
 		} 
 		else if (Q_stricmp(name, "FoundPlayerJoinServer") == 0)
@@ -3719,7 +3439,7 @@ void Menus::runMenuScript(char **args)
 		  CvarSystem::set( "cl_paused", "1" );
 			Key_SetCatcher( ( KEYCATCH_UI ) | ( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) );
 			uiInfo.uiUtils.menu_CloseAll();
-			uiInfo.uiUtils.menu_ActivateByName("setup_menu2");
+			uiInfo.uiUtils.menu_ActivateByName("settings");
 		} 
 		else if (Q_stricmp(name, "Leave") == 0) 
 		{
@@ -3752,10 +3472,15 @@ void Menus::runMenuScript(char **args)
 		} 
 		else if (Q_stricmp(name, "closeingame") == 0) 
 		{
-			Key_SetCatcher( ( Key_GetCatcher() & ~KEYCATCH_UI ) | ( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) );
-			Keys::clearStates();
-			CvarSystem::set( "cl_paused", "0" );
-			uiInfo.uiUtils.menu_CloseAll();
+			Menus::leaveMenus();
+		} 
+		else if (Q_stricmp(name, "closePanel") == 0) 
+		{
+			Menus::closeMatchPanel();
+		} 
+		else if (Q_stricmp(name, "ownVehicle") == 0) 
+		{
+			VehicleMenu::pickOwn();
 		} 
 		else if (Q_stricmp(name, "voteMap") == 0) 
 		{
@@ -3953,18 +3678,21 @@ void Menus::runMenuScript(char **args)
 		}
 		else if( Q_stricmp(name, "refreshVehicleSelect") == 0 )
 		{
-			// MFQ3: refresh the vehicle select dialog
-			UI_RefreshVehicleSelect(0);
+			VehicleMenu::refresh();
 		}
-		else if( Q_stricmp(name, "cycleVehicleSelect") == 0 )
+		else if( Q_stricmp(name, "netGameType") == 0 )
 		{
-			int cycleIdx = -1;
-
-			// MFQ3: cycle through catagory/class/vehicle
-			if( uiInfo.uiUtils.int_Parse(args, &cycleIdx) )
-			{
-				 UI_CycleVehicleSelect ( cycleIdx );
-			}
+			const int before = static_cast<int>( CvarSystem::variableValue( "ui_currentNetMap" ) );
+			ui_netGameType.integer = Com_Clamp( 0, uiInfo.numGameTypes - 1, CvarSystem::variableIntegerValue( "ui_netGameType" ) );
+			CvarSystem::set( "ui_actualNetGameType", va( "%d", uiInfo.gameTypes[ui_netGameType.integer].gtEnum ) );
+			UI_MapCountByGameType( false );
+			uiInfo.uiUtils.menu_SetFeederSelection( nullptr, FEEDER_ALLMAPS, UI_GetIndexFromSelection( before ), "createserver" );
+		}
+		else if( Q_stricmp(name, "backToMenu") == 0 )
+		{
+			uiClientState_t state;
+			GetClientState( &state );
+			uiInfo.uiUtils.menu_ActivateByName( state.connState == CA_ACTIVE ? "ingame" : "main" );
 		}
 		else if( Q_stricmp(name, "normalCursor") == 0 )
 		{
@@ -4668,7 +4396,8 @@ static void UI_BuildServerStatus(bool force)
 			GetClientState( &cstate );
 
 			// use the known server address
-			pAddressName = cstate.servername;
+			Q_strncpyz( address, cstate.servername, sizeof(address) );
+			pAddressName = address;
 
 			// do refresh in 50ms
 			uiInfo.nextServerStatusRefresh = uiInfo.uiUtils.dc_->realTime_ + 50;
@@ -4738,10 +4467,10 @@ int Menus::feederCount(float feederID)
 			UI_BuildPlayerList();
 		}
 		return uiInfo.myTeamCount;
-	} else if (feederID == FEEDER_MODS) {
-		return uiInfo.modCount;
 	} else if (feederID == FEEDER_DEMOS) {
 		return uiInfo.demoCount;
+	} else if (feederID == FEEDER_VEHICLES || feederID == FEEDER_LOADOUTS) {
+		return VehicleMenu::count(static_cast<int>(feederID));
 	} else if (feederID == FEEDER_MISSIONS) {
 		return MissionMenu::count();
 	}
@@ -4874,14 +4603,14 @@ const char *Menus::feederItemText(float feederID, int index, int column, qhandle
 					}
 
 				case SORT_MAP :
-					return Info::valueForKey(info, "mapname");
+					return Menus::mapTitle( Info::valueForKey(info, "mapname") );
 
 				case SORT_CLIENTS : 
 					Com_sprintf( clientBuff, sizeof(clientBuff), "%s (%s)", Info::valueForKey(info, "clients"), Info::valueForKey(info, "sv_maxclients"));
 					return clientBuff;
 
 				case SORT_GAME :
-					return UI_CreateGameCodes( info );
+					return Menus::gameTypeName( atoi( Info::valueForKey(info, "gametype") ) );
 
 				case SORT_PING : 
 					if (ping <= 0) {
@@ -4914,14 +4643,6 @@ const char *Menus::feederItemText(float feederID, int index, int column, qhandle
 		if (index >= 0 && index < uiInfo.myTeamCount) {
 			return uiInfo.teamNames[index];
 		}
-	} else if (feederID == FEEDER_MODS) {
-		if (index >= 0 && index < uiInfo.modCount) {
-			if (uiInfo.modList[index].modDescr && *uiInfo.modList[index].modDescr) {
-				return uiInfo.modList[index].modDescr;
-			} else {
-				return uiInfo.modList[index].modName;
-			}
-		}
 	} else if (feederID == FEEDER_CINEMATICS) {
 		if (index >= 0 && index < uiInfo.movieCount) {
 			return uiInfo.movieList[index];
@@ -4930,6 +4651,8 @@ const char *Menus::feederItemText(float feederID, int index, int column, qhandle
 		if (index >= 0 && index < uiInfo.demoCount) {
 			return uiInfo.demoList[index];
 		}
+	} else if (feederID == FEEDER_VEHICLES || feederID == FEEDER_LOADOUTS) {
+		return VehicleMenu::itemText(static_cast<int>(feederID), index);
 	} else if (feederID == FEEDER_MISSIONS) {
 		return MissionMenu::itemText( index );
 	}
@@ -4953,6 +4676,8 @@ qhandle_t Menus::feederItemImage(float feederID, int index)
     if (index >= 0 && index < uiInfo.q3HeadCount) {
       return uiInfo.q3HeadIcons[index];
     }
+	} else if (feederID == FEEDER_VEHICLES) {
+		return VehicleMenu::itemImage(index);
 	} else if (feederID == FEEDER_ALLMAPS || feederID == FEEDER_MAPS) {
 		int actual;
 		UI_SelectedMap(index, &actual);
@@ -5006,6 +4731,8 @@ void Menus::feederSelection(float feederID, int index)
 		} else {
 			ui_currentNetMap.integer = actual;
 			CvarSystem::set("ui_currentNetMap", va("%d", actual));
+			CvarSystem::set("ui_netMapName", uiInfo.mapList[actual].mapName ? uiInfo.mapList[actual].mapName : "");
+			CvarSystem::set("ui_netMapCount", va("%d maps", Menus::feederCount(FEEDER_ALLMAPS)));
 	  	uiInfo.mapList[ui_currentNetMap.integer].cinematic = CIN_PlayCinematic(va("%s.roq", uiInfo.mapList[ui_currentNetMap.integer].mapLoadName), 0, 0, 0, 0, (CIN_loop | CIN_silent) );
 		}
 
@@ -5018,6 +4745,10 @@ void Menus::feederSelection(float feederID, int index)
 		  CIN_StopCinematic(uiInfo.serverStatus.currentServerCinematic);
 			uiInfo.serverStatus.currentServerCinematic = -1;
 		}
+		CvarSystem::set("ui_serverName", Info::valueForKey(info, "hostname"));
+		CvarSystem::set("ui_serverMap", Info::valueForKey(info, "mapname"));
+		CvarSystem::set("ui_serverDetail", va( "%s, %s", Menus::mapTitle( Info::valueForKey(info, "mapname") ),
+			Menus::gameTypeName( atoi( Info::valueForKey(info, "gametype") ) ) ) );
 		mapName = Info::valueForKey(info, "mapname");
 		if (mapName && *mapName) {
 			uiInfo.serverStatus.currentServerCinematic = CIN_PlayCinematic(va("%s.roq", mapName), 0, 0, 0, 0, (CIN_loop | CIN_silent) );
@@ -5037,8 +4768,6 @@ void Menus::feederSelection(float feederID, int index)
 		uiInfo.playerIndex = index;
   } else if (feederID == FEEDER_TEAM_LIST) {
 		uiInfo.teamIndex = index;
-  } else if (feederID == FEEDER_MODS) {
-		uiInfo.modIndex = index;
   } else if (feederID == FEEDER_CINEMATICS) {
 		uiInfo.movieIndex = index;
 		if (uiInfo.previewMovie >= 0) {
@@ -5047,6 +4776,8 @@ void Menus::feederSelection(float feederID, int index)
 		uiInfo.previewMovie = -1;
   } else if (feederID == FEEDER_DEMOS) {
 		uiInfo.demoIndex = index;
+	} else if (feederID == FEEDER_VEHICLES || feederID == FEEDER_LOADOUTS) {
+		VehicleMenu::select(static_cast<int>(feederID), index);
 	} else if (feederID == FEEDER_MISSIONS) {
 		MissionMenu::select( index );
 	}
@@ -5563,7 +5294,13 @@ void _UI_Init( bool inGameLoad )
 		uiInfo.uiUtils.dc_->bias_ = 0;
 	}
 
+	uiInfo.uiUtils.dc_->cursorPxX_ = 0.5f * uiInfo.uiUtils.dc_->glConfig_.vidWidth;
+	uiInfo.uiUtils.dc_->cursorPxY_ = 0.5f * uiInfo.uiUtils.dc_->glConfig_.vidHeight;
+	uiInfo.uiUtils.enterMenuSpace( nullptr );
+
 	uiInfo.uiUtils.string_Init();
+	uiInfo.mapCount = 0;		// string_Init freed the names
+	Backdrop::forget();
   
 	uiInfo.uiUtils.dc_->whiteShader_ = refExport.RegisterShaderNoMip( "white" );
 	uiInfo.uiUtils.dc_->cursor_	= refExport.RegisterShaderNoMip( "ui/assets/cursor" );
@@ -5644,7 +5381,8 @@ void _UI_KeyEvent( int key, bool down )
 		menuDef_t *menu = uiInfo.uiUtils.menu_GetFocused();
 		if (menu)
 		{
-			if (key == K_ESCAPE && down && !uiInfo.uiUtils.menu_AnyFullScreenVisible())
+			// don't close while a key is being set
+			if (key == K_ESCAPE && down && !menu->onESC && !uiInfo.uiUtils.isAssigningKey() && !uiInfo.uiUtils.menu_AnyFullScreenVisible())
 			{
 				uiInfo.uiUtils.menu_CloseAll();
 			}
@@ -5673,20 +5411,23 @@ void _UI_KeyEvent( int key, bool down )
 UI_MouseEvent
 =================
 */
+static void setPointerPixels( float x, float y )
+{
+	UI_DisplayContext *dc = uiInfo.uiUtils.dc_.get();
+	const float maxX = dc->glConfig_.vidWidth;
+	const float maxY = dc->glConfig_.vidHeight;
+
+	dc->cursorPxX_ = x < 0 ? 0 : ( x > maxX ? maxX : x );
+	dc->cursorPxY_ = y < 0 ? 0 : ( y > maxY ? maxY : y );
+	uiInfo.uiUtils.enterMenuSpace( nullptr );
+}
+
 void _UI_MouseEvent( int dx, int dy )
 {
-	// update mouse screen position
-	uiInfo.uiUtils.dc_->cursorX_ += dx;
-	if (uiInfo.uiUtils.dc_->cursorX_ < 0)
-		uiInfo.uiUtils.dc_->cursorX_ = 0;
-	else if (uiInfo.uiUtils.dc_->cursorX_ > SCREEN_WIDTH)
-		uiInfo.uiUtils.dc_->cursorX_ = SCREEN_WIDTH;
-
-	uiInfo.uiUtils.dc_->cursorY_ += dy;
-	if (uiInfo.uiUtils.dc_->cursorY_ < 0)
-		uiInfo.uiUtils.dc_->cursorY_ = 0;
-	else if (uiInfo.uiUtils.dc_->cursorY_ > SCREEN_HEIGHT)
-		uiInfo.uiUtils.dc_->cursorY_ = SCREEN_HEIGHT;
+	// mouse moves in 640x480 units
+	const UI_DisplayContext *dc = uiInfo.uiUtils.dc_.get();
+	const float scale = dc->xScale_ < dc->yScale_ ? dc->xScale_ : dc->yScale_;
+	setPointerPixels( dc->cursorPxX_ + dx * scale, dc->cursorPxY_ + dy * scale );
 
   if (uiInfo.uiUtils.menu_Count() > 0) {
     //menuDef_t *menu = Menu_GetFocused();
@@ -5698,21 +5439,10 @@ void _UI_MouseEvent( int dx, int dy )
 
 void _UI_MousePosition( int x, int y )
 {
-	if ( x < 0 )
-		x = 0;
-	else if ( x > SCREEN_WIDTH )
-		x = SCREEN_WIDTH;
-
-	if ( y < 0 )
-		y = 0;
-	else if ( y > SCREEN_HEIGHT )
-		y = SCREEN_HEIGHT;
-
-	uiInfo.uiUtils.dc_->cursorX_ = x;
-	uiInfo.uiUtils.dc_->cursorY_ = y;
+	setPointerPixels( x, y );
 
 	if ( uiInfo.uiUtils.menu_Count() > 0 )
-		uiInfo.uiUtils.display_MouseMove( nullptr, x, y );
+		uiInfo.uiUtils.display_MouseMove( nullptr, uiInfo.uiUtils.dc_->cursorX_, uiInfo.uiUtils.dc_->cursorY_ );
 }
 
 void Menus::loadNonIngame() {
@@ -5775,14 +5505,10 @@ void _UI_SetActiveMenu( UserInterface::MenuCommand menu ) {
 			}
 			uiInfo.uiUtils.menu_CloseAll();
 			uiInfo.uiUtils.menu_ActivateByName("endofgame");
-		  //UI_ConfirmMenu( "Bad CD Key", NULL, NeedCDKeyAction );
 		  return;
 	  case UserInterface::MenuCommand::UIMENU_INGAME:
-		  CvarSystem::set( "cl_paused", "1" );
-			Key_SetCatcher( ( KEYCATCH_UI ) | ( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) );
 			UI_BuildPlayerList();
-			uiInfo.uiUtils.menu_CloseAll();
-			uiInfo.uiUtils.menu_ActivateByName("ingame");
+			Menus::openMatchMenu( "ingame", false );
 		  return;
 	  }
   }
@@ -5838,88 +5564,35 @@ static void Text_PaintCenter(float x, float y, float scale, vec4_t color, const 
 UI_DisplayDownloadInfo
 =================
 */
-static void UI_DisplayDownloadInfo( const char *downloadName, float centerPoint, float yStart, float scale )
+static void UI_DownloadProgress( const char *name, char *detail, int detailSize, char *left, int leftSize, float *fraction )
 {
-	static char dlText[]	= "Downloading:";
-	static char etaText[]	= "Estimated time left:";
-	static char xferText[]	= "Transfer rate:";
+	char got[64], size[64], rate[64], remaining[64];
 
-	int downloadSize, downloadCount, downloadTime;
-	char dlSizeBuf[64], totalSizeBuf[64], xferRateBuf[64], dlTimeBuf[64];
-	int xferRate;
-	int leftWidth;
-	const char *s;
+	const int total = CvarSystem::variableValue( "cl_downloadSize" );
+	const int count = CvarSystem::variableValue( "cl_downloadCount" );
+	const int started = CvarSystem::variableValue( "cl_downloadTime" );
+	const int seconds = ( uiInfo.uiUtils.dc_->realTime_ - started ) / 1000;
+	const int perSecond = started && seconds > 0 ? count / seconds : 0;
 
-	scale = 0.30f;
-	yStart += 48.0f;
+	UI_ReadableSize( got, sizeof got, count );
+	UI_ReadableSize( size, sizeof size, total );
+	UI_ReadableSize( rate, sizeof rate, perSecond );
 
-	downloadSize = CvarSystem::variableValue( "cl_downloadSize" );
-	downloadCount = CvarSystem::variableValue( "cl_downloadCount" );
-	downloadTime = CvarSystem::variableValue( "cl_downloadTime" );
+	*fraction = total > 0 ? static_cast<float>( count ) / total : 0;
+	if( total > 0 )
+		Com_sprintf( detail, detailSize, "%s of %s", got, size );
+	else
+		Q_strncpyz( detail, got, detailSize );
+	if( perSecond > 0 )
+		Q_strcat( detail, detailSize, va( ", %s a second", rate ) );
 
-	leftWidth = 320;
-
-	Menus::setColor(colorWhite);
-	Text_PaintCenter(centerPoint, yStart + 112, scale + 0.2f, colorWhite, dlText, 0);
-	Text_PaintCenter(centerPoint, yStart + 164, scale, colorWhite, etaText, 0);
-	Text_PaintCenter(centerPoint, yStart + 196, scale, colorWhite, xferText, 0);
-
-	if (downloadSize > 0) {
-		s = va( "%s (%d%%)", downloadName, downloadCount * 100 / downloadSize );
-	} else {
-		s = downloadName;
-	}
-
-	Text_PaintCenter(centerPoint, yStart+132, scale, colorWhite, s, 0);
-
-	UI_ReadableSize( dlSizeBuf,		sizeof dlSizeBuf,		downloadCount );
-	UI_ReadableSize( totalSizeBuf,	sizeof totalSizeBuf,	downloadSize );
-
-	if( downloadCount < 4096 || !downloadTime )
+	if( total > 0 && perSecond > 0 )
 	{
-		Text_PaintCenter(leftWidth, yStart+180, scale, colorWhite, "estimating", 0);
-		Text_PaintCenter(leftWidth, yStart+148, scale, colorWhite, va("(%s of %s copied)", dlSizeBuf, totalSizeBuf), 0);
+		UI_PrintTime( remaining, sizeof remaining, ( total - count ) / perSecond * 1000 );
+		Com_sprintf( left, leftSize, "%s left", remaining );
 	}
 	else
-	{
-		if ((uiInfo.uiUtils.dc_->realTime_ - downloadTime) / 1000)
-		{
-			xferRate = downloadCount / ((uiInfo.uiUtils.dc_->realTime_ - downloadTime) / 1000);
-		}
-		else
-		{
-			xferRate = 0;
-		}
-		UI_ReadableSize( xferRateBuf, sizeof xferRateBuf, xferRate );
-
-		// Extrapolate estimated completion time
-		if( downloadSize && xferRate )
-		{
-			int n = downloadSize / xferRate; // estimated time for entire d/l in secs
-
-			// We do it in K (/1024) because we'd overflow around 4MB
-			UI_PrintTime ( dlTimeBuf, sizeof dlTimeBuf, (n - (((downloadCount/1024) * n) / (downloadSize/1024))) * 1000);
-
-			Text_PaintCenter(leftWidth, yStart+180, scale, colorWhite, dlTimeBuf, 0);
-			Text_PaintCenter(leftWidth, yStart+148, scale, colorWhite, va("(%s of %s copied)", dlSizeBuf, totalSizeBuf), 0);
-		}
-		else
-		{
-			Text_PaintCenter(leftWidth, yStart+180, scale, colorWhite, "estimating", 0);
-			
-			if (downloadSize)
-			{
-				Text_PaintCenter(leftWidth, yStart+148, scale, colorWhite, va("(%s of %s copied)", dlSizeBuf, totalSizeBuf), 0);
-			} else {
-				Text_PaintCenter(leftWidth, yStart+148, scale, colorWhite, va("(%s copied)", dlSizeBuf), 0);
-			}
-		}
-
-		if( xferRate )
-		{
-			Text_PaintCenter(leftWidth, yStart+212, scale, colorWhite, va("%s/Sec", xferRateBuf), 0);
-		}
-	}
+		Q_strncpyz( left, "Working out the time left", leftSize );
 }
 
 /*
@@ -5933,168 +5606,59 @@ to prevent it from blinking away too rapidly on local or lan games.
 void Menus::drawConnectScreen( bool overlay )
 {
 	uiClientState_t	cstate;
-	char * s = nullptr;
 	char info[MAX_INFO_VALUE];
-	char text[256];
-	char exInfo[1024];
-	char * pGameset = nullptr;
-	float centerPoint, yStart, scale;
-	int gameset = 0;
-	menuDef_t * menu = nullptr;
+	char map[MAX_QPATH];
+	char detail[MAX_STRING_CHARS];
+	char stage[MAX_STRING_CHARS];
+	float fraction = 0;
 
-	bool& resetRequest = midPanelRequested;
-	bool& giveUpLoadingGfx = midPanelGivenUp;
-	
-	// find the menu
-	menu = uiInfo.uiUtils.menu_FindByName( "Connect" );
-
-	// paint connect menu?
-	if( !overlay && menu )
-	{
-		uiInfo.uiUtils.menu_Paint( menu, true );
-	}
-
-	// adjust coords for overlay mode
-	if( !overlay )
-	{
-		centerPoint = 320;
-		yStart = 200;
-		scale = 0.5f;
-	}
-	else
-	{
-		// DRAW NOTHING MORE IF IN 'OVERLAY MODE'
+	if( overlay )
 		return;
-	}
 
-	// get server information
 	GetClientState( &cstate );
+	const bool local = !Q_stricmp( cstate.servername, "localhost" );
 
-	// got the mid-panel shader?
-	if( uiInfo.uiUtils.dc_->assets_.midPanelGfx )
-	{
-		// draw gfx
-		// NOTE: this only gets drawn until CGame takes over the drawing of this
-		Menus::drawHandlePic( 0, 160, 640, 160, uiInfo.uiUtils.dc_->assets_.midPanelGfx );
-	}
-	else
-	{
-		// not loaded the gfx yet
+	info[0] = '\0';
+	GetConfigString( CS_SERVERINFO, info, sizeof(info) );
+	Q_strncpyz( map, Info::valueForKey( info, "mapname" ), sizeof(map) );
+	if( local && !map[0] )
+		CvarSystem::variableStringBuffer( "mapname", map, sizeof(map) );
 
-		// try?
-		if( !giveUpLoadingGfx )
-		{
-			// get complete info text
-			if( LAN_GetServerStatus( cstate.servername, exInfo, 1024 ) )
-			{
-				pGameset = Info::valueForKey( exInfo, "mf_gameset");
-
-				// convert gameset string to enum
-				gameset = MF_UI_Gameset_StringToValue( pGameset, true );
-				if( gameset < numGamesets )
-				{
-					// attempt load - once only!
-					uiInfo.uiUtils.dc_->assets_.midPanelGfx = refExport.RegisterShaderNoMip( va( "ui\\assets\\mid-%s", pGameset ) );
-
-					// didn't work?
-					if( !uiInfo.uiUtils.dc_->assets_.midPanelGfx )
-					{
-						// don't try again
-						giveUpLoadingGfx = true;
-					}
-				}
-			}
-			else
-			{
-				// reset info requests
-				if( !resetRequest )
-				{
-					LAN_GetServerStatus( cstate.servername, nullptr, 0 );
-					resetRequest = true;
-				}
-			}
-		}
-	}
-
-	// get info string
-	info[0] = 0;
-	if( GetConfigString( CS_SERVERINFO, info, sizeof(info) ) )
-	{
-		Text_PaintCenter( centerPoint, yStart, scale, colorWhite, va( "Loading map - %s", Info::valueForKey( info, "mapname" )), 0 );
-	}
-
-	// connect to local server?
-	if( !Q_stricmp( cstate.servername,"localhost" ) )
-	{
-		// local server
-		Text_PaintCenter(centerPoint, yStart + 48, scale, colorWhite, va( "Connecting to localhost..." ), ITEM_TEXTSTYLE_SHADOWEDMORE);
-	}
-	else
-	{
-		// remote server
-		strcpy( text, va( "Connecting to server %s...", cstate.servername ) );
-		Text_PaintCenter( centerPoint, yStart + 48, scale, colorWhite,text , ITEM_TEXTSTYLE_SHADOWEDMORE );
-	}
-/*
-	ProportionalFont::drawString( 320, 96, "Press Esc to abort", UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, menu_text_color );
-
-	// display global MOTD at bottom
-	Text_PaintCenter( centerPoint, 600, scale, colorWhite, Info::valueForKey( cstate.updateInfoString, "motd" ), 0 );
-*/	
-	// print any server info (server full, bad version, etc)
+	detail[0] = '\0';
+	stage[0] = '\0';
 	if( cstate.connState < CA_CONNECTED )
-	{
-		Text_PaintCenter(centerPoint, yStart + 96, scale, colorWhite, cstate.messageString, 0);
-	}
-
-	if( lastConnState > cstate.connState )
-	{
-		lastLoadingText[0] = '\0';
-	}
-	
-	lastConnState = cstate.connState;
+		Q_strncpyz( detail, cstate.messageString, sizeof(detail) );
 
 	switch( cstate.connState )
 	{
 	case CA_CONNECTING:
-		s = va("Awaiting connection...%i", cstate.connectPacketCount);
+		Com_sprintf( stage, sizeof(stage), local ? "Starting" : "Calling the server, try %i", cstate.connectPacketCount );
 		break;
-
 	case CA_CHALLENGING:
-		s = va("Awaiting challenge...%i", cstate.connectPacketCount);
+		Com_sprintf( stage, sizeof(stage), local ? "Starting" : "Asking to join, try %i", cstate.connectPacketCount );
 		break;
-
 	case CA_CONNECTED:
 		{
-		char downloadName[MAX_INFO_VALUE];
+			char downloadName[MAX_INFO_VALUE];
 
 			CvarSystem::variableStringBuffer( "cl_downloadName", downloadName, sizeof(downloadName) );
 			if( *downloadName )
 			{
-				UI_DisplayDownloadInfo( downloadName, centerPoint, yStart, scale );
+				UI_DownloadProgress( downloadName, detail, sizeof(detail), stage, sizeof(stage), &fraction );
+				Menus::drawProgressScreen( map, "DOWNLOADING", COM_SkipPath( downloadName ), detail, stage, fraction );
 				return;
 			}
 		}
-		s = "Awaiting gamestate...";
+		Q_strncpyz( stage, "Waiting for the match", sizeof(stage) );
 		break;
-
-	case CA_LOADING:
-		return;
-
-	case CA_PRIMED:
-		return;
-
 	default:
 		return;
 	}
 
-	// connecting to remove server?
-	if( Q_stricmp( cstate.servername,"localhost" ) )
-	{
-		Text_PaintCenter( centerPoint, yStart + 96, scale, colorWhite, s, 0 );
-	}
-
-	// password required / connection rejected information goes here
+	if( local && map[0] )
+		Menus::drawLoadingScreen( stage, fraction );
+	else
+		Menus::drawProgressScreen( map, "CONNECTING", local ? "Your server" : cstate.servername, detail, stage, fraction );
 }
 
 
@@ -6112,6 +5676,7 @@ struct cvarTable_t {
 };
 
 static vmCvar_t	ui_ffa_fraglimit;
+static vmCvar_t	ui_menuState;	// shared by all settings that only the menu files read
 static vmCvar_t	ui_ffa_timelimit;
 
 static vmCvar_t	ui_tourney_fraglimit;
@@ -6293,6 +5858,37 @@ static cvarTable_t		cvarTable[] = {
 //	{ &ui_gameset, "ui_gameset", "modern", CVAR_ARCHIVE | CVAR_ROM },
 
 	// (vehicle select dialog)
+	{ &ui_menuState, "ui_vehicleFilter", "all", CVAR_ARCHIVE },
+	{ &ui_menuState, "ui_lastCommand", "", CVAR_ARCHIVE },
+	{ &ui_menuState, "ui_lastPlayed", "0", CVAR_ARCHIVE },	// 1 = there is a last game that can be played again
+	{ &ui_menuState, "ui_lastMap", "", CVAR_ARCHIVE },
+	{ &ui_menuState, "ui_lastTitle", "", CVAR_ARCHIVE },
+	{ &ui_menuState, "ui_lastDetail", "", CVAR_ARCHIVE },
+	// used before the first match
+	{ &ui_menuState, "fraglimit", "20", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART },
+	{ &ui_menuState, "timelimit", "0", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART },
+	{ &ui_menuState, "capturelimit", "8", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART },
+	{ &ui_menuState, "cg_consoleTextStyle", "3", CVAR_ARCHIVE },
+	{ &ui_menuState, "cg_crosshairSize", "1", CVAR_ARCHIVE },
+	{ &ui_menuState, "cg_draw2D", "1", CVAR_ARCHIVE },
+	{ &ui_menuState, "cg_drawTimer", "1", CVAR_ARCHIVE },
+	{ &ui_menuState, "cg_fxQuality", "2", CVAR_ARCHIVE },
+	{ &ui_menuState, "cg_lagometer", "0", CVAR_ARCHIVE },
+	{ &ui_menuState, "cg_teamChatsOnly", "0", CVAR_ARCHIVE },
+	{ &ui_menuState, "sv_minPing", "0", CVAR_ARCHIVE | CVAR_SERVERINFO },
+	{ &ui_menuState, "sv_maxPing", "0", CVAR_ARCHIVE | CVAR_SERVERINFO },
+	{ &ui_menuState, "sv_maxRate", "0", CVAR_ARCHIVE | CVAR_SERVERINFO },
+	{ &ui_menuState, "g_botMinPlayers", "0", CVAR_ARCHIVE },
+	{ &ui_menuState, "g_botSkill", "3", CVAR_ARCHIVE },
+	{ &ui_menuState, "g_friendlyFire", "0", CVAR_ARCHIVE },
+	{ &ui_menuState, "g_teamAutoJoin", "1", CVAR_ARCHIVE },
+	{ &ui_menuState, "g_teamForceBalance", "0", CVAR_ARCHIVE },
+	{ &ui_menuState, "g_allowVote", "1", CVAR_ARCHIVE },
+	{ &ui_menuState, "mf_allowNukes", "1", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_LATCH },
+	{ &ui_menuState, "ui_settingsPage", "video", 0 },
+	{ &ui_menuState, "ui_inMatch", "0", 0 },		// 1 = the settings were opened during a match
+	{ &ui_menuState, "ui_votePage", "map", 0 },
+	{ &ui_menuState, "ui_controlsPage", "move", 0 },
 	{ &ui_vehicleCat, "ui_vehicleCat", "1", CVAR_ARCHIVE },
 	{ &ui_vehicleClass, "ui_vehicleClass", "1", CVAR_ARCHIVE },
 	{ &ui_vehicleClass, "ui_vehicleLoadout", "1", CVAR_ARCHIVE },
@@ -6324,7 +5920,6 @@ static cvarTable_t		cvarTable[] = {
 	{ &ui_server14, "server14", "", CVAR_ARCHIVE },
 	{ &ui_server15, "server15", "", CVAR_ARCHIVE },
 	{ &ui_server16, "server16", "", CVAR_ARCHIVE },
-	//{ &ui_cdkeychecked, "ui_cdkeychecked", "0", CVAR_ROM },
 	{ &ui_new, "ui_new", "0", CVAR_TEMP },
 	{ &ui_debug, "ui_debug", "0", CVAR_TEMP },
 	{ &ui_initialized, "ui_initialized", "0", CVAR_TEMP },

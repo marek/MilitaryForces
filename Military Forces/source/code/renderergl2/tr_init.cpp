@@ -1562,6 +1562,7 @@ void RE_Shutdown( bool destroyWindow ) {
 	if ( tr.registered ) {
 		R_IssuePendingRenderCommands();
 		R_ShutDownQueries();
+		R_ShutdownBackdrop();
 		if (glRefConfig.framebufferObject)
 			FBO_Shutdown();
 		R_ShutdownCompressor();
@@ -1672,6 +1673,7 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.inPVS = R_inPVS;
 
 	re.TakeVideoFrame = RE_TakeVideoFrame;
+	re.backdrop = R_BackdropExport();
 
 	return &re;
 }

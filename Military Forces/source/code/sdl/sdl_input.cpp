@@ -1027,11 +1027,10 @@ static void IN_JoyMove( )
 	stick_state.oldaxes = axes;
 }
 
-// the menu's 640x480 space, inverse of the uniform scale the menus are drawn with
 static void IN_QueueMenuPosition( int windowX, int windowY )
 {
 	int windowW = 0, windowH = 0;
-	float scale, px, py, vx, vy;
+	float px, py;
 
 	if( !SDL_window || cls.glconfig.vidWidth <= 0 || cls.glconfig.vidHeight <= 0 )
 		return;
@@ -1044,16 +1043,8 @@ static void IN_QueueMenuPosition( int windowX, int windowY )
 	px = windowX * static_cast<float>(cls.glconfig.vidWidth) / windowW;
 	py = windowY * static_cast<float>(cls.glconfig.vidHeight) / windowH;
 
-	scale = cls.glconfig.vidWidth / 640.0f;
-	if( cls.glconfig.vidHeight / 480.0f < scale )
-		scale = cls.glconfig.vidHeight / 480.0f;
-	if( scale <= 0.0f )
-		return;
-
-	// Match UI_Utils::adjustFrom640: centre the 640x480 block (edge-pinned items are decoration)
-	vx = ( px - 0.5f * ( cls.glconfig.vidWidth - 640.0f * scale ) ) / scale;
-	vy = ( py - 0.5f * ( cls.glconfig.vidHeight - 480.0f * scale ) ) / scale;
-	Common::queueEvent( in_eventTime, SE_MOUSE_ABS, static_cast<int>(vx), static_cast<int>(vy), 0, nullptr );
+	// drawable pixels, menus map them
+	Common::queueEvent( in_eventTime, SE_MOUSE_ABS, static_cast<int>(px), static_cast<int>(py), 0, nullptr );
 }
 
 /*

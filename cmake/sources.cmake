@@ -44,7 +44,8 @@ set(UI_SOURCES
     ui.cpp ui_atoms.cpp ui_commanddef.cpp ui_controls.cpp ui_displaycontext.cpp
     ui_displaycontext_ui.cpp ui_gameinfo.cpp ui_hashutils.cpp ui_itemcapture.cpp
     ui_keywordhash.cpp ui_main.cpp ui_missions.cpp ui_memtools.cpp ui_precomp.cpp ui_util.cpp ui_utils.cpp
-    ui_utils_ui.cpp)
+    ui_utils_ui.cpp ui_layout.cpp ui_lists.cpp ui_screens.cpp ui_widgets.cpp
+    ui_backdrop.cpp ui_backdrop_canvas.cpp ui_backdrop_data.cpp ui_backdrop_fire.cpp ui_backdrop_gun.cpp ui_backdrop_layers.cpp ui_backdrop_paths.cpp ui_backdrop_vehicles.cpp)
 list(TRANSFORM UI_SOURCES PREPEND "${SOURCE_DIR}/ui/")
 
 set(RENDERER_COMMON_SOURCES
@@ -56,7 +57,7 @@ list(TRANSFORM RENDERER_COMMON_SOURCES PREPEND "${SOURCE_DIR}/renderercommon/")
 set(QCOMMON_SOURCES
     qcommon/background_reads.cpp qcommon/cm_load.cpp qcommon/cm_patch.cpp qcommon/cm_polylib.cpp qcommon/cm_test.cpp
     qcommon/cm_trace.cpp qcommon/cmd.cpp qcommon/common.cpp qcommon/cvar.cpp qcommon/files.cpp
-    qcommon/huffman.cpp qcommon/md4.cpp qcommon/md5.cpp qcommon/msg.cpp qcommon/net_chan.cpp qcommon/unzip.cpp
+    qcommon/huffman.cpp qcommon/jobs.cpp qcommon/json.cpp qcommon/md4.cpp qcommon/md5.cpp qcommon/msg.cpp qcommon/net_chan.cpp qcommon/pack_key.cpp qcommon/pack_open.cpp qcommon/sealed_pack.cpp qcommon/unzip.cpp
     game/q_math.cpp game/q_shared.cpp)
 list(TRANSFORM QCOMMON_SOURCES PREPEND "${SOURCE_DIR}/")
 

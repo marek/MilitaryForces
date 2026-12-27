@@ -12,7 +12,7 @@ inline constexpr int ITEM_TYPE_CHECKBOX = 3; // check box
 inline constexpr int ITEM_TYPE_EDITFIELD = 4; // editable text, associated with a cvar
 inline constexpr int ITEM_TYPE_COMBO = 5; // drop down list
 inline constexpr int ITEM_TYPE_LISTBOX = 6; // scrollable list
-inline constexpr int ITEM_TYPE_MODEL = 7; // model
+inline constexpr int ITEM_TYPE_MODEL = 7;
 inline constexpr int ITEM_TYPE_OWNERDRAW = 8; // owner draw, name specs what it is
 inline constexpr int ITEM_TYPE_NUMERICFIELD = 9; // editable text, associated with a cvar
 inline constexpr int ITEM_TYPE_SLIDER = 10; // mouse speed, volume, etc.
@@ -20,9 +20,9 @@ inline constexpr int ITEM_TYPE_YESNO = 11; // yes no cvar setting
 inline constexpr int ITEM_TYPE_MULTI = 12; // multiple list setting, enumerated
 inline constexpr int ITEM_TYPE_BIND = 13; // multiple list setting, enumerated
     
-inline constexpr int ITEM_ALIGN_LEFT = 0; // left alignment
-inline constexpr int ITEM_ALIGN_CENTER = 1; // center alignment
-inline constexpr int ITEM_ALIGN_RIGHT = 2; // right alignment
+inline constexpr int ITEM_ALIGN_LEFT = 0;
+inline constexpr int ITEM_ALIGN_CENTER = 1;
+inline constexpr int ITEM_ALIGN_RIGHT = 2;
 
 inline constexpr int ITEM_TEXTSTYLE_NORMAL = 0; // normal text
 inline constexpr int ITEM_TEXTSTYLE_BLINK = 1; // fast blinking
@@ -41,12 +41,12 @@ inline constexpr int WINDOW_BORDER_KCGRADIENT = 4; // horizontal border using th
 inline constexpr int WINDOW_STYLE_EMPTY = 0; // no background
 inline constexpr int WINDOW_STYLE_FILLED = 1; // filled with background color
 inline constexpr int WINDOW_STYLE_GRADIENT = 2; // gradient bar based on background color
-inline constexpr int WINDOW_STYLE_SHADER = 3; // gradient bar based on background color
+inline constexpr int WINDOW_STYLE_SHADER = 3; // background picture
 //#define WINDOW_STYLE_TEAMCOLOR 4          // team color
-inline constexpr int WINDOW_STYLE_CINEMATIC = 5; // cinematic
+inline constexpr int WINDOW_STYLE_CINEMATIC = 5;
 
-inline constexpr int MENU_TRUE = 1; // uh.. true
-inline constexpr int MENU_FALSE = 0; // and false
+inline constexpr int MENU_TRUE = 1;
+inline constexpr int MENU_FALSE = 0;
 
 inline constexpr int HUD_VERTICAL = 0x00;
 inline constexpr int HUD_HORIZONTAL = 0x01;
@@ -58,22 +58,23 @@ inline constexpr int LISTBOX_IMAGE = 0x01;
 // list feeders
 inline constexpr int FEEDER_HEADS = 0x00; // model heads
 inline constexpr int FEEDER_MAPS = 0x01; // text maps based on game type
-inline constexpr int FEEDER_SERVERS = 0x02; // servers
+inline constexpr int FEEDER_SERVERS = 0x02;
 inline constexpr int FEEDER_CLANS = 0x03; // clan names
 inline constexpr int FEEDER_ALLMAPS = 0x04; // all maps available, in graphic format
 inline constexpr int FEEDER_REDTEAM_LIST = 0x05; // red team members
 inline constexpr int FEEDER_BLUETEAM_LIST = 0x06; // blue team members
 inline constexpr int FEEDER_PLAYER_LIST = 0x07; // players
 inline constexpr int FEEDER_TEAM_LIST = 0x08; // team members for team voting
-inline constexpr int FEEDER_MODS = 0x09; // team members for team voting
-inline constexpr int FEEDER_DEMOS = 0x0a; // team members for team voting
-inline constexpr int FEEDER_SCOREBOARD = 0x0b; // team members for team voting
+inline constexpr int FEEDER_DEMOS = 0x0a; // demo files
+inline constexpr int FEEDER_SCOREBOARD = 0x0b; // rows of the scoreboard
 inline constexpr int FEEDER_Q3HEADS = 0x0c; // model heads
-inline constexpr int FEEDER_SERVERSTATUS = 0x0d; // server status
-inline constexpr int FEEDER_FINDPLAYER = 0x0e; // find player
-inline constexpr int FEEDER_CINEMATICS = 0x0f; // cinematics
+inline constexpr int FEEDER_SERVERSTATUS = 0x0d;
+inline constexpr int FEEDER_FINDPLAYER = 0x0e;
+inline constexpr int FEEDER_CINEMATICS = 0x0f;
 inline constexpr int FEEDER_SPECTATOR_LIST = 0x10; // spectators
 inline constexpr int FEEDER_MISSIONS = 0x11; // mission files
+inline constexpr int FEEDER_VEHICLES = 0x12; // vehicles the player can choose
+inline constexpr int FEEDER_LOADOUTS = 0x13; // loadouts of the selected vehicle
 
 // display flags
 inline constexpr int CG_SHOW_BLUE_TEAM_HAS_REDFLAG = 0x00000001;
@@ -227,7 +228,6 @@ inline constexpr int UI_REDTEAM4 = 218;
 inline constexpr int UI_REDTEAM5 = 219;
 inline constexpr int UI_NETSOURCE = 220;
 inline constexpr int UI_NETMAPPREVIEW = 221;
-inline constexpr int UI_NETFILTER = 222;
 inline constexpr int UI_TIER = 223;
 inline constexpr int UI_OPPONENTMODEL = 224;
 inline constexpr int UI_TIERMAP1 = 225;
@@ -265,6 +265,16 @@ inline constexpr int UI_MAPS_SELECTION = 256;
 inline constexpr int UI_PREVIEW_VEHICLE = 257;
 inline constexpr int UI_NETGAMESET = 258;
 inline constexpr int UI_CREDITS = 259;
+inline constexpr int UI_BACKDROP = 270; // background picture of the menus, special sets how much it is darkened
+inline constexpr int UI_VEHICLE_PICTURE = 271; // picture of the selected vehicle
+inline constexpr int UI_VEHICLE_SPEED = 272; // bar relative to the best vehicle
+inline constexpr int UI_VEHICLE_ARMOUR = 273;
+inline constexpr int UI_VEHICLE_FIREPOWER = 274;
+inline constexpr int UI_NETMAP_PICTURE = 275; // picture of the map selected for a new server
+inline constexpr int UI_LAST_PICTURE = 277; // picture of the last played map
+inline constexpr int UI_SCENES = 279; // animated scenes behind the main menu
+inline constexpr int UI_OWN_PICTURE = 278; // picture of the vehicle the player is in
+inline constexpr int UI_SERVER_PICTURE = 276; // picture of the map on the server selected in the browser
 
 #define VOICECHAT_GETFLAG			"getflag"				// command someone to get the flag
 #define VOICECHAT_OFFENSE			"offense"				// command someone to go on offense

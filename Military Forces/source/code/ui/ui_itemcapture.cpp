@@ -55,6 +55,11 @@ UI_Capture_ListBoxThumb::capture()
 	int pos, max;
 
 	listBoxDef_t *listPtr = static_cast<listBoxDef_t*>(scrollInfo_->item_->typeData);
+	if (listPtr->flat) 
+	{
+		utils_->item_FlatList_DragThumb(scrollInfo_->item_);
+		return;
+	}
 	if (scrollInfo_->item_->window.flags & WINDOW_HORIZONTAL) 
 	{
 		if (utils_->dc_->cursorX_ == scrollInfo_->xStart_) 
@@ -120,23 +125,20 @@ UI_Capture_SliderThumb::UI_Capture_SliderThumb( UI_ScrollInfo* si ) :
 void
 UI_Capture_SliderThumb::capture()
 {
-	float x, value, cursorx;
+	float x, width, value, cursorx;
 	editFieldDef_t *editDef = reinterpret_cast<editFieldDef_t*>(scrollInfo_->item_->typeData);
 
-	if (scrollInfo_->item_->text) 
-		x = scrollInfo_->item_->textRect.x + scrollInfo_->item_->textRect.w + 8;
-	else 
-		x = scrollInfo_->item_->window.rect.x;
+	utils_->item_Slider_Track( scrollInfo_->item_, &x, &width );
 
 	cursorx = utils_->dc_->cursorX_;
 
 	if (cursorx < x) 
 		cursorx = x;
-	else if (cursorx > x + SLIDER_WIDTH) 
-		cursorx = x + SLIDER_WIDTH;
+	else if (cursorx > x + width) 
+		cursorx = x + width;
 
 	value = cursorx - x;
-	value /= SLIDER_WIDTH;
+	value /= width;
 	value *= (editDef->maxVal - editDef->minVal);
 	value += editDef->minVal;
 	utils_->dc_->setCVar(scrollInfo_->item_->cvar, va("%f", value));

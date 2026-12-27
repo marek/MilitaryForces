@@ -41,7 +41,7 @@ struct UserInterface
 
 	void						drawConnectScreen( bool overlay ) const;
 
-	//bool						hasUniqueCDKey() const;
+	void						drawLoadingScreen( const char *stage, float fraction ) const;
 
 	// --
 

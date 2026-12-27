@@ -87,6 +87,19 @@ void CGame::add_Console_Line( char * pText )
 	}
 }
 
+static const fontInfo_t *CG_FontForScale( float scale ) {
+	const cachedAssets_t &assets = cgUtils.dc_->assets_;
+	const fontInfo_t *font = cgUtils.dc_->boldText_ ? assets.boldFamily.forScale( scale ) : nullptr;
+
+	if ( !font )
+		font = assets.family.forScale( scale );
+	if ( font )
+		return font;
+	if ( scale <= cg_smallFont.value )
+		return &assets.smallFont;
+	return scale > cg_bigFont.value ? &assets.bigFont : &assets.textFont;
+}
+
 /*
 ==============
 CGame::text_Width
@@ -95,17 +108,12 @@ CGame::text_Width
 int CGame::text_Width(const char *text, float scale, int limit) {
   int count,len;
 	float out;
-	glyphInfo_t *glyph;
+	const glyphInfo_t *glyph;
 	float useScale;
 // FIXME: see ui_main.c, same problem
 //	const unsigned char *s = text;
 	const char *s = text;
-	fontInfo_t *font = &cgUtils.dc_->assets_.textFont;
-	if (scale <= cg_smallFont.value) {
-		font = &cgUtils.dc_->assets_.smallFont;
-	} else if (scale > cg_bigFont.value) {
-		font = &cgUtils.dc_->assets_.bigFont;
-	}
+	const fontInfo_t *font = CG_FontForScale( scale );
 	useScale = scale * font->glyphScale;
   out = 0;
   if (text) {
@@ -137,17 +145,12 @@ CGame::text_Height
 int CGame::text_Height(const char *text, float scale, int limit) {
   int len, count;
 	float max;
-	glyphInfo_t *glyph;
+	const glyphInfo_t *glyph;
 	float useScale;
 // TTimo: FIXME
 //	const unsigned char *s = text;
 	const char *s = text;
-	fontInfo_t *font = &cgUtils.dc_->assets_.textFont;
-	if (scale <= cg_smallFont.value) {
-		font = &cgUtils.dc_->assets_.smallFont;
-	} else if (scale > cg_bigFont.value) {
-		font = &cgUtils.dc_->assets_.bigFont;
-	}
+	const fontInfo_t *font = CG_FontForScale( scale );
 	useScale = scale * font->glyphScale;
   max = 0;
   if (text) {
@@ -182,7 +185,10 @@ void CGame::text_PaintChar(float x, float y, float width, float height, float sc
   float w, h;
   w = width * scale;
   h = height * scale;
-  CGame::adjustFrom640( &x, &y, &w, &h );
+  if ( cgUtils.dc_->spaceDesigned_ )
+	cgUtils.adjustGlyphFrom640( &x, &y, &w, &h );
+  else
+	CGame::adjustFrom640( &x, &y, &w, &h );
   refExport.DrawStretchPic( x, y, w, h, s, t, s2, t2, hShader );
 }
 
@@ -196,15 +202,9 @@ void CGame::text_Paint(float x, float y, float scale, const vec4_t color, const 
 	int ix = 0, iy = 0;
 	int len, count;
 	vec4_t newColor;
-	glyphInfo_t *glyph;
+	const glyphInfo_t *glyph;
 	float useScale;
-	fontInfo_t *font = &cgUtils.dc_->assets_.textFont;
-
-	if (scale <= cg_smallFont.value) {
-		font = &cgUtils.dc_->assets_.smallFont;
-	} else if (scale > cg_bigFont.value) {
-		font = &cgUtils.dc_->assets_.bigFont;
-	}
+	const fontInfo_t *font = CG_FontForScale( scale );
 	useScale = scale * font->glyphScale;
 
 	if (text)
@@ -1758,13 +1758,13 @@ void CGame::drawSpectator() {
 		{
 			if( cgs.gametype != GT_MISSION_EDITOR ) {
 				CvarSystem::set( "ui_spectatorTitleTxt", "Spectator" );
-				CvarSystem::set( "ui_spectatorLine1Txt", "Press FIRE to switch view." );
+				CvarSystem::set( "ui_spectatorLine1Txt", "Press fire to follow somebody else." );
 				
 				// team game?
 				if ( cgs.gametype >= GT_TEAM )
-					CvarSystem::set( "ui_spectatorLine2Txt", "Choose a team from the 'Team' dialog to play." );
+					CvarSystem::set( "ui_spectatorLine2Txt", "Choose a team to play." );
 				else
-					CvarSystem::set( "ui_spectatorLine2Txt", "Select 'Join' from the 'Team' dialog to play." );
+					CvarSystem::set( "ui_spectatorLine2Txt", "Join from the Team screen to play." );
 			} else {
 				CvarSystem::set( "ui_spectatorTitleTxt", "Mission Editor" );
 				CvarSystem::set( "ui_spectatorLine1Txt", "Use Vehicle Selection to spawn a vehicle" );
@@ -1775,13 +1775,14 @@ void CGame::drawSpectator() {
 		else
 		{
 			// we have a team (or don't need one) but no vehicle
-			CvarSystem::set( "ui_spectatorTitleTxt", "Limbo" );
-			CvarSystem::set( "ui_spectatorLine1Txt", "Choose a vehicle to join in the game or" );
-			CvarSystem::set( "ui_spectatorLine2Txt", "select 'Specator' from the 'Team' dialog." );
+			CvarSystem::set( "ui_spectatorTitleTxt", "Choose a vehicle" );
+			CvarSystem::set( "ui_spectatorLine1Txt", "Pick one from the Vehicle screen to join the game," );
+			CvarSystem::set( "ui_spectatorLine2Txt", "or watch by choosing Spectate." );
 		}
 
 		// draw
 		cgUtils.menu_Paint( menuSpectator, true );
+		cgUtils.enterMenuSpace( nullptr );
 	}
 
 	if( cgs.gametype == GT_MISSION_EDITOR ) {
@@ -1951,6 +1952,7 @@ bool CGame::drawScoreboard()
 
 		// draw
 		cgUtils.menu_Paint( menuScoreboard, true );
+		cgUtils.enterMenuSpace( nullptr );
 	}
 
 	// load any models that have been deferred
@@ -2212,6 +2214,13 @@ void CGame::draw2D_MFQ3( ) {
 	if ( cg.snap->ps.pm_type == PM_INTERMISSION )
 	{
 		CGame::drawIntermission();
+		return;
+	}
+
+	// the menu pauses, chat does not
+	if( ( Key_GetCatcher() & KEYCATCH_UI ) && CvarSystem::variableIntegerValue( "cl_paused" ) )
+	{
+		cg.scoreBoardShowing = false;
 		return;
 	}
 

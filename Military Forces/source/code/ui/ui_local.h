@@ -40,11 +40,6 @@ extern vmCvar_t	ui_spSkill;
 extern vmCvar_t	ui_browserShowFull;
 extern vmCvar_t	ui_browserShowEmpty;
 
-
-
-//extern vmCvar_t	ui_cdkey;
-//extern vmCvar_t	ui_cdkeychecked;
-
 extern vmCvar_t	ui_captureLimit;
 extern vmCvar_t	ui_fragLimit;
 extern vmCvar_t	ui_gameType;
@@ -53,7 +48,6 @@ extern vmCvar_t	ui_netGameset;
 extern vmCvar_t	ui_actualNetGameType;
 extern vmCvar_t	ui_joinGameType;
 extern vmCvar_t	ui_netSource;
-extern vmCvar_t	ui_serverFilterType;
 extern vmCvar_t	ui_dedicated;
 extern vmCvar_t	ui_opponentName;
 extern vmCvar_t	ui_menuFiles;
@@ -348,13 +342,6 @@ extern void UI_ModsMenu( );
 extern void UI_ModsMenu_Cache( );
 
 //
-// ui_cdkey.c
-//
-//extern void UI_CDKeyMenu( void );
-//extern void UI_CDKeyMenu_Cache( void );
-//extern void UI_CDKeyMenu_f( void );
-
-//
 // ui_playermodel.c
 //
 extern void UI_PlayerModelMenu( );
@@ -591,12 +578,6 @@ struct tierInfo {
 	qhandle_t mapHandles[MAPS_PER_TIER];
 };
 
-struct serverFilter_s {
-	const char *description;
-	const char *basedir;
-};
-using serverFilter_t = serverFilter_s;
-
 struct pinglist_t {
 	char	adrstr[MAX_ADDRESSLENGTH];
 	int		start;
@@ -653,14 +634,8 @@ struct serverStatusInfo_t
 	char address[MAX_ADDRESSLENGTH];
 	char *lines[MAX_SERVERSTATUS_LINES][4];
 	char text[MAX_SERVERSTATUS_TEXT];
-	char pings[MAX_CLIENTS * 3];
+	char pings[MAX_CLIENTS * 4];	// per client up to three digits and a terminator
 	int numLines;
-};
-
-struct modInfo_t
-{
-	const char *modName;
-	const char *modDescr;
 };
 
 inline constexpr int MAX_CREDITS_LINES = 128; // max character pointers to allocate
@@ -710,10 +685,6 @@ struct uiInfo_t
 	tierInfo tierList[MAX_TIERS];
 
 	int skillIndex;
-
-	modInfo_t modList[MAX_MODS];
-	int modCount;
-	int modIndex;
 
 	const char *demoList[MAX_DEMOS];
 	int demoCount;
@@ -807,6 +778,7 @@ void Key_KeynumToStringBuf( int keynum, char *buf, int buflen );
 void Key_GetBindingBuf( int keynum, char *buf, int buflen );
 int Key_GetCatcher();
 void Key_SetCatcher( int catcher );
+int Key_StringToKeynum( char *str );
 int GetConfigString(int index, char *buf, int size);
 int LAN_GetServerCount( int source );
 void LAN_GetServerAddressString( int source, int n, char *buf, int buflen );
@@ -822,15 +794,13 @@ int LAN_AddServer(int source, const char *name, const char *address);
 void LAN_RemoveServer(int source, const char *addr);
 int LAN_CompareServers( int source, int sortKey, int sortDir, int s1, int s2 );
 int LAN_GetServerStatus( const char *serverAddress, char *serverStatus, int maxLen );
-//void CLUI_GetCDKey( char *buf, int buflen );
-//void CLUI_SetCDKey( char *buf );
 int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBits );
 e_status CIN_StopCinematic(int handle);
 e_status CIN_RunCinematic (int handle);
 void CIN_DrawCinematic (int handle);
 void CIN_SetExtents (int handle, int x, int y, int w, int h);
-//bool CL_CDKeyValidate( const char *key, const char *checksum );
 void GetClientState( uiClientState_t *state );
+const playerState_t &GetPlayerState();
 
 //
 // ui_addbots.c

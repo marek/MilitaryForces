@@ -27,7 +27,6 @@ ControlUtils::ControlUtils()
 	bindings_.emplace_back("weapon 5",		"Select Weapon 5",				ID_WEAPON_5,		'5',			-1,			-1, -1 );
 	bindings_.emplace_back("weapon 6",		"Select Weapon 6",				ID_WEAPON_6,		'6',			-1,			-1, -1 );
 	bindings_.emplace_back("+button10",		"Fire Flare",					ID_WEAPON_FLARE,	K_SPACE,		-1,			-1, -1 );
-	bindings_.emplace_back("encyclopedia",	"Encyclopedia",					ID_ENCYC,			-1,				-1,			-1, -1 );
 	bindings_.emplace_back("teamselect",		"Team Selection",				ID_TEAMSEL,			-1,				-1,			-1, -1 );
 	bindings_.emplace_back("vehicleselect",	"Vehicle Selection",			ID_VEHSEL,			'\\',			-1,			-1, -1 );
 	bindings_.emplace_back("gps",				"GPS on/off",					ID_GPS,				'f',			-1,			-1, -1 );

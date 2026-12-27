@@ -63,6 +63,10 @@ screenPlacement_e CGame::getScreenPlacement( ) {
 }
 
 void CGame::adjustFrom640( float *x, float *y, float *w, float *h ) {
+	if ( cgUtils.dc_->spaceDesigned_ ) {
+		cgUtils.adjustFrom640( x, y, w, h );
+		return;
+	}
 	if ( cg_screenPlacement == PLACE_STRETCH || ( *x <= 0 && *x + *w >= 640 ) ) {
 		*x *= cgs.screenXScale;
 		*w *= cgs.screenXScale;
@@ -116,14 +120,14 @@ Coords are virtual 640x480
 */
 void CGame::drawSides(float x, float y, float w, float h, float size) {
 	CGame::adjustFrom640( &x, &y, &w, &h );
-	size *= cgs.screenScale;
+	size = cgUtils.dc_->spaceDesigned_ ? cgUtils.unitsToPixels( size ) : size * cgs.screenScale;
 	refExport.DrawStretchPic( x, y, size, h, 0, 0, 0, 0, cgs.media.whiteShader );
 	refExport.DrawStretchPic( x + w - size, y, size, h, 0, 0, 0, 0, cgs.media.whiteShader );
 }
 
 void CGame::drawTopBottom(float x, float y, float w, float h, float size) {
 	CGame::adjustFrom640( &x, &y, &w, &h );
-	size *= cgs.screenScale;
+	size = cgUtils.dc_->spaceDesigned_ ? cgUtils.unitsToPixels( size ) : size * cgs.screenScale;
 	refExport.DrawStretchPic( x, y, w, size, 0, 0, 0, 0, cgs.media.whiteShader );
 	refExport.DrawStretchPic( x, y + h - size, w, size, 0, 0, 0, 0, cgs.media.whiteShader );
 }
@@ -426,6 +430,7 @@ float *CGame::teamColor( int team ) {
 CGame::uI_DrawProportionalString2
 =================
 */
+// x, y and width of each character in the font picture, printed by make-screen-pictures.py --widths
 static int	propMap[128][3] = {
 {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1},
 {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1},
@@ -434,238 +439,107 @@ static int	propMap[128][3] = {
 {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1},
 
 {0, 0, PROP_SPACE_WIDTH},		// SPACE
-{11, 122, 7},	// !
-{154, 181, 14},	// "
-{55, 122, 17},	// #
-{79, 122, 18},	// $
-{101, 122, 23},	// %
-{153, 122, 18},	// &
-{9, 93, 7},		// '
-{207, 122, 8},	// (
-{230, 122, 9},	// )
-{177, 122, 18},	// *
-{30, 152, 18},	// +
-{85, 181, 7},	// ,
-{34, 93, 11},	// -
-{110, 181, 6},	// .
-{130, 152, 14},	// /
+{13, 122, 3},	// !
+{158, 181, 6},	// "
+{57, 122, 13},	// #
+{83, 122, 10},	// $
+{104, 122, 17},	// %
+{156, 122, 12},	// &
+{11, 93, 3},		// '
+{208, 122, 5},	// (
+{233, 122, 5},	// )
+{182, 122, 8},	// *
+{34, 152, 10},	// +
+{87, 181, 3},	// ,
+{36, 93, 7},	// -
+{111, 181, 4},	// .
+{133, 152, 7},	// /
 
-{22, 64, 17},	// 0
-{41, 64, 12},	// 1
-{58, 64, 17},	// 2
-{78, 64, 18},	// 3
-{98, 64, 19},	// 4
-{120, 64, 18},	// 5
-{141, 64, 18},	// 6
-{204, 64, 16},	// 7
-{162, 64, 17},	// 8
-{182, 64, 18},	// 9
-{59, 181, 7},	// :
-{35,181, 7},	// ;
-{203, 152, 14},	// <
-{56, 93, 14},	// =
-{228, 152, 14},	// >
-{177, 181, 18},	// ?
+{26, 64, 9},	// 0
+{44, 64, 5},	// 1
+{62, 64, 9},	// 2
+{82, 64, 10},	// 3
+{102, 64, 11},	// 4
+{124, 64, 10},	// 5
+{145, 64, 10},	// 6
+{207, 64, 10},	// 7
+{166, 64, 9},	// 8
+{186, 64, 10},	// 9
+{61, 181, 3},	// :
+{37, 181, 3},	// ;
+{205, 152, 10},	// <
+{58, 93, 10},	// =
+{230, 152, 10},	// >
+{181, 181, 10},	// ?
 
-{28, 122, 22},	// @
-{5, 4, 18},		// A
-{27, 4, 18},	// B
-{48, 4, 18},	// C
-{69, 4, 17},	// D
-{90, 4, 13},	// E
-{106, 4, 13},	// F
-{121, 4, 18},	// G
-{143, 4, 17},	// H
-{164, 4, 8},	// I
-{175, 4, 16},	// J
-{195, 4, 18},	// K
-{216, 4, 12},	// L
-{230, 4, 23},	// M
-{6, 34, 18},	// N
-{27, 34, 18},	// O
+{31, 122, 16},	// @
+{8, 4, 12},		// A
+{31, 4, 11},	// B
+{52, 4, 10},	// C
+{73, 4, 10},	// D
+{92, 4, 10},	// E
+{108, 4, 10},	// F
+{125, 4, 10},	// G
+{146, 4, 11},	// H
+{167, 4, 2},	// I
+{177, 4, 10},	// J
+{199, 4, 11},	// K
+{218, 4, 10},	// L
+{236, 4, 11},	// M
+{10, 34, 10},	// N
+{31, 34, 10},	// O
 
-{48, 34, 18},	// P
-{68, 34, 18},	// Q
-{90, 34, 17},	// R
-{110, 34, 18},	// S
-{130, 34, 14},	// T
-{146, 34, 18},	// U
-{166, 34, 19},	// V
-{185, 34, 29},	// W
-{215, 34, 18},	// X
-{234, 34, 18},	// Y
-{5, 64, 14},	// Z
-{60, 152, 7},	// [
-{106, 151, 13},	// '\'
-{83, 152, 7},	// ]
-{128, 122, 17},	// ^
-{4, 152, 21},	// _
+{52, 34, 11},	// P
+{72, 34, 10},	// Q
+{94, 34, 10},	// R
+{114, 34, 10},	// S
+{132, 34, 10},	// T
+{150, 34, 10},	// U
+{170, 34, 11},	// V
+{191, 34, 17},	// W
+{218, 34, 12},	// X
+{238, 34, 10},	// Y
+{7, 64, 10},	// Z
+{60, 152, 5},	// [
+{109, 151, 8},	// '\'
+{85, 152, 5},	// ]
+{132, 122, 9},	// ^
+{10, 152, 9},	// _
 
-{134, 181, 5},	// '
-{5, 4, 18},		// A
-{27, 4, 18},	// B
-{48, 4, 18},	// C
-{69, 4, 17},	// D
-{90, 4, 13},	// E
-{106, 4, 13},	// F
-{121, 4, 18},	// G
-{143, 4, 17},	// H
-{164, 4, 8},	// I
-{175, 4, 16},	// J
-{195, 4, 18},	// K
-{216, 4, 12},	// L
-{230, 4, 23},	// M
-{6, 34, 18},	// N
-{27, 34, 18},	// O
+{135, 181, 4},	// '
+{8, 4, 12},		// A
+{31, 4, 11},	// B
+{52, 4, 10},	// C
+{73, 4, 10},	// D
+{92, 4, 10},	// E
+{108, 4, 10},	// F
+{125, 4, 10},	// G
+{146, 4, 11},	// H
+{167, 4, 2},	// I
+{177, 4, 10},	// J
+{199, 4, 11},	// K
+{218, 4, 10},	// L
+{236, 4, 11},	// M
+{10, 34, 10},	// N
+{31, 34, 10},	// O
 
-{48, 34, 18},	// P
-{68, 34, 18},	// Q
-{90, 34, 17},	// R
-{110, 34, 18},	// S
-{130, 34, 14},	// T
-{146, 34, 18},	// U
-{166, 34, 19},	// V
-{185, 34, 29},	// W
-{215, 34, 18},	// X
-{234, 34, 18},	// Y
-{5, 64, 14},	// Z
-{153, 152, 13},	// {
-{11, 181, 5},	// |
-{180, 152, 13},	// }
-{79, 93, 17},	// ~
+{52, 34, 11},	// P
+{72, 34, 10},	// Q
+{94, 34, 10},	// R
+{114, 34, 10},	// S
+{132, 34, 10},	// T
+{150, 34, 10},	// U
+{170, 34, 11},	// V
+{191, 34, 17},	// W
+{218, 34, 12},	// X
+{238, 34, 10},	// Y
+{7, 64, 10},	// Z
+{156, 152, 7},	// {
+{12, 181, 3},	// |
+{183, 152, 7},	// }
+{82, 93, 11},	// ~
 {0, 0, -1}		// DEL
 };
-
-static int propMapB[26][3] = {
-{11, 12, 33},
-{49, 12, 31},
-{85, 12, 31},
-{120, 12, 30},
-{156, 12, 21},
-{183, 12, 21},
-{207, 12, 32},
-
-{13, 55, 30},
-{49, 55, 13},
-{66, 55, 29},
-{101, 55, 31},
-{135, 55, 21},
-{158, 55, 40},
-{204, 55, 32},
-
-{12, 97, 31},
-{48, 97, 31},
-{82, 97, 30},
-{118, 97, 30},
-{153, 97, 30},
-{185, 97, 25},
-{213, 97, 30},
-
-{11, 139, 32},
-{42, 139, 51},
-{93, 139, 32},
-{126, 139, 31},
-{158, 139, 25},
-};
-
-constexpr int PROPB_GAP_WIDTH = 4;
-constexpr int PROPB_SPACE_WIDTH = 12;
-constexpr int PROPB_HEIGHT = 36;
-
-/*
-=================
-ProportionalFont::drawBanner
-=================
-*/
-void CGame::uI_DrawBannerString2( int x, int y, const char* str, vec4_t color )
-{
-	const char* s;
-	char	ch;
-	float	ax;
-	float	ay;
-	float	aw;
-	float	ah;
-	float	frow;
-	float	fcol;
-	float	fwidth;
-	float	fheight;
-
-	// draw the colored text
-	refExport.SetColor( color );
-	
-	ax = x;
-	ay = y;
-	aw = ah = 0;
-	CGame::adjustFrom640( &ax, &ay, &aw, &ah );
-
-	s = str;
-	while ( *s )
-	{
-		ch = *s & 127;
-		if ( ch == ' ' ) {
-			ax += (static_cast<float>(PROPB_SPACE_WIDTH) + static_cast<float>(PROPB_GAP_WIDTH))* cgs.screenScale;
-		}
-		else if ( ch >= 'A' && ch <= 'Z' ) {
-			ch -= 'A';
-			fcol = static_cast<float>(propMapB[ch][0]) / 256.0f;
-			frow = static_cast<float>(propMapB[ch][1]) / 256.0f;
-			fwidth = static_cast<float>(propMapB[ch][2]) / 256.0f;
-			fheight = static_cast<float>(PROPB_HEIGHT) / 256.0f;
-			aw = static_cast<float>(propMapB[ch][2]) * cgs.screenScale;
-			ah = static_cast<float>(PROPB_HEIGHT) * cgs.screenScale;
-			refExport.DrawStretchPic( ax, ay, aw, ah, fcol, frow, fcol+fwidth, frow+fheight, cgs.media.charsetPropB );
-			ax += (aw + static_cast<float>(PROPB_GAP_WIDTH) * cgs.screenScale);
-		}
-		s++;
-	}
-
-	refExport.SetColor( nullptr );
-}
-
-void ProportionalFont::drawBanner( int x, int y, const char* str, int style, vec4_t color ) {
-	const char *	s;
-	int				ch;
-	int				width;
-	vec4_t			drawcolor;
-
-	// find the width of the drawn text
-	s = str;
-	width = 0;
-	while ( *s ) {
-		ch = *s;
-		if ( ch == ' ' ) {
-			width += PROPB_SPACE_WIDTH;
-		}
-		else if ( ch >= 'A' && ch <= 'Z' ) {
-			width += propMapB[ch - 'A'][2] + PROPB_GAP_WIDTH;
-		}
-		s++;
-	}
-	width -= PROPB_GAP_WIDTH;
-
-	switch( style & UI_FORMATMASK ) {
-		case UI_CENTER:
-			x -= width / 2;
-			break;
-
-		case UI_RIGHT:
-			x -= width;
-			break;
-
-		case UI_LEFT:
-		default:
-			break;
-	}
-
-	if ( style & UI_DROPSHADOW ) {
-		drawcolor[0] = drawcolor[1] = drawcolor[2] = 0;
-		drawcolor[3] = color[3];
-		CGame::uI_DrawBannerString2( x+2, y+2, str, drawcolor );
-	}
-
-	CGame::uI_DrawBannerString2( x, y, str, color );
-}
-
 
 int ProportionalFont::stringWidth( const char* str ) {
 	const char *	s;
@@ -789,21 +663,6 @@ void ProportionalFont::drawString( int x, int y, const char* str, int style, vec
 		drawcolor[2] = color[2] * 0.8;
 		drawcolor[3] = color[3];
 		CGame::uI_DrawProportionalString2( x, y, str, drawcolor, sizeScale, cgs.media.charsetProp );
-		return;
-	}
-
-	if ( style & UI_PULSE ) {
-		drawcolor[0] = color[0] * 0.8;
-		drawcolor[1] = color[1] * 0.8;
-		drawcolor[2] = color[2] * 0.8;
-		drawcolor[3] = color[3];
-		CGame::uI_DrawProportionalString2( x, y, str, color, sizeScale, cgs.media.charsetProp );
-
-		drawcolor[0] = color[0];
-		drawcolor[1] = color[1];
-		drawcolor[2] = color[2];
-		drawcolor[3] = 0.5f + 0.5f * sinf( cg.time / PULSE_DIVISOR );
-		CGame::uI_DrawProportionalString2( x, y, str, drawcolor, sizeScale, cgs.media.charsetPropGlow );
 		return;
 	}
 
@@ -1533,39 +1392,3 @@ void CGame::draw_Reticles( )
 		}
 	}
 }
-
-
-
-/*
-================
-CG_Generic_Smoke
-
-Draws generic smoke puffs (vehicles on fire)
-================
-*/
-LocalEntity * ClientEntity::generic_Smoke( vec3_t smokePosition, int density )
-{
-	LocalEntity * smoke = nullptr;
-
-	// valid state to add a smoke puff local entity?
-	if( cg_smoke.integer && this->miscTime < cg.time )
-	{
-		Vec3			up = {0, 0, 20};					// direction of smoke
-		float			lifeTime = RandomInt( 50, 150 );	// general life-frames of smoke
-
-		// create puff entity
-		smoke = CGame::smokePuff( smokePosition, up, 
-							  this->currentState.generic1,				// radius 
-							  0.5, 0.5, 0.5, 0.33f,						// colour & alpha
-							  lifeTime * this->currentState.generic1,	// actual duration
-							  cg.time, 0,
-							  LEF_NO_RADIUS_KILL, 
-							  cgs.media.smokePuffShader );	
-
-		// lock-out x frames
-		this->miscTime = cg.time + density;
-	}
-
-	return smoke;
-}
-

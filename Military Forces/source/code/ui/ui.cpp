@@ -85,11 +85,11 @@ UserInterface::drawConnectScreen( bool overlay ) const
 	Menus::drawConnectScreen( overlay );
 }
 
-//bool
-//UserInterface::hasUniqueCDKey() const
-//{
-//	return false;
-//}
+void
+UserInterface::drawLoadingScreen( const char *stage, float fraction ) const
+{
+	Menus::drawLoadingScreen( stage, fraction );
+}
 
 bool
 UserInterface::isInitialized() const

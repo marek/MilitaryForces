@@ -568,6 +568,168 @@ struct MenuKeyword_FadeCycle : public KeywordHash
 	bool	func( itemDef_t *item, int handle ) override;
 };
 
+struct ItemKeyword_Fill : public KeywordHash
+{
+					ItemKeyword_Fill();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_HoverBackColor : public KeywordHash
+{
+					ItemKeyword_HoverBackColor();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_HoverForeColor : public KeywordHash
+{
+					ItemKeyword_HoverForeColor();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_HoverBorderColor : public KeywordHash
+{
+					ItemKeyword_HoverBorderColor();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_Layout : public KeywordHash
+{
+					ItemKeyword_Layout();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_In : public KeywordHash
+{
+					ItemKeyword_In();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_Gap : public KeywordHash
+{
+					ItemKeyword_Gap();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_Pad : public KeywordHash
+{
+					ItemKeyword_Pad();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_Scroll : public KeywordHash
+{
+					ItemKeyword_Scroll();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_FillHeight : public KeywordHash
+{
+					ItemKeyword_FillHeight();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_Bold : public KeywordHash
+{
+					ItemKeyword_Bold();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_CentreText : public KeywordHash
+{
+					ItemKeyword_CentreText();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_RowLine : public KeywordHash
+{
+					ItemKeyword_RowLine();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_Describe : public KeywordHash
+{
+					ItemKeyword_Describe();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_Counter : public KeywordHash
+{
+					ItemKeyword_Counter();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_ZeroText : public KeywordHash
+{
+					ItemKeyword_ZeroText();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_Opens : public KeywordHash
+{
+					ItemKeyword_Opens();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_TabValue : public KeywordHash
+{
+					ItemKeyword_TabValue();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_Tab : public KeywordHash
+{
+					ItemKeyword_Tab();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_FlatList : public KeywordHash
+{
+					ItemKeyword_FlatList();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_ControlWidth : public KeywordHash
+{
+					ItemKeyword_ControlWidth();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_Segmented : public KeywordHash
+{
+					ItemKeyword_Segmented();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct ItemKeyword_Dropdown : public KeywordHash
+{
+					ItemKeyword_Dropdown();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct MenuKeyword_ControlColors : public KeywordHash
+{
+					MenuKeyword_ControlColors();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct MenuKeyword_FadeInTime : public KeywordHash
+{
+					MenuKeyword_FadeInTime();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct MenuKeyword_DesignSize : public KeywordHash
+{
+					MenuKeyword_DesignSize();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
+struct MenuKeyword_Anchor : public KeywordHash
+{
+					MenuKeyword_Anchor();
+	bool	func( itemDef_t *item, int handle ) override;
+};
+
 struct MenuKeyword_FadeAmount : public KeywordHash
 {
 					MenuKeyword_FadeAmount();

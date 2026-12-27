@@ -164,6 +164,7 @@ static vmCvar_t	cg_noTaunt;
 // MFQ3
 vmCvar_t	cg_thirdPersonHeight;
 vmCvar_t	cg_nextVehicle;
+vmCvar_t	cg_fixedCamera;
 vmCvar_t	cg_vehicle;
 vmCvar_t	cg_radarTargets;
 static vmCvar_t	cg_tracer;
@@ -309,10 +310,12 @@ cvarTable_t		cvarTable[] = {
 
 	// MFQ3+
 	{ &cg_vehicle, "cg_vehicle", "-1", CVAR_ROM | CVAR_USERINFO },
+	{ &cg_fixedCamera, "cg_fixedCamera", "", CVAR_CHEAT },
 	{ &cg_nextVehicle, "cg_nextVehicle", "-1", CVAR_ROM | CVAR_USERINFO },
 	{ &cg_radarTargets, "cg_radarTargets", "20", CVAR_ARCHIVE },
 	{ &cg_tracer, "cg_tracer", "3", CVAR_ARCHIVE },
-	{ &cg_smoke, "cg_smoke", "1", CVAR_ARCHIVE },
+	{ &cg_cockpitSounds, "cg_cockpitSounds", "1", CVAR_ARCHIVE },	// 2 = print names too
+	{ &cg_cockpitVoices, "cg_cockpitVoices", "1", CVAR_ARCHIVE },	// spoken cockpit warnings
 
 
 	{ &hud_heading, "hud_heading", "1", CVAR_ARCHIVE },
@@ -683,7 +686,7 @@ void CGame::precacheVehiclePreview( )
 	qhandle_t h;
 
 	// update loading display
-	CGame::loadingString( "precache icons" );
+	CGame::loadingString( "icons" );
 
 	// for all icons
 	for( i = 0; i < bg_numberOfVehicles; i++ )
@@ -697,28 +700,13 @@ void CGame::precacheVehiclePreview( )
 }
 
 /*
-=================
 CGame::registerGraphics
 
 This function may execute for a couple of minutes with a slow disk.
-=================
 */
 void CGame::registerGraphics( ) {
 	int			i;
 	char		items[MAX_ITEMS+1];
-	static char		*sb_nums[11] = {
-		"gfx/2d/numbers/zero_32b",
-		"gfx/2d/numbers/one_32b",
-		"gfx/2d/numbers/two_32b",
-		"gfx/2d/numbers/three_32b",
-		"gfx/2d/numbers/four_32b",
-		"gfx/2d/numbers/five_32b",
-		"gfx/2d/numbers/six_32b",
-		"gfx/2d/numbers/seven_32b",
-		"gfx/2d/numbers/eight_32b",
-		"gfx/2d/numbers/nine_32b",
-		"gfx/2d/numbers/minus_32b",
-	};
 	static char		*rd_icons[RD_MAX_ICONS] = {
 		"hud/ground_enemy.tga",
 		"hud/ground_friend.tga",
@@ -857,37 +845,17 @@ void CGame::registerGraphics( ) {
 	memset( &cg.refdef, 0, sizeof( cg.refdef ) );
 	refExport.ClearScene();
 
-	CGame::loadingString( cgs.mapname );
+	CGame::loadingString( "the map" );
 
 	refExport.LoadWorld( cgs.mapname );
 
-	// precache status bar pics
 	CGame::loadingString( "game media" );
 
-	for ( i=0 ; i<11 ; i++) {
-		cgs.media.numberShaders[i] = refExport.RegisterShader( sb_nums[i] );
-	}
-
 	cgs.media.smokePuffShader = refExport.RegisterShader( "smokePuff" );
-	cgs.media.smokePuffRageProShader = refExport.RegisterShader( "smokePuffRagePro" );
 	cgs.media.lagometerShader = refExport.RegisterShader( "lagometer" );
-	// LQM gibs
-	cgs.media.gibAbdomen = refExport.RegisterModel( "models/gibs/abdomen.md3" );
-	cgs.media.gibArm = refExport.RegisterModel( "models/gibs/arm.md3" );
-	cgs.media.gibChest = refExport.RegisterModel( "models/gibs/chest.md3" );
-	cgs.media.gibFist = refExport.RegisterModel( "models/gibs/fist.md3" );
-	cgs.media.gibFoot = refExport.RegisterModel( "models/gibs/foot.md3" );
-	cgs.media.gibForearm = refExport.RegisterModel( "models/gibs/forearm.md3" );
-	cgs.media.gibIntestine = refExport.RegisterModel( "models/gibs/intestine.md3" );
-	cgs.media.gibLeg = refExport.RegisterModel( "models/gibs/leg.md3" );
-	cgs.media.gibSkull = refExport.RegisterModel( "models/gibs/skull.md3" );
-	cgs.media.gibBrain = refExport.RegisterModel( "models/gibs/brain.md3" );
 
 	// MFQ3
-	cgs.media.missilePuffShader = refExport.RegisterShader( "missilePuff" );
 	cgs.media.flarePuffShader = refExport.RegisterShader( "flarePuff" );
-	cgs.media.railCoreShader = refExport.RegisterShader( "railCore" );
-	cgs.media.missileTrail2Shader = refExport.RegisterShader( "missileTrail2" );
 	cgs.media.nukePuffShader = refExport.RegisterShader( "nukePuff" );
 
 	// the mushroom cloud's frames (without them the cloud model draws with no texture at all)
@@ -895,8 +863,6 @@ void CGame::registerGraphics( ) {
 		cgs.media.nukeCloud[frame] = refExport.RegisterShader( va("nukecloud%d", frame) );
 	}
 	
-	cgs.media.selectShader = refExport.RegisterShader( "gfx/2d/select" );
-
 	for ( i = 0 ; i < NUM_CROSSHAIRS ; i++ ) {
 		cgs.media.crosshairShader[i] = refExport.RegisterShader( va("gfx/2d/crosshair%c", 'a'+i) );
 	}
@@ -1067,7 +1033,7 @@ void CGame::registerGraphics( ) {
 	}
 
 	// MFQ3 register all the vehicles
-	CGame::loadingStage( "MFQ3 vehicles", 0.35f, 0.85f );
+	CGame::loadingStage( "vehicles", 0.35f, 0.85f );
 	CGame::cacheVehicles();
 
 }
@@ -1075,10 +1041,8 @@ void CGame::registerGraphics( ) {
 
 
 /*																																			
-=======================
 CGame::buildSpectatorString
 
-=======================
 */
 void CGame::buildSpectatorString() {
 	int i;
@@ -1097,9 +1061,7 @@ void CGame::buildSpectatorString() {
 
 
 /*																																			
-===================
 CGame::registerClients
-===================
 */
 void CGame::registerClients( ) {
 	int		i;
@@ -1175,6 +1137,20 @@ static bool CG_Asset_Parse(int handle) {
 				return false;
 			}
 			cgUtils.dc_->registerFont(tempStr, pointSize, &cgUtils.dc_->assets_.bigFont);
+			continue;
+		}
+
+		if (Q_stricmp(token.string_, "fontFamily") == 0) {
+			if (!cgUtils.pc_FontFamily_Parse(handle, &cgUtils.dc_->assets_.family)) {
+				return false;
+			}
+			continue;
+		}
+
+		if (Q_stricmp(token.string_, "boldFontFamily") == 0) {
+			if (!cgUtils.pc_FontFamily_Parse(handle, &cgUtils.dc_->assets_.boldFamily)) {
+				return false;
+			}
 			continue;
 		}
 

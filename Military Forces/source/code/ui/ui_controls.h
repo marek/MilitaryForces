@@ -49,7 +49,6 @@ struct ControlUtils
 		ID_WEAPON_5			= 30,
 		ID_WEAPON_6			= 31,
 		ID_WEAPON_FLARE		= 32,
-		ID_ENCYC			= 33,
 		ID_VEHSEL			= 34,
 		ID_GPS				= 35,
 		ID_TOGGLEVIEW		= 36,

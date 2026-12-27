@@ -2625,4 +2625,8 @@ void RE_TakeVideoFrame( int width, int height,
 void R_ConvertTextureFormat( const byte *in, int width, int height, GLenum format, GLenum type, byte *out );
 
 
+// tr_backdrop.cpp
+backdropExport_t R_BackdropExport();
+void R_ShutdownBackdrop();
+
 #endif //TR_LOCAL_H

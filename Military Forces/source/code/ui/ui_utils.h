@@ -99,6 +99,7 @@ struct UI_Utils
 	bool						item_Multi_HandleKey( itemDef_t *item, int key );
 	bool						item_Slider_HandleKey( itemDef_t *item, int key, int down );
 	int							item_Multi_FindCvarByValue( itemDef_t *item );
+	int							item_Multi_Current( itemDef_t *item );	// returns -1 if the cvar holds none of the choices
 	int							item_Multi_CountSettings( itemDef_t *item );
 	int							item_Slider_OverSlider( itemDef_t *item, float x, float y );
 	void						item_Image_Paint( itemDef_t *item );
@@ -127,6 +128,8 @@ struct UI_Utils
 	bool						menu_OverActiveItem( menuDef_t *menu, float x, float y );
 	menuDef_t*					menu_GetFocused();
 	bool						menu_AnyFullScreenVisible();
+	bool						menu_CoversDisplay( const menuDef_t *menu );
+	bool						isAssigningKey() const { return waitingForKey_ || editingField_ || typedItem_; }
 	menuDef_t*					menu_ActivateByName( const char *p );
 	void						menu_Activate( menuDef_t *menu );
 	void						menu_New( int handle );
@@ -158,6 +161,7 @@ struct UI_Utils
 
 	void						pc_SourceError( int handle, char *format, ... );
 	bool						pc_Float_Parse( int handle, float *f );
+	bool						pc_FontFamily_Parse( int handle, fontFamily_t *family );
 	bool						pc_Color_Parse(int handle, vec4_t *c);
 	bool						pc_Int_Parse( int handle, int *i );
 	bool						pc_Rect_Parse( int handle, rectDef_t *r );
@@ -172,10 +176,65 @@ struct UI_Utils
 
 	void						fade( int *flags, float *f, float clamp, int *nextTime, int offsetTime, 
 									  bool bFlags, float fadeAmount );
-	bool						rect_ContainsPoint( rectDef_t *rect, float x, float y );
+	bool						rect_ContainsPoint( const rectDef_t *rect, float x, float y );
 	void						toWindowCoords( float *x, float *y, windowDef_t *window );
 	void						rect_ToWindowCoords( rectDef_t *rect, windowDef_t *window );
 	void						adjustFrom640( float *x, float *y, float *w, float *h );
+	void						adjustGlyphFrom640( float *x, float *y, float *w, float *h );
+	void						enterMenuSpace( const menuDef_t *menu );
+	void						item_PaintBody( itemDef_t *item );
+	void						menu_PointAt( menuDef_t *menu, float x, float y );
+	itemDef_t*					menu_StepCursorItem( menuDef_t *menu, int step );
+	bool						layout_TakesRoom( itemDef_t *item );
+	bool						layout_InHidden( itemDef_t *item );
+	int							layout_Children( menuDef_t *menu, itemDef_t *container, itemDef_t **children );
+	float						layout_Height( menuDef_t *menu, itemDef_t *item );
+	void						layout_Place( menuDef_t *menu, itemDef_t *item, float x, float y, float w, float h, bool clipped );
+	void						layout_Container( menuDef_t *menu, itemDef_t *container );
+	void						menu_Layout( menuDef_t *menu );
+	void						menu_PaintFrameBars( menuDef_t *menu );
+	itemDef_t*					menu_FrameAtPointer( menuDef_t *menu, bool onBar );
+	bool						menu_Frame_HandleKey( menuDef_t *menu, int key, int down );
+	void						item_FlatList_Paint( itemDef_t *item );
+	int							item_FlatList_OverBar( itemDef_t *item, float x, float y );
+	void						item_FlatList_DragThumb( itemDef_t *item );
+	bool						item_FlatList_Wheel( itemDef_t *item, int key );
+	void						item_FlatList_Select( itemDef_t *item, int element );
+	bool						item_FlatList_HandleKey( itemDef_t *item, int key, bool force );
+	void						item_Control_Rect( const itemDef_t *item, rectDef_t *r );
+	float						control_TextY( const rectDef_t &r, float scale );
+	void						control_TextCentred( const rectDef_t &r, float scale, const vec4_t color, const char *text, int style );
+	void						control_Frame( const rectDef_t &r, const menuDef_t *menu, bool lit );
+	void						item_Switch_Paint( itemDef_t *item );
+	bool						item_Switch_HandleKey( itemDef_t *item, int key );
+	void						item_Multi_SetIndex( itemDef_t *item, int index );
+	void						item_Multi_ReadList( itemDef_t *item );
+	void						item_Segmented_Paint( itemDef_t *item );
+	void						item_Stepper_Paint( itemDef_t *item );
+	void						item_Dropdown_Paint( itemDef_t *item );
+	void						item_Counter_Paint( itemDef_t *item );
+	bool						item_Counter_HandleKey( itemDef_t *item, int key );
+	void						number_Set( itemDef_t *item, float value );
+	void						number_StartTyping( itemDef_t *item );
+	void						number_EndTyping( bool keep );
+	bool						number_TypeKey( int key );
+	bool						number_AskedToType( itemDef_t *item, int key, const rectDef_t &number );
+	void						item_Slider_NumberRect( const itemDef_t *item, rectDef_t *r );
+	void						item_BindRow_Paint( itemDef_t *item );
+	void						item_Row_PaintExtras( itemDef_t *item );
+	bool						item_TabChosen( const itemDef_t *item );
+	bool						item_OpensOwnMenu( const itemDef_t *item );
+	void						item_OpenInPlace( itemDef_t *item );
+	void						item_Dropdown_ListRect( const itemDef_t *item, rectDef_t *list );
+	int							item_Dropdown_RowAtPointer( const itemDef_t *item );
+	void						item_Dropdown_PaintList( itemDef_t *item );
+	bool						dropdown_HandleKey( menuDef_t *menu, int key );
+	bool						item_Choice_HandleKey( itemDef_t *item, int key );
+	void						item_Slider_Track( const itemDef_t *item, float *x, float *width );
+	void						item_SliderBar_Paint( itemDef_t *item );
+	bool						item_SliderBar_HandleArrow( itemDef_t *item, int key );
+	void						item_TextBox_Paint( itemDef_t *item );
+	float						unitsToPixels( float size ) const;
 	void						lerpColor( const vec4_t a, const vec4_t b, vec4_t c, float t );
 	bool						isVisible( int flags );
 	vec4_t*						createColourVector( float r, float g, float b, float a, vec4_t* pVector );
@@ -216,7 +275,7 @@ protected:
 								UI_Utils();
 	virtual						~UI_Utils();
 
-	typedef std::map<std::string,std::unique_ptr<Command>,std::less<>> CommandMap;	// std::less<> lets a lookup use the text in place
+	typedef std::map<std::string,std::unique_ptr<Command>,std::less<>> CommandMap;	// std::less<> finds an entry by plain text, without making a std::string
 	typedef CommandMap::iterator CommandMapIter;
 
 	// data members
@@ -235,11 +294,16 @@ protected:
 	itemDef_t*					editItem_;
 
 	itemDef_t*					itemCapture_;
+	itemDef_t*					frameDrag_ = nullptr;		// frame whose scroll bar is being dragged
+	itemDef_t*					typedItem_ = nullptr;	// counter or slider that a number is being typed into
+	std::string					typedNumber_;
+	bool						typedOver_ = false;			// the next digit replaces the old number
+	itemDef_t*					openDropdown_ = nullptr;	// drop-down whose list is open
 
 	std::unique_ptr<ControlUtils>	controlUtils_;
 
 	bool						waitingForKey_;
-	int							pendingBindKey_ = -1;	// key pressed for a binding: released early it is a tap, kept down a hold
+	int							pendingBindKey_ = -1;	// key pressed for a binding: released early = tap, held = long press
 	int							pendingBindTime_ = 0;
 
 	UI_ScrollInfo				scrollInfo_;
@@ -252,6 +316,7 @@ protected:
 	unsigned char				colourCharArray_[4];
 	
 	bool						debugMode_;
+	bool						pointerLed_ = true;		// last used: true = mouse, false = keys
 
 	static const int			MEM_POOL_SIZE = 1024 * 1024;
 	static const int			HASH_TABLE_SIZE = 2048;

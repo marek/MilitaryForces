@@ -7,6 +7,7 @@
 // cg_info.c -- display information while data is being loading
 
 #include "cg_local.h"
+#include "../ui/ui.h"
 
 //#define MAX_LOADING_PLAYER_ICONS	16
 //#define MAX_LOADING_ITEM_ICONS		26
@@ -94,193 +95,12 @@ void CG_LoadingItem( int itemNum ) {
 	CGame::loadingString( item->pickup_name );
 }
 */
-/*
-====================
-CGame::drawInformation
-
-Draw all the status / pacifier stuff during level loading
-====================
-*/
 void CGame::drawInformation( ) {
-	const char	* s = nullptr, * pGameset = nullptr;
-	const char	* info = nullptr;
-	const char	* sysInfo = nullptr;
-	int			x, y;
-	int			value;
-	qhandle_t	background = 0, loadingshot = 0;
-	char		buf[1024] = { 0 } ;
-	char		flagBuf[64] = { 0 };
+	const bool loading = cg.infoScreenText[0] != '\0';
 
-	info = CGame::configString( CS_SERVERINFO );
-	sysInfo = CGame::configString( CS_SYSTEMINFO );
+	// va() gets used again below
+	char stage[MAX_STRING_CHARS];
+	Com_sprintf( stage, sizeof( stage ), loading ? "Loading %s" : "Joining the game", cg.infoScreenText );
 
-	// get the map name
-	s = Info::valueForKey( info, "mapname" );
-
-	// try to load the loading shot for this map
-	// NOTE: changed from 'levelshots', because only use now use the levelshots for small map previews (MM)
-	loadingshot = refExport.RegisterShaderNoMip( va( "loadingshots/%s.jpg", s ) );	
-
-	// load background
-	background = refExport.RegisterShaderNoMip( "ui/assets/backscreen.jpg" );	
-	if( !background )
-	{
-		// use default
-		background = refExport.RegisterShaderNoMip( "textures/sfx/logo512" );
-	}
-
-	// full screen render
-	refExport.SetColor( nullptr );
-	CGame::drawPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, background );
-
-	// alpha blend the 1024x256 loading shot (or gameset artwork) over the picture frame
-	if( !loadingshot )
-	{
-		// if no loading shot, display the correct gameset artwork
-		pGameset = Info::valueForKey( info, "mf_gameset" );
-		if( pGameset[0] )
-		{
-			loadingshot = refExport.RegisterShaderNoMip( va( "ui\\assets\\mid-%s", pGameset ) );
-		}
-	}
-
-	// something to display?
-	if( loadingshot )
-	{
-		CGame::drawPic( 0, 160, 640, 160, loadingshot );
-	}
-/*
-	// draw the icons of things as they are loaded
-	CG_DrawLoadingIcons();
-*/
-	// map-specific message (long map name)
-	s = CGame::configString( CS_MESSAGE );
-	if ( s[0] )
-	{
-		ProportionalFont::drawString( 632, 300, s, UI_RIGHT|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
-	}
-
-	// draw loading progress text
-	if ( cg.infoScreenText[0] )
-	{
-		ProportionalFont::drawString( 320, 170, va("Loading... %s", cg.infoScreenText), UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
-		if ( cg.infoLoadFraction > 0 )
-		{
-			rectDef_t p;
-
-			if ( !cgs.media.whiteShader )
-				cgs.media.whiteShader = refExport.RegisterShader( "white" );
-
-			p.x = 0;
-			p.y = 323;
-			p.h = 15;
-			p.w = 640;
-			CGame::drawProgressBar( &p, colorDkGrey, colorWhite, 12.0f, UI_SMALLFONT|UI_INVERSE|UI_CENTER, cg.infoLoadFraction );
-		}
-	}
-	else
-	{
-		ProportionalFont::drawString( 320, 170, "Awaiting snapshot...", UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
-	}
-	//CGame::drawStringExt(0, 150, cg.infoCurrentLoadItemText, colorLtGrey, true, false, 6,6, strlen(cg.infoCurrentLoadItemText));
-	//p.x = 0;
-	//p.y = 323;
-	//p.h = 15;
-	//p.w = 640;
-	//CGame::drawProgressBar(&p, colorDkGrey, colorWhite, 12.0f, UI_SMALLFONT|UI_INVERSE|UI_CENTER, cg.infoLoadFraction);
-
-	// draw info string information
-	x = 32;
-	y = 348;
-
-	// server information (OPTIONAL - if not a local game)
-	CvarSystem::variableStringBuffer( "sv_running", buf, sizeof( buf ) );
-	if( !atoi( buf ) )
-	{		
-		// pure?
-		s = Info::valueForKey( sysInfo, "sv_pure" );
-		if ( s[0] == '1' )
-		{
-			strcat( flagBuf, "+Pure " );
-		}
-
-		// cheats?
-		s = Info::valueForKey( sysInfo, "sv_cheats" );
-		if ( s[0] == '1' )
-		{
-			strcat( flagBuf, "+Cheats " );
-		}
-
-		// server hostname
-		Q_strncpyz(buf, Info::valueForKey( info, "sv_hostname" ), 1024);
-		Q_CleanStr(buf);
-		ProportionalFont::drawString( x, y, va( "server: %s %s", buf, flagBuf ), UI_LEFT|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
-		y += PROP_HEIGHT;
-
-		// server-specific message of the day
-		s = CGame::configString( CS_MOTD );
-		if ( s[0] )
-		{
-			ProportionalFont::drawString( x, y, s, UI_LEFT|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
-			y += PROP_HEIGHT;
-		}
-
-		// some extra space after hostname and motd
-		y += 10;
-	}
-
-	// game type
-	switch ( cgs.gametype ) {
-	case GT_FFA:
-		s = "Free For All";
-		break;
-	case GT_SINGLE_PLAYER:
-		s = "Single Player";
-		break;
-	case GT_MISSION_EDITOR:
-		s = "MFQ3 Mission Editor";
-		break;
-	case GT_TOURNAMENT:
-		s = "Tournament";
-		break;
-	case GT_TEAM:
-		s = "Team Deathmatch";
-		break;
-	case GT_CTF:
-		s = "Capture The Flag";
-		break;
-	default:
-		s = "Unknown Gametype";
-		break;
-	}
-	ProportionalFont::drawString( x, y, s, UI_LEFT|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
-	y += PROP_HEIGHT;
-
-	// timelimit (OPTIONAL)
-	value = atoi( Info::valueForKey( info, "timelimit" ) );
-	if ( value )
-	{
-		ProportionalFont::drawString( x, y, va( "timelimit: %i", value ), UI_LEFT|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
-		y += PROP_HEIGHT;
-	}
-
-	// fraglimit OR ...
-	if (cgs.gametype < GT_CTF ) 
-	{
-		value = atoi( Info::valueForKey( info, "fraglimit" ) );
-		if ( value ) {
-			ProportionalFont::drawString( x, y, va( "fraglimit: %i", value ), UI_LEFT|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
-			y += PROP_HEIGHT;
-		}
-	}
-	// ... capturelimit
-	if (cgs.gametype >= GT_CTF)
-	{
-		value = atoi( Info::valueForKey( info, "capturelimit" ) );
-		if ( value ) {
-			ProportionalFont::drawString( x, y, va( "capturelimit: %i", value ), UI_LEFT|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
-			y += PROP_HEIGHT;
-		}
-	}
+	UserInterface::getInstance().drawLoadingScreen( stage, loading ? cg.infoLoadFraction : 1.0f );
 }
-

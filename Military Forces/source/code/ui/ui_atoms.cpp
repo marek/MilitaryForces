@@ -8,6 +8,10 @@
 	User interface building blocks and support functions.
 **********************************************************************/
 #include "ui_local.h"
+#include "ui_backdrop.h"
+
+#include <string>
+#include <vector>
 
 
 
@@ -323,29 +327,71 @@ bool Menus::consoleCommand( int realTime ) {
 		return true;
 	}
 
-
-	if ( Q_stricmp (cmd, "ui_cdkey") == 0 ) {
-		//UI_CDKeyMenu_f();
-		return true;
-	}
-
 	// any menu page by name, for a key binding or a scripted look at a page
 	if( Q_stricmp (cmd, "ui_open") == 0 ) 
 	{
+		uiClientState_t state;
+		GetClientState( &state );
+		if( state.connState == CA_ACTIVE )
+			CvarSystem::set( "cl_paused", "1" );
 		Key_SetCatcher( ( KEYCATCH_UI ) | ( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) );
+
+		// copy first, opening a page can run commands
+		std::vector<std::string> pages;
+		for( int i = 1; i < CommandSystem::argc(); i++ )
+			pages.push_back( CommandSystem::argv( i ) );
+
 		uiInfo.uiUtils.menu_CloseAll();
-		uiInfo.uiUtils.menu_ActivateByName( CommandSystem::argv( 1 ) );
+		Menus::matchPanelAlone = false;
+		for( const std::string& page : pages )
+			uiInfo.uiUtils.menu_ActivateByName( page.c_str() );
+		return true;
+	}
+
+	// ui_scene <id> <second> [next]
+	if( Q_stricmp (cmd, "ui_scene") == 0 )
+	{
+		const std::string scene = CommandSystem::argv( 1 ), next = CommandSystem::argv( 3 );
+		Backdrop::hold( scene.c_str(), atof( CommandSystem::argv( 2 ) ), next.c_str() );
+		return true;
+	}
+
+	if( Q_stricmp (cmd, "ui_pointer") == 0 )
+	{
+		const glconfig_t &config = uiInfo.uiUtils.dc_->glConfig_;
+		_UI_MousePosition( static_cast<int>( atof( CommandSystem::argv( 1 ) ) * config.vidWidth ),
+			static_cast<int>( atof( CommandSystem::argv( 2 ) ) * config.vidHeight ) );
+		return true;
+	}
+
+	if( Q_stricmp (cmd, "ui_key") == 0 )
+	{
+		char name[MAX_TOKEN_CHARS];
+		Q_strncpyz( name, CommandSystem::argv( 1 ), sizeof( name ) );
+		const int key = Key_StringToKeynum( name );
+		if( key > 0 )
+		{
+			const char *half = CommandSystem::argv( 2 );
+			if( Q_stricmp( half, "up" ) != 0 )
+			{
+				_UI_KeyEvent( key, true );
+				// keyboards send the letter after the key
+				constexpr int backspaceLetter = 'h' - 'a' + 1;
+				if( key == K_BACKSPACE )
+					_UI_KeyEvent( backspaceLetter | K_CHAR_FLAG, true );
+				else if( name[1] == '\0' )
+					_UI_KeyEvent( name[0] | K_CHAR_FLAG, true );
+			}
+			if( Q_stricmp( half, "down" ) != 0 )
+				_UI_KeyEvent( key, false );
+		}
 		return true;
 	}
 
 	// MFQ3: bring up the 'team selection' dialog (i.e. bind command to key)
 	if( Q_stricmp (cmd, "teamselect") == 0 ) 
 	{
-		CvarSystem::set( "cl_paused", "1" );
-		Key_SetCatcher( ( KEYCATCH_UI ) | ( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) );
-		uiInfo.uiUtils.menu_CloseAll();
-
-		uiInfo.uiUtils.menu_ActivateByName( "ingame_select_team" );
+		Menus::openMatchMenu( "ingame_select_team", true );
 
 		return true;
 	}
@@ -353,24 +399,11 @@ bool Menus::consoleCommand( int realTime ) {
 	// MFQ3: bring up the 'vehicle selection' dialog (i.e. bind command to key)
 	if( Q_stricmp (cmd, "vehicleselect") == 0 ) 
 	{
-		CvarSystem::set( "cl_paused", "1" );
-		Key_SetCatcher( ( KEYCATCH_UI ) | ( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) );
-		uiInfo.uiUtils.menu_CloseAll();
-
-		uiInfo.uiUtils.menu_ActivateByName( "ingame_select_vehicle" );
+		Menus::openMatchMenu( "ingame_select_vehicle", true );
 
 		return true;
 	}
 
-/* MFQ3: TODO - MM
-
-	// MFQ3: bring up the 'vehicle encyclopedia' dialog (i.e. bind command to key)
-	if( Q_stricmp (cmd, "encyclopedia") == 0 )
-	{
-		UI_EncyclopediaMenu();
-		return true;
-	}
-*/
 	// MFQ3: bring up the custom chat console
 	if( Q_stricmp( cmd, "cmessagemode") == 0 )
 	{
@@ -413,6 +446,28 @@ Adjusted for resolution and screen aspect ratio
 */
 void Menus::adjustFrom640( float *x, float *y, float *w, float *h ) {
 	uiInfo.uiUtils.adjustFrom640( x, y, w, h );
+}
+
+void Menus::setColor( const float *color ) {
+	const float alphaScale = uiInfo.uiUtils.dc_->alphaScale_;
+
+	if( alphaScale >= 1.0f ) {
+		refExport.SetColor( color );
+		return;
+	}
+
+	vec4_t faded = { 1, 1, 1, alphaScale };
+	if( color ) {
+		faded[0] = color[0];
+		faded[1] = color[1];
+		faded[2] = color[2];
+		faded[3] = color[3] * alphaScale;
+	}
+	refExport.SetColor( faded );
+}
+
+float Menus::unitsToPixels( float size ) {
+	return uiInfo.uiUtils.unitsToPixels( size );
 }
 
 void Menus::drawNamedPic( float x, float y, float width, float height, const char *picname ) {
@@ -477,12 +532,12 @@ Coordinates are 640*480 virtual values
 */
 void Menus::fillRect( float x, float y, float width, float height, const float *color ) 
 {
-	refExport.SetColor( color );
+	Menus::setColor( color );
 
 	Menus::adjustFrom640( &x, &y, &width, &height );
 	refExport.DrawStretchPic( x, y, width, height, 0, 0, 0, 0, uiInfo.uiUtils.dc_->whiteShader_ );
 
-	refExport.SetColor( nullptr );
+	Menus::setColor( nullptr );
 }
 
 void Menus::drawSides(float x, float y, float w, float h) 
@@ -506,17 +561,12 @@ Coordinates are 640*480 virtual values
 =================
 */
 void Menus::drawRect( float x, float y, float width, float height, const float *color ) {
-	refExport.SetColor( color );
+	Menus::setColor( color );
 
   Menus::drawTopBottom(x, y, width, height);
   Menus::drawSides(x, y, width, height);
 
-	refExport.SetColor( nullptr );
-}
-
-void Menus::setColor( const float *rgba ) 
-{
-	refExport.SetColor( rgba );
+	Menus::setColor( nullptr );
 }
 
 void Menus::updateScreen( ) 

@@ -129,6 +129,7 @@ extern void (APIENTRYP qglLockArraysEXT) (GLint first, GLsizei count);
 	GLE(void, DetachShader, GLuint program, GLuint shader) \
 	GLE(void, DisableVertexAttribArray, GLuint index) \
 	GLE(void, EnableVertexAttribArray, GLuint index) \
+	GLE(void, BlendEquation, GLenum mode) \
 	GLE(void, GetActiveUniform, GLuint program, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name) \
 	GLE(void, GetProgramiv, GLuint program, GLenum pname, GLint *params) \
 	GLE(void, GetProgramInfoLog, GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog) \

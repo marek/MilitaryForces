@@ -72,8 +72,18 @@ struct UI_DisplayContext
 	float				bias_;
 	int					realTime_;
 	int					frameTime_;
-	int					cursorX_;
+	int					cursorX_;				// pointer, in menu units
 	int					cursorY_;
+	float				cursorPxX_;				// pointer, in display pixels
+	float				cursorPxY_;
+	float				spaceScale_;			// display pixels per menu unit, for the menu being handled
+	float				spaceX_;				// origin of the menu being handled, in display pixels
+	float				spaceY_;
+	bool				spaceDesigned_;			// this menu has a designSize: same scale for x and y, snapped to whole pixels
+	bool				spaceFill_;
+	bool				spaceFillHeight_;
+	float				alphaScale_;			// opacity of the menu being drawn, below 1 while it fades in
+	bool				boldText_;				// draw and measure text in the bold font
 	int					cursorEnum_;
 	bool				debug_;
 
@@ -86,7 +96,7 @@ struct UI_DisplayContext
 	float				fps_;
 
 private:
-	// disabled
+	// not copyable
 						UI_DisplayContext( UI_DisplayContext const& );
 	UI_DisplayContext&	operator=( UI_DisplayContext const& );
 };

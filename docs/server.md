@@ -26,7 +26,7 @@ A player can also host from inside the game (a "listen server"); the same settin
 
 ```
 seta sv_hostname "Canyon run, team play"
-seta sv_maxclients 32          // up to 63
+seta sv_maxclients 32          // up to 256
 seta g_gametype 4              // 0 free for all, 3 team deathmatch, 4 capture the flag
 seta mf_gameset modern         // modern, ww2 or ww1: which vehicles are offered
 seta g_botMinPlayers 16        // bots fill the server up to this many players
@@ -44,7 +44,7 @@ map mfq3_canyon
 | Setting | Default | What it does |
 |---|---|---|
 | `sv_hostname` | `noname` | Name shown in the server list |
-| `sv_maxclients` | 8 | Player slots, bots included, up to 63. Takes effect at the next map load |
+| `sv_maxclients` | 8 | Player slots, bots included, up to 256. Takes effect at the next map load |
 | `net_port` | 27960 | UDP port. Open it in the firewall and forward it on the router |
 | `dedicated` | 1 on `MilitaryForcesDed` | 1 keeps the server off the public list, 2 announces it to the master server |
 | `sv_master1` | `dpmaster.deathmask.net` | Master server a public server announces itself to |

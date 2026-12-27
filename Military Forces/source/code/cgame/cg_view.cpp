@@ -774,6 +774,18 @@ void CGame::playBufferedSounds( ) {
 
 //=========================================================================
 
+// cg_fixedCamera "x y z pitch yaw"
+void CGame::placeFixedCamera() {
+	vec3_t	origin, angles;
+
+	VectorClear( angles );
+	if ( sscanf( cg_fixedCamera.string, "%f %f %f %f %f", &origin[0], &origin[1], &origin[2], &angles[PITCH], &angles[YAW] ) != 5 ) {
+		return;
+	}
+	VectorCopy( origin, cg.refdef.vieworg );
+	AnglesToAxis( angles, cg.refdef.viewaxis );
+}
+
 /*
 =================
 CGame::drawActiveFrame

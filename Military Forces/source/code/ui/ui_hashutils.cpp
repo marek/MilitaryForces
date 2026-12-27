@@ -68,6 +68,29 @@ UI_HashUtils::UI_HashUtils()
 	addItemKeyword( std::make_unique<ItemKeyword_HideCvar>() );
 	addItemKeyword( std::make_unique<ItemKeyword_Cinematic>() );
 	addItemKeyword( std::make_unique<ItemKeyword_DoubleClick>() );
+	addItemKeyword( std::make_unique<ItemKeyword_Fill>() );
+	addItemKeyword( std::make_unique<ItemKeyword_Layout>() );
+	addItemKeyword( std::make_unique<ItemKeyword_In>() );
+	addItemKeyword( std::make_unique<ItemKeyword_Gap>() );
+	addItemKeyword( std::make_unique<ItemKeyword_Pad>() );
+	addItemKeyword( std::make_unique<ItemKeyword_Scroll>() );
+	addItemKeyword( std::make_unique<ItemKeyword_FillHeight>() );
+	addItemKeyword( std::make_unique<ItemKeyword_FlatList>() );
+	addItemKeyword( std::make_unique<ItemKeyword_Bold>() );
+	addItemKeyword( std::make_unique<ItemKeyword_CentreText>() );
+	addItemKeyword( std::make_unique<ItemKeyword_RowLine>() );
+	addItemKeyword( std::make_unique<ItemKeyword_Describe>() );
+	addItemKeyword( std::make_unique<ItemKeyword_Counter>() );
+	addItemKeyword( std::make_unique<ItemKeyword_ZeroText>() );
+	addItemKeyword( std::make_unique<ItemKeyword_Tab>() );
+	addItemKeyword( std::make_unique<ItemKeyword_TabValue>() );
+	addItemKeyword( std::make_unique<ItemKeyword_Opens>() );
+	addItemKeyword( std::make_unique<ItemKeyword_ControlWidth>() );
+	addItemKeyword( std::make_unique<ItemKeyword_Segmented>() );
+	addItemKeyword( std::make_unique<ItemKeyword_Dropdown>() );
+	addItemKeyword( std::make_unique<ItemKeyword_HoverBackColor>() );
+	addItemKeyword( std::make_unique<ItemKeyword_HoverForeColor>() );
+	addItemKeyword( std::make_unique<ItemKeyword_HoverBorderColor>() );
 
 	// -----------------
 
@@ -99,6 +122,10 @@ UI_HashUtils::UI_HashUtils()
 	addMenuKeyword( std::make_unique<MenuKeyword_FadeClamp>() );
 	addMenuKeyword( std::make_unique<MenuKeyword_FadeCycle>() );
 	addMenuKeyword( std::make_unique<MenuKeyword_FadeAmount>() );
+	addMenuKeyword( std::make_unique<MenuKeyword_DesignSize>() );
+	addMenuKeyword( std::make_unique<MenuKeyword_FadeInTime>() );
+	addMenuKeyword( std::make_unique<MenuKeyword_ControlColors>() );
+	addMenuKeyword( std::make_unique<MenuKeyword_Anchor>() );
 }
 
 UI_HashUtils::~UI_HashUtils()
@@ -117,8 +144,7 @@ UI_HashUtils::setUtils( UI_Utils* utils )
 KeywordHash*
 UI_HashUtils::findKeyword( KeywordMap& map, const char* keyword )
 {
-	int key = getKey( keyword );
-	KeywordMapIter it = map.find( key );
+	KeywordMapIter it = map.find( getKey( keyword ) );
 	if( it == map.end() )
 		return nullptr;
 	return it->second.get();
@@ -136,21 +162,17 @@ UI_HashUtils::findMenuKeyword( const char* keyword )
 	return findKeyword( menuKeywords_, keyword );
 }
 
-int 
-UI_HashUtils::getKey( const char* keyword ) 
+// makes a keyword lower case, so that upper and lower case do not matter
+std::string
+UI_HashUtils::getKey( const char* keyword )
 {
-	int hash, i;
-
-	hash = 0;
-	for (i = 0; keyword[i] != '\0'; i++) 
+	std::string key( keyword );
+	for( char& c : key )
 	{
-		if (keyword[i] >= 'A' && keyword[i] <= 'Z')
-			hash += (keyword[i] + ('a' - 'A')) * (119 + i);
-		else
-			hash += keyword[i] * (119 + i);
+		if( c >= 'A' && c <= 'Z' )
+			c += 'a' - 'A';
 	}
-	hash = (hash ^ (hash >> 10) ^ (hash >> 20)) & (k_KEYWORDHASH_SIZE-1);
-	return hash;
+	return key;
 }
 
 bool
@@ -168,13 +190,6 @@ UI_HashUtils::addMenuKeyword( std::unique_ptr<KeywordHash> kh )
 bool
 UI_HashUtils::addKeyword( KeywordMap& map, std::unique_ptr<KeywordHash> kh )
 {
-	// a keyword that collides with an earlier key is dropped
-	const int key = getKey( kh->getKeyword().c_str() );
-	return map.emplace( key, std::move( kh ) ).second;
+	std::string key = getKey( kh->getKeyword().c_str() );
+	return map.emplace( std::move( key ), std::move( kh ) ).second;
 }
-
-
-
-
-
-

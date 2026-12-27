@@ -1225,6 +1225,7 @@ extern  vmCvar_t		cg_bigFont;
 // MFQ3+
 extern	vmCvar_t		cg_vehicle;
 extern	vmCvar_t		cg_nextVehicle;
+extern	vmCvar_t		cg_fixedCamera;
 extern	vmCvar_t		cg_thirdPersonHeight;
 extern	vmCvar_t		cg_radarTargets;
 extern  vmCvar_t		cg_cockpitSounds;
@@ -1756,6 +1757,7 @@ public:
 	static void loadingStage( const char *s, float start, float end );
 	static void loadingStep( int done, int total );
 	static void drawInformation( );
+	static void placeFixedCamera();
 	static void drawOldTourneyScoreboard( );
 	static bool consoleCommand( );
 	static void initConsoleCommands( );

@@ -787,6 +787,12 @@ ItemKeyword_CvarStrList::func( itemDef_t *item, int handle )
 		if (*token.string_ == ',' || *token.string_ == ';') 
 			continue;
 
+		if (multiPtr->count >= MAX_MULTI_CVARS)
+		{
+			utils_->pc_SourceError(handle, "more than %d choices in a cvarStrList", MAX_MULTI_CVARS);
+			return false;
+		}
+
 		if (pass == 0) 
 		{
 			multiPtr->cvarList[multiPtr->count] = utils_->string_Alloc(token.string_);
@@ -854,13 +860,17 @@ ItemKeyword_CvarFloatList::func( itemDef_t *item, int handle )
 		if (*token.string_ == ',' || *token.string_ == ';')
 			continue;
 
+		if (multiPtr->count >= MAX_MULTI_CVARS)
+		{
+			utils_->pc_SourceError(handle, "more than %d choices in a cvarFloatList", MAX_MULTI_CVARS);
+			return false;
+		}
+
 		multiPtr->cvarList[multiPtr->count] = utils_->string_Alloc(token.string_);
 		if (!utils_->pc_Float_Parse(handle, &multiPtr->cvarValue[multiPtr->count]))
 			return false;
 
 		multiPtr->count++;
-		if (multiPtr->count >= MAX_MULTI_CVARS)
-			return false;
 	}
 	return false; 	// bk001205 - LCC missing return value
 }
@@ -1045,7 +1055,7 @@ bool
 MenuKeyword_Fullscreen::func( itemDef_t *item, int handle )
 {
 	menuDef_t *menu = reinterpret_cast<menuDef_t*>(item);
-	if (!utils_->pc_Int_Parse(handle, reinterpret_cast<int*>(&menu->fullScreen)))  // bk001206 - cast bool
+	if (!utils_->pc_Int_Parse(handle, &menu->fullScreen))
 		return false;
 	
 	return true;
@@ -1351,15 +1361,20 @@ MenuKeyword_ItemDef::func( itemDef_t *item, int handle )
 {
 	menuDef_t *menu = reinterpret_cast<menuDef_t*>(item);
 
-	if (menu->itemCount < MAX_MENUITEMS) 
+	if (menu->itemCount >= MAX_MENUITEMS)
 	{
-		menu->items[menu->itemCount] = reinterpret_cast<itemDef_t*>(utils_->alloc(sizeof(itemDef_t)));
-		utils_->item_Init(menu->items[menu->itemCount]);
-		if (!utils_->item_Parse(handle, menu->items[menu->itemCount])) 
-			return false;
-		utils_->item_InitControls(menu->items[menu->itemCount]);
-		menu->items[menu->itemCount++]->parent = menu;
+		utils_->pc_SourceError(handle, "menu %s has more than %d items", menu->window.name ? menu->window.name : "(unnamed)", MAX_MENUITEMS);
+		return false;
 	}
+
+	menu->items[menu->itemCount] = reinterpret_cast<itemDef_t*>(utils_->alloc(sizeof(itemDef_t)));
+	utils_->item_Init(menu->items[menu->itemCount]);
+	if (!utils_->item_Parse(handle, menu->items[menu->itemCount])) 
+		return false;
+	utils_->item_InitControls(menu->items[menu->itemCount]);
+	if (menu->items[menu->itemCount]->containerName) 
+		menu->hasLayout = true;
+	menu->items[menu->itemCount++]->parent = menu;
 	return true;
 }
 
@@ -1430,24 +1445,342 @@ MenuKeyword_FadeAmount::func( itemDef_t *item, int handle )
 	return true;
 }
 
+ItemKeyword_Fill::ItemKeyword_Fill() : KeywordHash( "fill" )
+{}
 
+bool
+ItemKeyword_Fill::func( itemDef_t *item, int handle )
+{
+	item->window.flags |= WINDOW_FILL | WINDOW_DECORATION;
+	return true;
+}
 
+// designSize <width> <height>
+MenuKeyword_DesignSize::MenuKeyword_DesignSize() : KeywordHash( "designSize" )
+{}
 
+bool
+MenuKeyword_DesignSize::func( itemDef_t *item, int handle )
+{
+	menuDef_t *menu = reinterpret_cast<menuDef_t*>(item);
 
+	if (!utils_->pc_Float_Parse(handle, &menu->designW) || !utils_->pc_Float_Parse(handle, &menu->designH))
+		return false;
+	return menu->designW > 0 && menu->designH > 0;
+}
 
+// anchor <left, center, right> <top, middle, bottom>
+MenuKeyword_Anchor::MenuKeyword_Anchor() : KeywordHash( "anchor" )
+{}
 
+bool
+MenuKeyword_Anchor::func( itemDef_t *item, int handle )
+{
+	menuDef_t *menu = reinterpret_cast<menuDef_t*>(item);
+	const char *across = nullptr;
+	const char *down = nullptr;
 
+	if (!utils_->pc_String_Parse(handle, &across) || !utils_->pc_String_Parse(handle, &down))
+		return false;
 
+	if (!Q_stricmp(across, "left"))
+		menu->anchorH = ANCHOR_START;
+	else if (!Q_stricmp(across, "center"))
+		menu->anchorH = ANCHOR_CENTER;
+	else if (!Q_stricmp(across, "right"))
+		menu->anchorH = ANCHOR_END;
+	else
+		return false;
 
+	if (!Q_stricmp(down, "top"))
+		menu->anchorV = ANCHOR_START;
+	else if (!Q_stricmp(down, "middle"))
+		menu->anchorV = ANCHOR_CENTER;
+	else if (!Q_stricmp(down, "bottom"))
+		menu->anchorV = ANCHOR_END;
+	else
+		return false;
+	return true;
+}
 
+static bool parseHoverColor( UI_Utils *utils, int handle, itemDef_t *item, vec4_t color, int flag )
+{
+	for( int i = 0; i < 4; i++ )
+	{
+		if (!utils->pc_Float_Parse(handle, &color[i]))
+			return false;
+	}
+	item->hoverFlags |= flag;
+	return true;
+}
 
+ItemKeyword_HoverBackColor::ItemKeyword_HoverBackColor() : KeywordHash( "hoverBackColor" )
+{}
 
+bool
+ItemKeyword_HoverBackColor::func( itemDef_t *item, int handle )
+{
+	return parseHoverColor( utils_, handle, item, item->hoverBackColor, HOVER_BACK );
+}
 
+ItemKeyword_HoverForeColor::ItemKeyword_HoverForeColor() : KeywordHash( "hoverForeColor" )
+{}
 
+bool
+ItemKeyword_HoverForeColor::func( itemDef_t *item, int handle )
+{
+	return parseHoverColor( utils_, handle, item, item->hoverForeColor, HOVER_FORE );
+}
 
+ItemKeyword_HoverBorderColor::ItemKeyword_HoverBorderColor() : KeywordHash( "hoverBorderColor" )
+{}
 
+bool
+ItemKeyword_HoverBorderColor::func( itemDef_t *item, int handle )
+{
+	return parseHoverColor( utils_, handle, item, item->hoverBorderColor, HOVER_BORDER );
+}
 
+MenuKeyword_FadeInTime::MenuKeyword_FadeInTime() : KeywordHash( "fadeInTime" )
+{}
 
+bool
+MenuKeyword_FadeInTime::func( itemDef_t *item, int handle )
+{
+	menuDef_t *menu = reinterpret_cast<menuDef_t*>(item);
 
+	return utils_->pc_Int_Parse(handle, &menu->fadeInTime);
+}
 
+// controlWidth <units>
+ItemKeyword_ControlWidth::ItemKeyword_ControlWidth() : KeywordHash( "controlWidth" )
+{}
 
+bool
+ItemKeyword_ControlWidth::func( itemDef_t *item, int handle )
+{
+	return utils_->pc_Float_Parse(handle, &item->controlWidth);
+}
+
+ItemKeyword_Segmented::ItemKeyword_Segmented() : KeywordHash( "segmented" )
+{}
+
+bool
+ItemKeyword_Segmented::func( itemDef_t *item, int handle )
+{
+	item->controlKind = CONTROL_SEGMENTED;
+	return true;
+}
+
+ItemKeyword_Dropdown::ItemKeyword_Dropdown() : KeywordHash( "dropdown" )
+{}
+
+bool
+ItemKeyword_Dropdown::func( itemDef_t *item, int handle )
+{
+	item->controlKind = CONTROL_DROPDOWN;
+	return true;
+}
+
+// controlColors <inside> <edge> <accent> <text on accent>
+MenuKeyword_ControlColors::MenuKeyword_ControlColors() : KeywordHash( "controlColors" )
+{}
+
+bool
+MenuKeyword_ControlColors::func( itemDef_t *item, int handle )
+{
+	menuDef_t *menu = reinterpret_cast<menuDef_t*>(item);
+	float *colors[] = { menu->controlBackColor, menu->controlLineColor, menu->controlAccentColor, menu->controlOnAccentColor };
+
+	for( float *color : colors )
+	{
+		for( int i = 0; i < 4; i++ )
+		{
+			if (!utils_->pc_Float_Parse(handle, &color[i]))
+				return false;
+		}
+	}
+	return true;
+}
+
+ItemKeyword_FlatList::ItemKeyword_FlatList() : KeywordHash( "flatList" )
+{}
+
+bool
+ItemKeyword_FlatList::func( itemDef_t *item, int handle )
+{
+	utils_->item_ValidateTypeData(item);
+	listBoxDef_t *listPtr = static_cast<listBoxDef_t*>(item->typeData);
+	if (item->type == ITEM_TYPE_LISTBOX && listPtr) 
+		listPtr->flat = true;
+	return true;
+}
+
+// layout <column or row>
+ItemKeyword_Layout::ItemKeyword_Layout() : KeywordHash( "layout" )
+{}
+
+bool
+ItemKeyword_Layout::func( itemDef_t *item, int handle )
+{
+	const char *kind;
+	if (!utils_->pc_String_Parse(handle, &kind)) 
+		return false;
+
+	if (Q_stricmp(kind, "column") == 0) 
+		item->layoutKind = LAYOUT_COLUMN;
+	else if (Q_stricmp(kind, "row") == 0) 
+		item->layoutKind = LAYOUT_ROW;
+	else 
+	{
+		utils_->pc_SourceError(handle, "layout is column or row, not %s", kind);
+		return false;
+	}
+	item->window.flags |= WINDOW_DECORATION;
+	return true;
+}
+
+// in <container>
+ItemKeyword_In::ItemKeyword_In() : KeywordHash( "in" )
+{}
+
+bool
+ItemKeyword_In::func( itemDef_t *item, int handle )
+{
+	return utils_->pc_String_Parse(handle, &item->containerName);
+}
+
+ItemKeyword_Gap::ItemKeyword_Gap() : KeywordHash( "gap" )
+{}
+
+bool
+ItemKeyword_Gap::func( itemDef_t *item, int handle )
+{
+	return utils_->pc_Float_Parse(handle, &item->layoutGap);
+}
+
+ItemKeyword_Pad::ItemKeyword_Pad() : KeywordHash( "pad" )
+{}
+
+bool
+ItemKeyword_Pad::func( itemDef_t *item, int handle )
+{
+	return utils_->pc_Float_Parse(handle, &item->layoutPad);
+}
+
+ItemKeyword_Scroll::ItemKeyword_Scroll() : KeywordHash( "scroll" )
+{}
+
+bool
+ItemKeyword_Scroll::func( itemDef_t *item, int handle )
+{
+	item->layoutScroll = true;
+	return true;
+}
+
+ItemKeyword_FillHeight::ItemKeyword_FillHeight() : KeywordHash( "fillHeight" )
+{}
+
+bool
+ItemKeyword_FillHeight::func( itemDef_t *item, int handle )
+{
+	item->window.flags |= WINDOW_FILL_HEIGHT | WINDOW_DECORATION;
+	return true;
+}
+
+ItemKeyword_Bold::ItemKeyword_Bold() : KeywordHash( "bold" )
+{}
+
+bool
+ItemKeyword_Bold::func( itemDef_t *item, int handle )
+{
+	item->window.flags |= WINDOW_BOLD;
+	return true;
+}
+
+ItemKeyword_CentreText::ItemKeyword_CentreText() : KeywordHash( "centreText" )
+{}
+
+bool
+ItemKeyword_CentreText::func( itemDef_t *item, int handle )
+{
+	item->centreText = true;
+	return true;
+}
+
+ItemKeyword_RowLine::ItemKeyword_RowLine() : KeywordHash( "rowLine" )
+{}
+
+bool
+ItemKeyword_RowLine::func( itemDef_t *item, int handle )
+{
+	item->rowLine = true;
+	return true;
+}
+
+// describe "text": a fainter second line under a row's label
+static constexpr float LABEL_ALONE_DROP = 6;
+
+ItemKeyword_Describe::ItemKeyword_Describe() : KeywordHash( "describe" )
+{}
+
+bool
+ItemKeyword_Describe::func( itemDef_t *item, int handle )
+{
+	if( !utils_->pc_String_Parse(handle, &item->description) )
+		return false;
+
+	if( !item->description || !item->description[0] )
+	{
+		item->description = nullptr;
+		item->textaligny += LABEL_ALONE_DROP;
+	}
+	return true;
+}
+
+ItemKeyword_Counter::ItemKeyword_Counter() : KeywordHash( "counter" )
+{}
+
+bool
+ItemKeyword_Counter::func( itemDef_t *item, int handle )
+{
+	item->controlKind = CONTROL_COUNTER;
+	return utils_->pc_Float_Parse(handle, &item->controlStep);
+}
+
+ItemKeyword_ZeroText::ItemKeyword_ZeroText() : KeywordHash( "zeroText" )
+{}
+
+bool
+ItemKeyword_ZeroText::func( itemDef_t *item, int handle )
+{
+	return utils_->pc_String_Parse(handle, &item->zeroText);
+}
+
+ItemKeyword_Tab::ItemKeyword_Tab() : KeywordHash( "tab" )
+{}
+
+bool
+ItemKeyword_Tab::func( itemDef_t *item, int handle )
+{
+	return utils_->pc_String_Parse(handle, &item->tabCvar);
+}
+
+// opens "menu"
+ItemKeyword_Opens::ItemKeyword_Opens() : KeywordHash( "opens" )
+{}
+
+bool
+ItemKeyword_Opens::func( itemDef_t *item, int handle )
+{
+	return utils_->pc_String_Parse(handle, &item->opens);
+}
+
+ItemKeyword_TabValue::ItemKeyword_TabValue() : KeywordHash( "tabValue" )
+{}
+
+bool
+ItemKeyword_TabValue::func( itemDef_t *item, int handle )
+{
+	return utils_->pc_String_Parse(handle, &item->tabValue);
+}

@@ -19,59 +19,11 @@ along with Quake III Arena source code; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
-// tr_font.c
-// 
-//
-// The font system uses FreeType 2.x to render TrueType fonts for use within the game.
-// As of this writing ( Nov, 2000 ) Team Arena uses these fonts for all of the ui and 
-// about 90% of the cgame presentation. A few areas of the CGAME were left uses the old 
-// fonts since the code is shared with standard Q3A.
-//
-// If you include this font rendering code in a commercial product you MUST include the
-// following somewhere with your product, see www.freetype.org for specifics or changes.
-// The Freetype code also uses some hinting techniques that MIGHT infringe on patents 
-// held by apple so be aware of that also.
-//
-// As of Q3A 1.25+ and Team Arena, we are shipping the game with the font rendering code
-// disabled. This removes any potential patent issues and it keeps us from having to 
-// distribute an actual TrueTrype font which is 1. expensive to do and 2. seems to require
-// an act of god to accomplish. 
-//
-// What we did was pre-render the fonts using FreeType ( which is why we leave the FreeType
-// credit in the credits ) and then saved off the glyph data and then hand touched up the 
-// font bitmaps so they scale a bit better in GL.
-//
-// There are limitations in the way fonts are saved and reloaded in that it is based on 
-// point size and not name. So if you pre-render Helvetica in 18 point and Impact in 18 point
-// you will end up with a single 18 point data file and image set. Typically you will want to 
-// choose 3 sizes to best approximate the scaling you will be doing in the ui scripting system
-// 
-// In the UI Scripting code, a scale of 1.0 is equal to a 48 point font. In Team Arena, we
-// use three or four scales, most of them exactly equaling the specific rendered size. We 
-// rendered three sizes in Team Arena, 12, 16, and 20. 
-//
-// To generate new font data you need to go through the following steps.
-// 1. delete the fontImage_x_xx.tga files and fontImage_xx.dat files from the fonts path.
-// 2. in a ui script, specificy a font, smallFont, and bigFont keyword with font name and 
-//    point size. the original TrueType fonts must exist in fonts at this point.
-// 3. run the game, you should see things normally.
-// 4. Exit the game and there will be three dat files and at least three tga files. The 
-//    tga's are in 256x256 pages so if it takes three images to render a 24 point font you 
-//    will end up with fontImage_0_24.tga through fontImage_2_24.tga
-// 5. In future runs of the game, the system looks for these images and data files when a s
-//    specific point sized font is rendered and loads them for use. 
-// 6. Because of the original beta nature of the FreeType code you will probably want to hand
-//    touch the font bitmaps.
-// 
-// Currently a define in the project turns on or off the FreeType code which is currently 
-// defined out. To pre-render new fonts you need enable the define ( BUILD_FREETYPE ) and 
-// uncheck the exclude from build check box in the FreeType2 area of the Renderer project. 
-
+// tr_font.cpp -- draws font files with FreeType at display size
 
 #include "tr_common.h"
 #include "../qcommon/qcommon.h"
 
-#ifdef BUILD_FREETYPE
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_ERRORS_H
@@ -83,14 +35,19 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define _CEIL(x)   (((x)+63) & -64)
 #define _TRUNC(x)  ((x) >> 6)
 
-FT_Library ftLibrary = nullptr;  
-#endif
+FT_Library ftLibrary = nullptr;
 
-constexpr int MAX_FONTS = 16;
+constexpr int MAX_FONTS = 32;
+constexpr int LAYOUT_HEIGHT = 480;		// height of the 640x480 space that menus and HUD are laid out in
+constexpr int MAX_RENDER_SIZE = 288;		// largest font size that is rendered, in pixels
+constexpr int MIN_PAGE_SIZE = 256;
+constexpr int MAX_PAGE_SIZE = 2048;
+constexpr int GLYPHS_ACROSS_PAGE = 12;	// width of a texture page, in letters
+constexpr char FONT_BOLD_SUFFIX[] = "#bold";	// added to the font's file name to ask for the bold version
+constexpr int BOLD_EM_SHARE = 34;			// bold letters get thicker by the letter size divided by this
 static int registeredFontCount = 0;
 static fontInfo_t registeredFont[MAX_FONTS];
 
-#ifdef BUILD_FREETYPE
 void R_GetGlyphInfo(FT_GlyphSlot glyph, int *left, int *right, int *width, int *top, int *bottom, int *height, int *pitch) {
 	*left  = _FLOOR( glyph->metrics.horiBearingX );
 	*right = _CEIL( glyph->metrics.horiBearingX + glyph->metrics.width );
@@ -140,55 +97,17 @@ FT_Bitmap *R_RenderGlyph(FT_GlyphSlot glyph, glyphInfo_t* glyphOut) {
 	return nullptr;
 }
 
-void WriteTGA (char *filename, byte *data, int width, int height) {
-	byte			*buffer;
-	int				i, c;
-	int             row;
-	unsigned char  *flip;
-	unsigned char  *src, *dst;
-
-	buffer = static_cast<byte *>(ri.Malloc(width*height*4 + 18));
-	Com_Memset (buffer, 0, 18);
-	buffer[2] = 2;		// uncompressed type
-	buffer[12] = width&255;
-	buffer[13] = width>>8;
-	buffer[14] = height&255;
-	buffer[15] = height>>8;
-	buffer[16] = 32;	// pixel size
-
-	// swap rgb to bgr
-	c = 18 + width * height * 4;
-	for (i=18 ; i<c ; i+=4)
-	{
-		buffer[i] = data[i-18+2];		// blue
-		buffer[i+1] = data[i-18+1];		// green
-		buffer[i+2] = data[i-18+0];		// red
-		buffer[i+3] = data[i-18+3];		// alpha
-	}
-
-	// flip upside down
-	flip = static_cast<unsigned char *>(ri.Malloc(width*4));
-	for(row = 0; row < height/2; row++)
-	{
-		src = buffer + 18 + row * 4 * width;
-		dst = buffer + 18 + (height - row - 1) * 4 * width;
-
-		Com_Memcpy(flip, src, width*4);
-		Com_Memcpy(src, dst, width*4);
-		Com_Memcpy(dst, flip, width*4);
-	}
-	ri.Free(flip);
-
-	ri.FS_WriteFile(filename, buffer, c);
-
-	//f = fopen (filename, "wb");
-	//fwrite (buffer, 1, c, f);
-	//fclose (f);
-
-	ri.Free (buffer);
+static void R_EmboldenGlyph( FT_GlyphSlot slot, FT_Pos strength ) {
+	if ( strength <= 0 || slot->format != ft_glyph_format_outline || slot->outline.n_points == 0 )
+		return;
+	FT_Outline_Embolden( &slot->outline, strength );
+	slot->metrics.width += strength;
+	slot->metrics.height += strength;
+	slot->metrics.horiBearingY += strength;
+	slot->metrics.horiAdvance += strength;
 }
 
-static glyphInfo_t *RE_ConstructGlyphInfo(unsigned char *imageOut, int *xOut, int *yOut, int *maxHeight, FT_Face face, const unsigned char c, bool calcHeight) {
+static glyphInfo_t *RE_ConstructGlyphInfo(unsigned char *imageOut, int pageSize, int *xOut, int *yOut, int *maxHeight, FT_Face face, const unsigned char c, bool calcHeight, FT_Pos boldStrength) {
 	int i;
 	static glyphInfo_t glyph;
 	unsigned char *src, *dst;
@@ -196,12 +115,19 @@ static glyphInfo_t *RE_ConstructGlyphInfo(unsigned char *imageOut, int *xOut, in
 	FT_Bitmap *bitmap = nullptr;
 
 	Com_Memset(&glyph, 0, sizeof(glyphInfo_t));
+
+	// line breaks take no room
+	if (c < ' ') {
+		return &glyph;
+	}
+
 	// make sure everything is here
 	if (face != nullptr) {
 		FT_Load_Glyph(face, FT_Get_Char_Index( face, c), FT_LOAD_DEFAULT );
+		R_EmboldenGlyph(face->glyph, boldStrength);
 		bitmap = R_RenderGlyph(face->glyph, &glyph);
 		if (bitmap) {
-			glyph.xSkip = (face->glyph->metrics.horiAdvance >> 6) + 1;
+			glyph.xSkip = (face->glyph->metrics.horiAdvance + 32) >> 6;
 		} else {
 			return &glyph;
 		}
@@ -229,12 +155,12 @@ static glyphInfo_t *RE_ConstructGlyphInfo(unsigned char *imageOut, int *xOut, in
 		scaled_height = glyph.height;
 
 		// we need to make sure we fit
-		if (*xOut + scaled_width + 1 >= 255) {
+		if (*xOut + scaled_width + 1 >= pageSize - 1) {
 			*xOut = 0;
 			*yOut += *maxHeight + 1;
 		}
 
-		if (*yOut + *maxHeight + 1 >= 255) {
+		if (*yOut + *maxHeight + 1 >= pageSize - 1) {
 			*yOut = -1;
 			*xOut = -1;
 			ri.Free(bitmap->buffer);
@@ -244,7 +170,7 @@ static glyphInfo_t *RE_ConstructGlyphInfo(unsigned char *imageOut, int *xOut, in
 
 
 		src = bitmap->buffer;
-		dst = imageOut + (*yOut * 256) + *xOut;
+		dst = imageOut + (*yOut * pageSize) + *xOut;
 
 		if (bitmap->pixel_mode == ft_pixel_mode_mono) {
 			for (i = 0; i < glyph.height; i++) {
@@ -269,13 +195,13 @@ static glyphInfo_t *RE_ConstructGlyphInfo(unsigned char *imageOut, int *xOut, in
 				}
 
 				src += glyph.pitch;
-				dst += 256;
+				dst += pageSize;
 			}
 		} else {
 			for (i = 0; i < glyph.height; i++) {
 				Com_Memcpy(dst, src, glyph.pitch);
 				src += glyph.pitch;
-				dst += 256;
+				dst += pageSize;
 			}
 		}
 
@@ -284,10 +210,10 @@ static glyphInfo_t *RE_ConstructGlyphInfo(unsigned char *imageOut, int *xOut, in
 
 		glyph.imageHeight = scaled_height;
 		glyph.imageWidth = scaled_width;
-		glyph.s = static_cast<float>(*xOut) / 256;
-		glyph.t = static_cast<float>(*yOut) / 256;
-		glyph.s2 = glyph.s + scaled_width / 256;
-		glyph.t2 = glyph.t + scaled_height / 256;
+		glyph.s = static_cast<float>(*xOut) / pageSize;
+		glyph.t = static_cast<float>(*yOut) / pageSize;
+		glyph.s2 = glyph.s + scaled_width / pageSize;
+		glyph.t2 = glyph.t + scaled_height / pageSize;
 
 		*xOut += scaled_width + 1;
 
@@ -297,41 +223,8 @@ static glyphInfo_t *RE_ConstructGlyphInfo(unsigned char *imageOut, int *xOut, in
 
 	return &glyph;
 }
-#endif
 
-static int fdOffset;
-static byte	*fdFile;
-
-int readInt( ) {
-	int i = (static_cast<unsigned int>(fdFile[fdOffset]) | (static_cast<unsigned int>(fdFile[fdOffset+1])<<8) | (static_cast<unsigned int>(fdFile[fdOffset+2])<<16) | (static_cast<unsigned int>(fdFile[fdOffset+3])<<24));
-	fdOffset += 4;
-	return i;
-}
-
-union poor {
-	byte	fred[4];
-	float	ffred;
-};
-
-float readFloat( ) {
-	poor	me;
-#if defined Q3_BIG_ENDIAN
-	me.fred[0] = fdFile[fdOffset+3];
-	me.fred[1] = fdFile[fdOffset+2];
-	me.fred[2] = fdFile[fdOffset+1];
-	me.fred[3] = fdFile[fdOffset+0];
-#elif defined Q3_LITTLE_ENDIAN
-	me.fred[0] = fdFile[fdOffset+0];
-	me.fred[1] = fdFile[fdOffset+1];
-	me.fred[2] = fdFile[fdOffset+2];
-	me.fred[3] = fdFile[fdOffset+3];
-#endif
-	fdOffset += 4;
-	return me.ffred;
-}
-
-void RE_RegisterFont(const char *fontName, int pointSize, fontInfo_t *font) {
-#ifdef BUILD_FREETYPE
+void RE_RegisterFont(const char *fullName, int pointSize, fontInfo_t *font) {
 	FT_Face face;
 	int j, k, xOut, yOut, lastStart, imageNumber;
 	int scaledSize, newSize, maxHeight, left;
@@ -342,15 +235,21 @@ void RE_RegisterFont(const char *fontName, int pointSize, fontInfo_t *font) {
 	float max;
 	float dpi = 72;
 	float glyphScale;
-#endif
 	void *faceData;
 	int i, len;
 	char name[1024];
 
-	if (!fontName) {
+	if (!fullName) {
 		ri.Printf(PRINT_ALL, "RE_RegisterFont: called with empty name\n");
 		return;
 	}
+
+	char fontName[MAX_QPATH];
+	Q_strncpyz( fontName, fullName, sizeof(fontName) );
+	char *suffix = strstr( fontName, FONT_BOLD_SUFFIX );
+	const bool bold = suffix != nullptr;
+	if ( bold )
+		*suffix = '\0';
 
 	if (pointSize <= 0) {
 		pointSize = 12;
@@ -358,20 +257,15 @@ void RE_RegisterFont(const char *fontName, int pointSize, fontInfo_t *font) {
 
 	R_IssuePendingRenderCommands();
 
-	// a font named as a TrueType or OpenType file is rendered with FreeType; the pre-rendered
-	// images are used for any other name, when the file is missing, or with r_fontFiles 0
-	const char *extension = strrchr( fontName, '.' );
-	const bool fontFile = extension && ( !Q_stricmp( extension, ".ttf" ) || !Q_stricmp( extension, ".otf" ) ) &&
-		ri.Cvar_VariableIntegerValue( "r_fontFiles" ) && ri.FS_ReadFile( fontName, nullptr ) > 0;
+	// pointSize is in 480-line layout units
+	int renderSize = pointSize;
+	if ( glConfig.vidHeight > LAYOUT_HEIGHT )
+		renderSize = static_cast<int>( pointSize * glConfig.vidHeight / static_cast<float>( LAYOUT_HEIGHT ) + 0.5f );
+	if ( renderSize > MAX_RENDER_SIZE )
+		renderSize = MAX_RENDER_SIZE;
 
-	// each font is registered once and found again under this name: the file and size for a font file,
-	// the pre-rendered data file otherwise
 	char cacheName[MAX_QPATH];
-	Com_sprintf(name, sizeof(name), "fonts/fontImage_%i.dat",pointSize);
-	if ( fontFile )
-		Com_sprintf( cacheName, sizeof(cacheName), "%s_%i", fontName, pointSize );
-	else
-		Q_strncpyz( cacheName, name, sizeof(cacheName) );
+	Com_sprintf( cacheName, sizeof(cacheName), "%s_%i", fullName, renderSize );
 	for (i = 0; i < registeredFontCount; i++) {
 		if (Q_stricmp(cacheName, registeredFont[i].name) == 0) {
 			Com_Memcpy(font, &registeredFont[i], sizeof(fontInfo_t));
@@ -385,43 +279,6 @@ void RE_RegisterFont(const char *fontName, int pointSize, fontInfo_t *font) {
 		return;
 	}
 
-	len = fontFile ? 0 : ri.FS_ReadFile(name, nullptr);
-	if (len == sizeof(fontInfo_t)) {
-		ri.FS_ReadFile(name, &faceData);
-		fdOffset = 0;
-		fdFile = static_cast<byte *>(faceData);
-		for(i=0; i<GLYPHS_PER_FONT; i++) {
-			font->glyphs[i].height		= readInt();
-			font->glyphs[i].top			= readInt();
-			font->glyphs[i].bottom		= readInt();
-			font->glyphs[i].pitch		= readInt();
-			font->glyphs[i].xSkip		= readInt();
-			font->glyphs[i].imageWidth	= readInt();
-			font->glyphs[i].imageHeight = readInt();
-			font->glyphs[i].s			= readFloat();
-			font->glyphs[i].t			= readFloat();
-			font->glyphs[i].s2			= readFloat();
-			font->glyphs[i].t2			= readFloat();
-			font->glyphs[i].glyph		= readInt();
-			Q_strncpyz(font->glyphs[i].shaderName, reinterpret_cast<const char *>(&fdFile[fdOffset]), sizeof(font->glyphs[i].shaderName));
-			fdOffset += sizeof(font->glyphs[i].shaderName);
-		}
-		font->glyphScale = readFloat();
-		Com_Memcpy(font->name, &fdFile[fdOffset], MAX_QPATH);
-
-//		Com_Memcpy(font, faceData, sizeof(fontInfo_t));
-		Q_strncpyz(font->name, name, sizeof(font->name));
-		for (i = GLYPH_START; i <= GLYPH_END; i++) {
-			font->glyphs[i].glyph = RE_RegisterShaderNoMip(font->glyphs[i].shaderName);
-		}
-		Com_Memcpy(&registeredFont[registeredFontCount++], font, sizeof(fontInfo_t));
-		ri.FS_FreeFile(faceData);
-		return;
-	}
-
-#ifndef BUILD_FREETYPE
-	ri.Printf(PRINT_WARNING, "RE_RegisterFont: FreeType code not available\n");
-#else
 	if (ftLibrary == nullptr) {
 		ri.Printf(PRINT_WARNING, "RE_RegisterFont: FreeType not initialized.\n");
 		return;
@@ -440,27 +297,32 @@ void RE_RegisterFont(const char *fontName, int pointSize, fontInfo_t *font) {
 	}
 
 
-	if (FT_Set_Char_Size( face, pointSize << 6, pointSize << 6, dpi, dpi)) {
+	if (FT_Set_Char_Size( face, renderSize << 6, renderSize << 6, dpi, dpi)) {
 		ri.Printf(PRINT_WARNING, "RE_RegisterFont: FreeType, unable to set face char size.\n");
 		return;
 	}
 
-	//*font = &registeredFonts[registeredFontCount++];
+	// make an image buffer, once it is full, register it, clean it and keep going 
+	// until all glyphs are rendered. The page grows with the letters so a font stays on a few pages
 
-	// make a 256x256 image buffer, once it is full, register it, clean it and keep going 
-	// until all glyphs are rendered
+	const FT_Pos boldStrength = bold ? ( renderSize << 6 ) / BOLD_EM_SHARE : 0;
 
-	out = static_cast<unsigned char *>(ri.Malloc(256*256));
+	int pageSize = MIN_PAGE_SIZE;
+	while ( pageSize < MAX_PAGE_SIZE && pageSize < renderSize * GLYPHS_ACROSS_PAGE )
+		pageSize *= 2;
+	const int pageBytes = pageSize * pageSize;
+
+	out = static_cast<unsigned char *>(ri.Malloc(pageBytes));
 	if (out == nullptr) {
 		ri.Printf(PRINT_WARNING, "RE_RegisterFont: ri.Malloc failure during output image creation.\n");
 		return;
 	}
-	Com_Memset(out, 0, 256*256);
+	Com_Memset(out, 0, pageBytes);
 
 	maxHeight = 0;
 
 	for (i = GLYPH_START; i <= GLYPH_END; i++) {
-		RE_ConstructGlyphInfo(out, &xOut, &yOut, &maxHeight, face, static_cast<unsigned char>(i), true);
+		RE_ConstructGlyphInfo(out, pageSize, &xOut, &yOut, &maxHeight, face, static_cast<unsigned char>(i), true, boldStrength);
 	}
 
 	xOut = 0;
@@ -475,7 +337,7 @@ void RE_RegisterFont(const char *fontName, int pointSize, fontInfo_t *font) {
 			// upload/save current image buffer
 			xOut = yOut = -1;
 		} else {
-			glyph = RE_ConstructGlyphInfo(out, &xOut, &yOut, &maxHeight, face, static_cast<unsigned char>(i), false);
+			glyph = RE_ConstructGlyphInfo(out, pageSize, &xOut, &yOut, &maxHeight, face, static_cast<unsigned char>(i), false, boldStrength);
 		}
 
 		if (xOut == -1 || yOut == -1)  {
@@ -483,7 +345,7 @@ void RE_RegisterFont(const char *fontName, int pointSize, fontInfo_t *font) {
 			// we need to create an image from the bitmap, set all the handles in the glyphs to this point
 			// 
 
-			scaledSize = 256*256;
+			scaledSize = pageBytes;
 			newSize = scaledSize * 4;
 			imageBuff = static_cast<unsigned char *>(ri.Malloc(newSize));
 			left = 0;
@@ -506,20 +368,18 @@ void RE_RegisterFont(const char *fontName, int pointSize, fontInfo_t *font) {
 				imageBuff[left++] = (static_cast<float>(out[k]) * max);
 			}
 
-			Com_sprintf (name, sizeof(name), "fonts/fontImage_%i_%i.tga", imageNumber++, pointSize);
-			if (r_saveFontData->asInt()) { 
-				WriteTGA(name, imageBuff, 256, 256);
-			}
-
-			//Com_sprintf (name, sizeof(name), "fonts/fontImage_%i_%i", imageNumber++, pointSize);
-			image = R_CreateImage(name, imageBuff, 256, 256, IMGTYPE_COLORALPHA, IMGFLAG_CLAMPTOEDGE, 0 );
+			// fonts of one size must not share a name
+			char fontBase[MAX_QPATH];
+			COM_StripExtension( COM_SkipPath( fontName ), fontBase, sizeof(fontBase) );
+			Com_sprintf (name, sizeof(name), "fonts/%s%s_%i_%i.tga", fontBase, bold ? "_bold" : "", imageNumber++, renderSize);
+			image = R_CreateImage(name, imageBuff, pageSize, pageSize, IMGTYPE_COLORALPHA, IMGFLAG_CLAMPTOEDGE, 0 );
 			h = RE_RegisterShaderFromImage(name, LIGHTMAP_2D, image, false);
 			for (j = lastStart; j < i; j++) {
 				font->glyphs[j].glyph = h;
 				Q_strncpyz(font->glyphs[j].shaderName, name, sizeof(font->glyphs[j].shaderName));
 			}
 			lastStart = i;
-			Com_Memset(out, 0, 256*256);
+			Com_Memset(out, 0, pageBytes);
 			xOut = 0;
 			yOut = 0;
 			ri.Free(imageBuff);
@@ -534,46 +394,34 @@ void RE_RegisterFont(const char *fontName, int pointSize, fontInfo_t *font) {
 	// change the scale to be relative to 1 based on 72 dpi ( so dpi of 144 means a scale of .5 )
 	glyphScale = 72.0f / dpi;
 
-	// we also need to adjust the scale based on point size relative to 48 points as the ui scaling is based on a 48 point font
-	glyphScale *= 48.0f / pointSize;
+	// we also need to adjust the scale based on the drawn size relative to 48 points as the ui scaling is based on a 48 point font
+	glyphScale *= 48.0f / renderSize;
 
 	registeredFont[registeredFontCount].glyphScale = glyphScale;
 	font->glyphScale = glyphScale;
 	Q_strncpyz(font->name, cacheName, sizeof(font->name));
 	Com_Memcpy(&registeredFont[registeredFontCount++], font, sizeof(fontInfo_t));
 
-	if (r_saveFontData->asInt()) {
-		ri.FS_WriteFile(va("fonts/fontImage_%i.dat", pointSize), font, sizeof(fontInfo_t));
-	}
-
 	ri.Free(out);
 
 	ri.FS_FreeFile(faceData);
-#endif
 }
 
 
 
 void R_InitFreeType() {
-	// 1: fonts named as .ttf or .otf files are drawn with FreeType; 0: always the pre-rendered font images.
-	// Off until the menu and HUD layouts are adjusted to the new font's metrics
-	ri.Cvar_Get( "r_fontFiles", "0", CVAR_ARCHIVE | CVAR_LATCH );
-#ifdef BUILD_FREETYPE
 	if (FT_Init_FreeType( &ftLibrary )) {
 		ri.Printf(PRINT_WARNING, "R_InitFreeType: Unable to initialize FreeType.\n");
 	}
-#endif
 	registeredFontCount = 0;
 }
 
 
 void R_DoneFreeType() {
-#ifdef BUILD_FREETYPE
 	if (ftLibrary) {
 		FT_Done_FreeType( ftLibrary );
 		ftLibrary = nullptr;
 	}
-#endif
 	registeredFontCount = 0;
 }
 
