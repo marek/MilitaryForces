@@ -100,7 +100,7 @@ default) but needs nothing else.
 **From a web address you run.** Put the paks on any web server, keeping the folder name:
 
 ```
-https://example.org/militaryforces/mfdata/mf_map_mymap.pk3
+https://example.org/militaryforces/mfdata/mymap.pk3
 ```
 
 and tell the game server where they are, without the `mfdata` part:
@@ -118,3 +118,5 @@ server has loaded, and only into its own data folder.
 
 Paks whose names start with `q3_` hold files from a player's own copy of Quake III Arena. They are never
 offered for download and must not be put on a web server.
+
+Your own maps and paks are pk3 files.

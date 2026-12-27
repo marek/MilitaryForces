@@ -976,9 +976,8 @@ void Sys_ErrorDialog( const char *error )
 	unsigned int size;
 	int f = -1;
 	const char *homedatapath = CvarSystem::variableString( "fs_homedatapath" );
-	const char *gamedir = CvarSystem::variableString( "fs_game" );
 	const char *fileName = "crashlog.txt";
-	char *ospath = FileSystem::buildOSPath( homedatapath, gamedir, fileName );
+	char *ospath = FileSystem::buildOSPath( homedatapath, BASEGAME, fileName );
 
 	System::print( va( "%s\n", error ) );
 

@@ -854,6 +854,26 @@ void CvarSystem::toggle_f( ) {
 	CvarSystem::set2(CommandSystem::argv(1), CommandSystem::argv(2), false);
 }
 
+bool CvarSystem::leftOut( const char *var_name ) {
+	struct Setting {
+		const char	*name;
+		bool		said;
+	};
+	static Setting settings[] = { { "fs_game", false }, { "fs_basegame", false }, { "com_basegame", false } };
+
+	for( Setting& setting : settings ) {
+		if( Q_stricmp( var_name, setting.name ) ) {
+			continue;
+		}
+		if( !setting.said ) {
+			setting.said = true;
+			Common::printf( S_COLOR_YELLOW "%s is ignored: the game's data is always in " BASEGAME "\n", setting.name );
+		}
+		return true;
+	}
+	return false;
+}
+
 /*
 ============
 CvarSystem::set_f
@@ -876,6 +896,10 @@ void CvarSystem::set_f( ) {
 	}
 	if ( c == 2 ) {
 		CvarSystem::print_f();
+		return;
+	}
+
+	if( CvarSystem::leftOut( CommandSystem::argv(1) ) ) {
 		return;
 	}
 

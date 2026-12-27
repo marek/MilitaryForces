@@ -446,14 +446,11 @@ static void R_ModeList_f( )
 
 NOTE TTimo
 some thoughts about the screenshots system:
-screenshots get written in fs_homedatapath + fs_gamedir
-vanilla q3 .. baseq3/screenshots/ *.tga
-team arena .. missionpack/screenshots/ *.tga
+screenshots get written in fs_homedatapath + mfdata/screenshots
 
 two commands: "screenshot" and "screenshotJPEG"
 we use statics to store a count and start writing the first screenshot/screenshot????.tga (.jpg) available
 (with FS_FileExists / FS_FOpenFileWrite calls)
-FIXME: the statics don't get a reinit between fs_game changes
 
 ============================================================================== 
 */ 

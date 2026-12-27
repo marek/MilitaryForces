@@ -1,21 +1,6 @@
 #ifndef SYSTEM_H
 #define SYSTEM_H
 
-enum cpuFeatures_t : int
-{
-  CF_RDTSC      = 1 << 0,
-  CF_MMX        = 1 << 1,
-  CF_MMX_EXT    = 1 << 2,
-  CF_3DNOW      = 1 << 3,
-  CF_3DNOW_EXT  = 1 << 4,
-  CF_SSE        = 1 << 5,
-  CF_SSE2       = 1 << 6,
-  CF_ALTIVEC    = 1 << 7
-};
-
-inline cpuFeatures_t operator|( cpuFeatures_t a, cpuFeatures_t b ) { return static_cast<cpuFeatures_t>( static_cast<int>(a) | static_cast<int>(b) ); }
-inline cpuFeatures_t &operator|=( cpuFeatures_t &a, cpuFeatures_t b ) { a = a | b; return a; }
-
 enum dialogResult_t
 {
 	DR_YES = 0,
@@ -47,7 +32,6 @@ public:
 	static void print( const char *msg );
 	static int milliseconds ();
 	static bool randomBytes( byte *string, int len );
-	static cpuFeatures_t getProcessorFeatures( );
 	static FILE *fileOpen( const char *ospath, const char *mode );
 	static bool makeDir( const char *path );
 	static FILE *makeFifo( const char *ospath );
@@ -71,8 +55,8 @@ public:
 	static void setEnv(const char *name, const char *value);
 	static dialogResult_t dialog( dialogType_t type, const char *message, const char *title );
 	static bool openFolderInFileManager( const char *path, bool create );
-	static void removePIDFile( const char *gamedir );
-	static void initPIDFile( const char *gamedir );
+	static void removePIDFile( );
+	static void initPIDFile( );
 
 private:
 	static char installPath[ MAX_OSPATH ];

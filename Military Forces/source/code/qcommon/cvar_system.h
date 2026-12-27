@@ -24,6 +24,8 @@ public:
 	static void reset( const char *var_name );
 	static void forceReset(const char *var_name);
 	static void setCheatState( );
+	// old Quake III cvars, skip them
+	static bool leftOut( const char *var_name );
 	static bool command( );
 	static void writeVariables( fileHandle_t f );
 	static void init( );

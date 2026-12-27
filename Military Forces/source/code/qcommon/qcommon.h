@@ -758,7 +758,7 @@ public:
 	static void initKeyCommands( );
 	static void init( );
 	static void disconnect( bool showMainMenu );
-	static void shutdown(const char *finalmsg, bool disconnect, bool quit);
+	static void shutdown(const char *finalmsg);
 	static void frame( int msec );
 	static bool gameCommand( );
 	static void keyEvent (int key, bool down, unsigned time);
@@ -778,7 +778,6 @@ public:
 	static void shutdownSound();
 	static void shutdownCGame( );
 	static void shutdownUI( );
-	static bool cdKeyValidate( const char *key, const char *checksum );
 
 private:
 	static cvar_t *cl_forceavidemo;

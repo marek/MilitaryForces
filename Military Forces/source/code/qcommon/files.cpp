@@ -32,6 +32,15 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../game/q_shared.h"
 #include "qcommon.h"
 #include "unzip.h"
+#include "pack_open.h"
+#include "sealed_pack.h"
+#include <set>
+#include <string>
+
+#include <charconv>
+#include <map>
+#include <optional>
+#include <string_view>
 
 /*
 =============================================================================
@@ -55,22 +64,12 @@ The "home path" is the path used for all write access. On win32 systems we have 
 == "home path", but on *nix systems the base installation is usually readonly, and
 "home path" points to ~/.q3a or similar
 
-The user can also install custom mods and content in "home path", so it should be searched
-along with "home path" and "cd path" for game content.
+The user can also install custom content in "home path", so it should be searched
+along with "base path" for game content.
 
 
-The "base game" is the directory under the paths where data comes from by default, and
-can be either "baseq3" or "demoq3".
-
-The "current game" may be the same as the base game, or it may be the name of another
-directory under the paths that should be searched for files before looking in the base game.
-This is the basis for addons.
-
-Clients automatically set the game directory after receiving a gamestate from a server,
-so only servers need to worry about +set fs_game.
-
-No other directories outside of the base game and current game will ever be referenced by
-filesystem functions.
+The game directory is BASEGAME under each of these paths. No other directory will ever be
+referenced by filesystem functions.
 
 To save disk space and speed loading, directory trees can be collapsed into zip files.
 The files use a ".pk3" extension to prevent users from unzipping them accidentally, but
@@ -88,40 +87,18 @@ File search order: when FileSystem::fOpenFileRead gets called it will go through
 structure and stop on the first successful hit. fs_searchpaths is built with successive
 calls to FileSystem::addGameDirectory
 
-Additionally, we search in several subdirectories:
-current game is the current mode
-base game is a variable to allow mods based on other mods
-(such as baseq3 + missionpack content combination in a mod for instance)
-BASEGAME is the hardcoded base game ("baseq3")
-
 e.g. the qpath "sound/newstuff/test.wav" would be searched for in the following places:
 
-home path + current game's zip files
-home path + current game's directory
-base path + current game's zip files
-base path + current game's directory
-cd path + current game's zip files
-cd path + current game's directory
-
-home path + base game's zip file
-home path + base game's directory
-base path + base game's zip file
-base path + base game's directory
-cd path + base game's zip file
-cd path + base game's directory
-
-home path + BASEGAME's zip file
 home path + BASEGAME's directory
-base path + BASEGAME's zip file
+home path + BASEGAME's zip files
 base path + BASEGAME's directory
-cd path + BASEGAME's zip file
-cd path + BASEGAME's directory
+base path + BASEGAME's zip files
 
-server download, to be written to home path + current game's directory
+server download, to be written to home path + BASEGAME's directory
 
 
 The filesystem can be safely shutdown and reinitialized with different
-basedir / cddir / game combinations, but all other subsystems that rely on it
+basedir / cddir combinations, but all other subsystems that rely on it
 (sound, video) must also be forced to restart.
 
 Because the same files are loaded by both the clip model (CM_) and renderer (TR_)
@@ -129,10 +106,6 @@ subsystems, a simple single-file caching scheme is used.  The CM_ subsystems wil
 load the file with a request to cache.  Only one file will be kept cached at a time,
 so any models that are going to be referenced by both subsystems should alternate
 between the CM_ load function and the ref load function.
-
-TODO: A qpath that starts with a leading slash will always refer to the base game, even if another
-game is currently active.  This allows character models, skins, and sounds to be downloaded
-to a common directory no matter which game is active.
 
 How to prevent downloading zip files?
 Pass pk3 file names in systeminfo, and download before FileSystem::restart()?
@@ -150,12 +123,6 @@ Path separators
 
 Casing
 
-  separate server gamedir and client gamedir, so if the user starts
-  a local game after having connected to a network game, it won't stick
-  with the network game.
-
-  allow menu options for game selection?
-
 Read / write config to floppy option.
 
 Different version coexistance?
@@ -166,36 +133,10 @@ or configs will never get loaded from disk!
   todo:
 
   downloading (outside fs?)
-  game directory passing and restarting
 
 =============================================================================
 
 */
-
-// every time a new demo pk3 file is built, this checksum must be updated.
-// the easiest way to get it is to just run the game and see what it spits out
-#ifndef STANDALONE
-constexpr unsigned int DEMO_PAK0_CHECKSUM = 2985612116u;
-static const unsigned int pak_checksums[] = {
-	1566731103u,
-	298122907u,
-	412165236u,
-	2991495316u,
-	1197932710u,
-	4087071573u,
-	3709064859u,
-	908855077u,
-	977125798u
-};
-
-static const unsigned int missionpak_checksums[] =
-{
-	2430342401u,
-	511014160u,
-	2662638993u,
-	1438664554u
-};
-#endif
 
 // if this is defined, the executable positively won't work with any paks other
 // than the demo pak, even if productid is present.  This is only used for our
@@ -221,7 +162,6 @@ struct pack_t {
 	char			pakPathname[MAX_OSPATH];	// c:\quake3\baseq3
 	char			pakFilename[MAX_OSPATH];	// c:\quake3\baseq3\pak0.pk3
 	char			pakBasename[MAX_OSPATH];	// pak0
-	char			pakGamename[MAX_OSPATH];	// baseq3
 	unzFile			handle;						// handle to zip file
 	unsigned int	checksum;					// regular checksum
 	int				pure_checksum;				// checksum for pure
@@ -246,7 +186,6 @@ struct searchpath_s {
 };
 using searchpath_t = searchpath_s;
 
-char FileSystem::fs_gamedir[MAX_OSPATH];	// this will be a single file name with no separators
 static	cvar_t		*fs_debug;
 static	cvar_t		*fs_hqTextures;
 cvar_t *FileSystem::fs_homeconfigpath;
@@ -259,8 +198,7 @@ cvar_t *FileSystem::fs_gogpath;
 cvar_t *FileSystem::fs_microsoftstorepath;
 
 cvar_t *FileSystem::fs_basepath;
-cvar_t *FileSystem::fs_basegame;
-cvar_t *FileSystem::fs_gamedirvar;
+static std::string fs_refusedPak;		// name of the first pak that could not be opened and the reason, for the error when no data is found
 static	searchpath_t	*fs_searchpaths;
 int FileSystem::fs_readCount;			// total bytes read
 int FileSystem::fs_loadCount;			// total files read
@@ -291,6 +229,7 @@ struct fileHandleData_t {
 	int			zipFileLen;
 	bool	zipFile;
 	char		name[MAX_ZPATH];
+	char		osPath[MAX_OSPATH];		// path of the pak if the file is in one
 };
 
 static fileHandleData_t	fsh[MAX_FILE_HANDLES];
@@ -309,12 +248,6 @@ static char			*fs_serverPakNames[MAX_SEARCH_PATHS];			// pk3 names
 int FileSystem::fs_numServerReferencedPaks;
 static unsigned int	fs_serverReferencedPaks[MAX_SEARCH_PATHS];			// checksums
 static char			*fs_serverReferencedPakNames[MAX_SEARCH_PATHS];		// pk3 names
-
-// last valid game folder used
-char FileSystem::lastValidBase[MAX_OSPATH];
-char FileSystem::lastValidComBaseGame[MAX_OSPATH];
-char FileSystem::lastValidFsBaseGame[MAX_OSPATH];
-char FileSystem::lastValidGame[MAX_OSPATH];
 
 #ifdef FS_MISSING
 FILE*		missingFiles = NULL;
@@ -510,10 +443,6 @@ char *FileSystem::buildOSPath( const char *base, const char *game, const char *q
 	
 	toggle ^= 1;		// flip-flop to allow two returns without clash
 
-	if( !game || !game[0] ) {
-		game = fs_gamedir;
-	}
-
 	Com_sprintf( temp, sizeof(temp), "/%s/%s", game, qpath );
 	FileSystem::replaceSeparators( temp );
 	Com_sprintf( ospath[toggle], sizeof( ospath[0] ), "%s%s", base, temp );
@@ -653,15 +582,15 @@ static bool FS_FileInPathExists(const char *testpath)
 ================
 FileSystem::fileExists_HomeData
 
-Tests if the file exists in the current gamedir, this DOES NOT
+Tests if the file exists in the game directory, this DOES NOT
 search the paths.  This is to determine if opening a file to write
-(which always goes into the current gamedir) will cause any overwrites.
+(which always goes into the game directory) will cause any overwrites.
 NOTE TTimo: this goes with FS_FOpenFileWrite for opening the file afterwards
 ================
 */
 bool FileSystem::fileExists_HomeData(const char *file)
 {
-	return FS_FileInPathExists(FileSystem::buildOSPath(fs_homedatapath->asString(), fs_gamedir, file));
+	return FS_FileInPathExists(FileSystem::buildOSPath(fs_homedatapath->asString(), BASEGAME, file));
 }
 
 /*
@@ -868,7 +797,7 @@ FileSystem::fOpenFileWrite_HomeConfig
 */
 fileHandle_t FileSystem::fOpenFileWrite_HomeConfig( const char *filename ) {
 	return FileSystem::oSPath_FOpenFileWrite(
-		FileSystem::buildOSPath(fs_homeconfigpath->asString(), fs_gamedir, filename), filename);
+		FileSystem::buildOSPath(fs_homeconfigpath->asString(), BASEGAME, filename), filename);
 }
 
 /*
@@ -878,7 +807,7 @@ FileSystem::fOpenFileWrite_HomeData
 */
 fileHandle_t FileSystem::fOpenFileWrite_HomeData( const char *filename ) {
 	return FileSystem::oSPath_FOpenFileWrite(
-		FileSystem::buildOSPath(fs_homedatapath->asString(), fs_gamedir, filename), filename);
+		FileSystem::buildOSPath(fs_homedatapath->asString(), BASEGAME, filename), filename);
 }
 
 /*
@@ -888,7 +817,7 @@ FileSystem::fOpenFileWrite_HomeState
 */
 fileHandle_t FileSystem::fOpenFileWrite_HomeState( const char *filename ) {
 	return FileSystem::oSPath_FOpenFileWrite(
-		FileSystem::buildOSPath(fs_homestatepath->asString(), fs_gamedir, filename), filename);
+		FileSystem::buildOSPath(fs_homestatepath->asString(), BASEGAME, filename), filename);
 }
 
 /*
@@ -913,7 +842,7 @@ fileHandle_t FileSystem::fOpenFileAppend_HomeData( const char *filename ) {
 	// don't let sound stutter
 	SoundSystem::clearSoundBuffer();
 
-	ospath = FileSystem::buildOSPath( fs_homedatapath->asString(), fs_gamedir, filename );
+	ospath = FileSystem::buildOSPath( fs_homedatapath->asString(), BASEGAME, filename );
 
 	if ( fs_debug->asInt() ) {
 		Common::printf( "FileSystem::fOpenFileAppend_HomeData: %s\n", ospath );
@@ -956,7 +885,7 @@ fileHandle_t FileSystem::fCreateOpenPipeFile( const char *filename ) {
 	// don't let sound stutter
 	SoundSystem::clearSoundBuffer();
 
-	ospath = FileSystem::buildOSPath( fs_homedatapath->asString(), fs_gamedir, filename );
+	ospath = FileSystem::buildOSPath( fs_homedatapath->asString(), BASEGAME, filename );
 
 	if ( fs_debug->asInt() ) {
 		Common::printf( "FileSystem::fCreateOpenPipeFile: %s\n", ospath );
@@ -1057,11 +986,6 @@ static bool FS_IsDemoExt(const char *filename, int namelen)
 
 		if(protocol == com_protocol->asInt())
 			return true;
-
-#ifdef LEGACY_PROTOCOL
-		if(protocol == com_legacyprotocol->asInt())
-			return true;
-#endif
 
 		for(index = 0; demo_protocols[index]; index++)
 		{
@@ -1209,7 +1133,7 @@ static long FS_FOpenFileReadDir(const char *filename, searchpath_t *search, file
 				{
 					// found it!
 
-					// mark the pak as having been referenced and mark specifics on cgame and ui
+					// mark the pak as having been referenced
 					// shaders, txt, arena files  by themselves do not count as a reference as 
 					// these are loaded from all pk3s 
 					// from every pk3 file.. 
@@ -1231,18 +1155,14 @@ static long FS_FOpenFileReadDir(const char *filename, searchpath_t *search, file
 						}
 					}
 
-					if(strstr(filename, "cgame.qvm"))
-						pak->referenced |= FS_CGAME_REF;
-					if(strstr(filename, "ui.qvm"))
-						pak->referenced |= FS_UI_REF;
-
 					if(uniqueFILE)
 					{
 						// open a new file on the pakfile
-						fsh[*file].handleFiles.file.z = unzOpen(pak->pakFilename);
+						std::string why;
+						fsh[*file].handleFiles.file.z = PackOpen::open(pak->pakFilename, why);
 
 						if(fsh[*file].handleFiles.file.z == nullptr)
-							Common::error(ERR_FATAL, "Couldn't open %s", pak->pakFilename);
+							Common::error(ERR_FATAL, "Couldn't open %s: %s", pak->pakFilename, why.c_str());
 					}
 					else
 						fsh[*file].handleFiles.file.z = pak->handle;
@@ -1781,7 +1701,9 @@ long FileSystem::readFileDir(const char *qpath, void *searchPath, bool unpure, v
 	buf = static_cast<byte *>(Hunk::allocateTempMemory(len+1));
 	*buffer = buf;
 
-	FileSystem::read (buf, len, h);
+	if ( FileSystem::read( buf, len, h ) < len ) {
+		Com_Memset( buf, 0, len );
+	}
 
 	// guarantee that it will have a trailing 0 for string operations
 	buf[len] = 0;
@@ -1896,11 +1818,23 @@ static pack_t *FS_LoadZipFile(const char *zipfile, const char *basename)
 
 	fs_numHeaderLongs = 0;
 
-	uf = unzOpen(zipfile);
+	std::string why;
+	uf = PackOpen::open(zipfile, why);
 	err = unzGetGlobalInfo (uf,&gi);
 
-	if (err != UNZ_OK)
+	if (err != UNZ_OK) {
+		// paks load again on every map, warn once
+		static std::set<std::string> told;
+		if ( fs_refusedPak.empty() ) {
+			fs_refusedPak = va( ". %s cannot be opened: %s", zipfile, why.c_str() );
+		}
+		if ( told.insert( zipfile + why ).second ) {
+			Common::printf( S_COLOR_YELLOW "WARNING: %s cannot be opened, none of its files are used: %s\n", zipfile, why.c_str() );
+		}
+		if (uf)
+			unzClose(uf);
 		return nullptr;
+	}
 
 	len = 0;
 	unzGoToFirstFile(uf);
@@ -2268,10 +2202,6 @@ int	FileSystem::getFileList(  const char *path, const char *extension, char *lis
 	nFiles = 0;
 	nTotal = 0;
 
-	if (Q_stricmp(path, "$modlist") == 0) {
-		return FileSystem::getModList(listbuf, bufsize);
-	}
-
 	pFiles = FileSystem::listFiles(path, extension, &nFiles);
 
 	for (i =0; i < nFiles; i++) {
@@ -2291,209 +2221,6 @@ int	FileSystem::getFileList(  const char *path, const char *extension, char *lis
 
 	return nFiles;
 }
-
-/*
-=======================
-FileSystem::sys_ConcatenateFileLists
-
-mkv: Naive implementation. Concatenates three lists into a
-     new list, and frees the old lists from the heap.
-bk001129 - from cvs1.17 (mkv)
-
-FIXME TTimo those two should move to common.c next to System::listFiles
-=======================
- */
-unsigned int FileSystem::sys_CountFileList(char **list)
-{
-	int i = 0;
-
-	if (list)
-	{
-		while (*list)
-		{
-			list++;
-			i++;
-		}
-	}
-	return i;
-}
-
-char** FileSystem::sys_ConcatenateFileLists( char **list0, char **list1 )
-{
-	int totalLength = 0;
-	char** cat = nullptr, **dst, **src;
-
-	totalLength += FileSystem::sys_CountFileList(list0);
-	totalLength += FileSystem::sys_CountFileList(list1);
-
-	/* Create new list. */
-	dst = cat = static_cast<char **>(Zone::malloc( ( totalLength + 1 ) * sizeof( char* ) ));
-
-	/* Copy over lists. */
-	if (list0)
-	{
-		for (src = list0; *src; src++, dst++)
-			*dst = *src;
-	}
-	if (list1)
-	{
-		for (src = list1; *src; src++, dst++)
-			*dst = *src;
-	}
-
-	// Terminate the list
-	*dst = nullptr;
-
-	// Free our old lists.
-	// NOTE: not freeing their content, it's been merged in dst and still being used
-	if (list0) Zone::free( list0 );
-	if (list1) Zone::free( list1 );
-
-	return cat;
-}
-
-/*
-================
-FileSystem::getModDescription
-================
-*/
-void FileSystem::getModDescription( const char *modDir, char *description, int descriptionLen ) {
-	fileHandle_t	descHandle;
-	char			descPath[MAX_QPATH];
-	int				nDescLen;
-	FILE			*file;
-
-	Com_sprintf( descPath, sizeof ( descPath ), "%s%cdescription.txt", modDir, PATH_SEP );
-	nDescLen = FileSystem::baseDir_FOpenFileRead( descPath, &descHandle );
-
-	if ( nDescLen > 0 ) {
-		file = FileSystem::fileForHandle(descHandle);
-		Com_Memset( description, 0, descriptionLen );
-		nDescLen = fread(description, 1, descriptionLen, file);
-		if (nDescLen >= 0) {
-			description[nDescLen] = '\0';
-		}
-	} else {
-		Q_strncpyz( description, modDir, descriptionLen );
-	}
-
-	if ( descHandle ) {
-		FileSystem::fCloseFile( descHandle );
-	}
-}
-
-/*
-================
-FileSystem::getModList
-
-Returns a list of mod directory names
-A mod directory is a peer to baseq3 with a pk3 or pk3dir in it
-================
-*/
-int	FileSystem::getModList( char *listbuf, int bufsize ) {
-	int nMods, i, j, k, nTotal, nLen, nPaks = 0, nDirs = 0, nPakDirs = 0, nPotential, nDescLen;
-	char **pFiles = nullptr;
-	char **pPaks = nullptr;
-	char **pDirs = nullptr;
-	char *name, *path;
-	char description[MAX_OSPATH];
-
-	int dummy;
-	char **pFiles0 = nullptr;
-	bool bDrop = false;
-
-	*listbuf = 0;
-	nMods = nTotal = 0;
-
-	// iterate through paths and get list of potential mods
-	for (i = 0; i < ARRAY_LEN(fs_pathVars); i++) {
-		const cvar_t *pathVar = fs_pathVars[i];
-
-		if (!pathVar || !pathVar->asString()[0]) {
-			continue;
-		}
-
-		pFiles0 = System::listFiles(pathVar->asString(), nullptr, nullptr, &dummy, true);
-		// FileSystem::sys_ConcatenateFileLists frees the lists so System::freeFileList isn't required
-		pFiles = FileSystem::sys_ConcatenateFileLists(pFiles, pFiles0);
-	}
-
-	nPotential = FileSystem::sys_CountFileList(pFiles);
-
-	for (i = 0; i < nPotential; i++) {
-		name = pFiles[i];
-		// NOTE: cleaner would involve more changes
-		// ignore duplicate mod directories
-		if (i != 0) {
-			bDrop = false;
-			for (j = 0; j < i; j++) {
-				if (Q_stricmp(pFiles[j], name) == 0) {
-					// this one can be dropped
-					bDrop = true;
-					break;
-				}
-			}
-		}
-		// we also drop "baseq3" "." and ".."
-		if (bDrop || Q_stricmp(name, com_basegame->asString()) == 0 || Q_stricmpn(name, ".", 1) == 0) {
-			continue;
-		}
-
-		// in order to be a valid mod the directory must contain at least one .pk3 or .pk3dir
-		// we didn't keep the information when we merged the directory names, as to what OS Path it was found under
-		// so we will try each of them here
-		for (j = 0; j < ARRAY_LEN(fs_pathVars); j++) {
-			const cvar_t *pathVar = fs_pathVars[j];
-
-			if (!pathVar || !pathVar->asString()[0]) {
-				continue;
-			}
-
-			path = FileSystem::baseDir_BuildOSPath(pathVar->asString(), name);
-			nPaks = nDirs = nPakDirs = 0;
-			pPaks = System::listFiles(path, ".pk3", nullptr, &nPaks, false);
-			pDirs = System::listFiles(path, "/", nullptr, &nDirs, false);
-			for (k = 0; k < nDirs; k++) {
-				// we only want to count directories ending with ".pk3dir"
-				if (FS_IsExt(pDirs[k], ".pk3dir", strlen(pDirs[k]))) {
-					nPakDirs++;
-				}
-			}
-			// we only use System::listFiles to check whether files are present
-			System::freeFileList(pPaks);
-			System::freeFileList(pDirs);
-
-			if (nPaks > 0 || nPakDirs > 0) {
-				break;
-			}
-		}
-
-		if (nPaks > 0 || nPakDirs > 0) {
-			nLen = strlen(name) + 1;
-			// nLen is the length of the mod path
-			// we need to see if there is a description available
-			FileSystem::getModDescription(name, description, sizeof(description));
-			nDescLen = strlen(description) + 1;
-
-			if (nTotal + nLen + 1 + nDescLen + 1 < bufsize) {
-				strcpy(listbuf, name);
-				listbuf += nLen;
-				strcpy(listbuf, description);
-				listbuf += nDescLen;
-				nTotal += nLen + nDescLen;
-				nMods++;
-			} else {
-				break;
-			}
-		}
-	}
-	System::freeFileList( pFiles );
-
-	return nMods;
-}
-
-
-
 
 //============================================================================
 
@@ -2772,44 +2499,56 @@ int QDECL FileSystem::paksort( const void *a, const void *b ) {
 	return FS_PathCmp( aa, bb );
 }
 
-// optional HQ model-texture overlays: they shadow the base paks' model textures, so only the selected one loads
-static constexpr const char *HQ_PAK_PREFIX = "mf_hq_";
-// the overlay each fs_hqTextures setting loads; 0 loads none
-static constexpr const char *hqPakForSetting[] = { nullptr, "mf_hq_2048.pk3", "mf_hq_4096.pk3" };
+// names of HD paks: <pack>_hd_<size>.pk3 or <pack>_hd_<size>_<n>.pk3, n starts at 1, max 2 GiB per pak
+static constexpr std::string_view HD_PAK_MARK = "_hd_";
+static constexpr std::string_view PAK_EXTENSION = ".pk3";
+// indexed by the cvar fs_hqTextures
+static constexpr std::string_view hdSizeForSetting[] = { "", "2048", "4096" };
+static constexpr int HD_FIRST_PART = 0;		// the name has no part number
+static constexpr int HD_NO_PART = -1;		// the part number is wrong, the pak is skipped
 
-/*
-================
-FS_IsHqPak
-================
-*/
-static bool FS_IsHqPak( const char *pak ) {
-	const char *name = strrchr( pak, '/' );
-	name = name ? name + 1 : pak;
-	return Q_stricmpn( name, HQ_PAK_PREFIX, strlen( HQ_PAK_PREFIX ) ) == 0;
-}
+struct HdPak {
+	std::string_view	pack;		// name of the pak whose textures it replaces, for example mk_vehicles
+	std::string_view	size;
+	int					part;
+};
 
-/*
-================
-FS_IsSelectedHqPak
-================
-*/
-static bool FS_IsSelectedHqPak( const char *pakfile ) {
-	const char *selected = hqPakForSetting[fs_hqTextures->asInt()];
-	return selected && !FileSystem::filenameCompare( pakfile, selected );
+static std::optional<HdPak> FS_HdPak( std::string_view name ) {
+	name.remove_prefix( name.rfind( '/' ) + 1 );
+	if ( name.size() > PAK_EXTENSION.size() && !Q_stricmpn( name.data() + name.size() - PAK_EXTENSION.size(), PAK_EXTENSION.data(), PAK_EXTENSION.size() ) ) {
+		name.remove_suffix( PAK_EXTENSION.size() );
+	}
+	const size_t mark = name.rfind( HD_PAK_MARK );
+	if ( mark == std::string_view::npos || mark == 0 ) {
+		return std::nullopt;
+	}
+	HdPak hd{ name.substr( 0, mark ), name.substr( mark + HD_PAK_MARK.size() ), HD_FIRST_PART };
+	if ( const size_t line = hd.size.find( '_' ); line != std::string_view::npos ) {
+		const std::string_view number = hd.size.substr( line + 1 );
+		hd.size = hd.size.substr( 0, line );
+		const char *end = number.data() + number.size();
+		if ( number.empty() || number[0] == '0' || std::from_chars( number.data(), end, hd.part ).ptr != end || hd.part <= HD_FIRST_PART ) {
+			hd.part = HD_NO_PART;
+		}
+	}
+	if ( hd.size != hdSizeForSetting[1] && hd.size != hdSizeForSetting[2] ) {
+		return std::nullopt;
+	}
+	return hd;
 }
 
 /*
 ================
 FileSystem::addGameDirectory
 
-Sets fs_gamedir, adds the directory to the head of the path,
+Adds the game directory under path to the head of the search path,
 then loads the zip headers
 ================
 */
-void FileSystem::addGameDirectory( const char *path, const char *dir ) {
+void FileSystem::addGameDirectory( const char *path ) {
 	searchpath_t	*sp;
 	searchpath_t	*search;
-	searchpath_t	*hqSearch = nullptr;
+	std::map<std::pair<std::string, int>, searchpath_t *> hdPaks;		// sorted, because the system lists the files of a folder in any order
 	pack_t			*pak;
 	char			curpath[MAX_OSPATH + 1], *pakfile;
 	int				numfiles;
@@ -2826,15 +2565,15 @@ void FileSystem::addGameDirectory( const char *path, const char *dir ) {
 
 	// Unique
 	for ( sp = fs_searchpaths ; sp ; sp = sp->next ) {
-		if ( sp->dir && !Q_stricmp(sp->dir->path, path) && !Q_stricmp(sp->dir->gamedir, dir)) {
+		if ( sp->dir && !Q_stricmp(sp->dir->path, path) && !Q_stricmp(sp->dir->gamedir, BASEGAME)) {
 			return;			// we've already got this one
 		}
 	}
 
-	Q_strncpyz( fs_gamedir, dir, sizeof( fs_gamedir ) );
-
 	// find all pak files in this directory
-	Q_strncpyz(curpath, FileSystem::baseDir_BuildOSPath(path, dir), sizeof(curpath));
+	Q_strncpyz(curpath, FileSystem::baseDir_BuildOSPath(path, BASEGAME), sizeof(curpath));
+
+	PackKeys::embedded();
 
 	// Get .pk3 files
 	pakfiles = System::listFiles(curpath, ".pk3", nullptr, &numfiles, false);
@@ -2877,28 +2616,26 @@ void FileSystem::addGameDirectory( const char *path, const char *dir ) {
 
 		if (pakwhich) {
 			// The next .pk3 file is before the next .pk3dir
-			if (FS_IsHqPak(pakfiles[pakfilesi]) && !FS_IsSelectedHqPak(pakfiles[pakfilesi])) {
+			const std::optional<HdPak> hd = FS_HdPak(pakfiles[pakfilesi]);
+			if (hd && (hd->part == HD_NO_PART || hd->size != hdSizeForSetting[fs_hqTextures->asInt()])) {
 				pakfilesi++;
 				continue;
 			}
 
-			pakfile = FileSystem::buildOSPath(path, dir, pakfiles[pakfilesi]);
+			pakfile = FileSystem::buildOSPath(path, BASEGAME, pakfiles[pakfilesi]);
 			if ((pak = FS_LoadZipFile(pakfile, pakfiles[pakfilesi])) == nullptr) {
-				// This isn't a .pk3! Next!
 				pakfilesi++;
 				continue;
 			}
 
 			Q_strncpyz(pak->pakPathname, curpath, sizeof(pak->pakPathname));
-			// store the game name for downloading
-			Q_strncpyz(pak->pakGamename, dir, sizeof(pak->pakGamename));
 
 			fs_packFiles += pak->numfiles;
 
 			search = Zone::make<searchpath_t>();
 			search->pack = pak;
-			if (FS_IsHqPak(pakfiles[pakfilesi])) {
-				hqSearch = search;
+			if (hd) {
+				hdPaks[{ std::string( hd->pack ), hd->part }] = search;
 			} else {
 				search->next = fs_searchpaths;
 				fs_searchpaths = search;
@@ -2916,7 +2653,7 @@ void FileSystem::addGameDirectory( const char *path, const char *dir ) {
 				continue;
 			}
 
-			pakfile = FileSystem::buildOSPath(path, dir, pakdirs[pakdirsi]);
+			pakfile = FileSystem::buildOSPath(path, BASEGAME, pakdirs[pakdirsi]);
 
 			// add the directory to the search path
 			search = Zone::make<searchpath_t>();
@@ -2933,10 +2670,10 @@ void FileSystem::addGameDirectory( const char *path, const char *dir ) {
 		}
 	}
 
-	// the selected HQ overlay is searched before every other pak of this directory
-	if (hqSearch) {
-		hqSearch->next = fs_searchpaths;
-		fs_searchpaths = hqSearch;
+	// HD paks are searched before all others
+	for (auto part = hdPaks.rbegin(); part != hdPaks.rend(); ++part) {
+		part->second->next = fs_searchpaths;
+		fs_searchpaths = part->second;
 	}
 
 	// done
@@ -2951,7 +2688,7 @@ void FileSystem::addGameDirectory( const char *path, const char *dir ) {
 
 	Q_strncpyz(search->dir->path, path, sizeof(search->dir->path));
 	Q_strncpyz(search->dir->fullpath, curpath, sizeof(search->dir->fullpath));
-	Q_strncpyz(search->dir->gamedir, dir, sizeof(search->dir->gamedir));
+	Q_strncpyz(search->dir->gamedir, BASEGAME, sizeof(search->dir->gamedir));
 
 	search->next = fs_searchpaths;
 	fs_searchpaths = search;
@@ -2962,7 +2699,7 @@ void FileSystem::addGameDirectory( const char *path, const char *dir ) {
 FileSystem::addGameDirectories
 ================
 */
-void FileSystem::addGameDirectories(const char *dir)
+void FileSystem::addGameDirectories( )
 {
 	// add search path elements in reverse priority order
 	for(int i = ARRAY_LEN(fs_pathVars) - 1; i >= 0; i--) {
@@ -2972,7 +2709,7 @@ void FileSystem::addGameDirectories(const char *dir)
 			continue;
 		}
 
-		FileSystem::addGameDirectory(pathVar->asString(), dir);
+		FileSystem::addGameDirectory(pathVar->asString());
 	}
 }
 
@@ -2993,11 +2730,11 @@ bool FileSystem::idPak(char *pak, char *base, int numPaks)
 	if (i < numPaks) {
 		return true;
 	}
-	// paks named q3_* hold files from the player's own Quake III Arena copy, and HQ overlays are the player's
+	// paks named q3_* hold files from the player's own Quake III Arena copy, and HD paks are the player's
 	// own choice: never sent, never asked for
 	const char *name = strrchr( pak, '/' );
 	name = name ? name + 1 : pak;
-	return Q_stricmpn( name, "q3_", 3 ) == 0 || FS_IsHqPak( name );
+	return Q_stricmpn( name, "q3_", 3 ) == 0 || FS_HdPak( name );
 }
 
 /*
@@ -3019,30 +2756,13 @@ bool FileSystem::checkDirTraversal(const char *checkdir)
 
 /*
 ================
-FileSystem::invalidGameDir
-
-return true if path is a reference to current directory or directory traversal
-or a sub-directory
-================
-*/
-bool FileSystem::invalidGameDir( const char *gamedir ) {
-	if ( !strcmp( gamedir, "." ) || !strcmp( gamedir, ".." )
-		|| strchr( gamedir, '/' ) || strchr( gamedir, '\\' ) ) {
-		return true;
-	}
-
-	return false;
-}
-
-/*
-================
 FileSystem::comparePaks
 
 ----------------
 dlstring == true
 
 Returns a list of pak files that we should download from the server. They all get stored
-in the current gamedir and an FileSystem::restart will be fired up after we download them all.
+in the game directory and an FileSystem::restart will be fired up after we download them all.
 
 The string is the format:
 
@@ -3208,11 +2928,6 @@ void FileSystem::shutdown( bool closemfp ) {
 #endif
 }
 
-#ifndef STANDALONE
-void Com_AppendCDKey( const char *filename );
-void Com_ReadCDKey( const char *filename );
-#endif
-
 /*
 ================
 FileSystem::reorderPurePaks
@@ -3304,7 +3019,7 @@ void FileSystem::initPathVars( ) {
 FileSystem::startup
 ================
 */
-void FileSystem::startup( const char *gameName )
+void FileSystem::startup( )
 {
 	cvar_t *fs_homepath = CvarSystem::get("fs_homepath", "", CVAR_INIT|CVAR_PROTECTED);
 	const char *configPath = System::defaultHomeConfigPath();
@@ -3328,16 +3043,14 @@ void FileSystem::startup( const char *gameName )
 	fs_hqTextures = CvarSystem::get( "fs_hqTextures", "0", CVAR_ARCHIVE|CVAR_LATCH );
 	CvarSystem::checkRange( fs_hqTextures, 0, std::size( hqPakForSetting ) - 1, true );
 	fs_basepath = CvarSystem::get ("fs_basepath", System::defaultInstallPath(), CVAR_INIT|CVAR_PROTECTED );
-	fs_basegame = CvarSystem::get ("fs_basegame", "", CVAR_INIT );
 	// a config file beside the game's own data keeps the settings in the game folder
 	if( !*fs_homepath->asString() &&
-		FS_FileInPathExists( FileSystem::buildOSPath( fs_basepath->asString(), gameName[0] ? gameName : BASEGAME, Q3CONFIG_CFG ) ) ) {
+		FS_FileInPathExists( FileSystem::buildOSPath( fs_basepath->asString(), BASEGAME, Q3CONFIG_CFG ) ) ) {
 		configPath = fs_basepath->asString();
 	}
 	fs_homeconfigpath = CvarSystem::get ("fs_homeconfigpath", configPath, CVAR_INIT|CVAR_PROTECTED );
 	fs_homedatapath = CvarSystem::get ("fs_homedatapath", dataPath, CVAR_INIT|CVAR_PROTECTED );
 	fs_homestatepath = CvarSystem::get ("fs_homestatepath", statePath, CVAR_INIT|CVAR_PROTECTED );
-	fs_gamedirvar = CvarSystem::get ("fs_game", "", CVAR_INIT|CVAR_SYSTEMINFO );
 	fs_steampath = CvarSystem::get ("fs_steampath", System::steamPath(), CVAR_INIT|CVAR_PROTECTED );
 	fs_gogpath = CvarSystem::get ("fs_gogpath", System::gogPath(), CVAR_INIT|CVAR_PROTECTED );
 	fs_microsoftstorepath = CvarSystem::get ("fs_microsoftstorepath", System::microsoftStorePath(), CVAR_INIT|CVAR_PROTECTED );
@@ -3348,51 +3061,11 @@ void FileSystem::startup( const char *gameName )
 
 	FileSystem::initPathVars( );
 
-	if (!gameName[0]) {
-		CvarSystem::forceReset( "com_basegame" );
-	}
-
-	if (!FileSystem::filenameCompare(fs_gamedirvar->asString(), gameName)) {
-		// This is the standard base game. Servers and clients should
-		// use "" and not the standard basegame name because this messes
-		// up pak file negotiation and lots of other stuff
-		CvarSystem::forceReset( "fs_game" );
-	}
-
-	if (FileSystem::invalidGameDir(gameName)) {
-		Common::error( ERR_DROP, "Invalid com_basegame '%s'", gameName );
-	}
-	if (FileSystem::invalidGameDir(fs_basegame->asString())) {
-		Common::error( ERR_DROP, "Invalid fs_basegame '%s'", fs_basegame->asString() );
-	}
-	if (FileSystem::invalidGameDir(fs_gamedirvar->asString())) {
-		Common::error( ERR_DROP, "Invalid fs_game '%s'", fs_gamedirvar->asString() );
-	}
-
 	FileSystem::createPath(fs_homeconfigpath->asString());
 	FileSystem::createPath(fs_homedatapath->asString());
 	FileSystem::createPath(fs_homestatepath->asString());
 
-	FileSystem::addGameDirectories(gameName);
-
-	// check for additional base game so mods can be based upon other mods
-	if ( fs_basegame->asString()[0] && Q_stricmp( fs_basegame->asString(), gameName ) ) {
-		FileSystem::addGameDirectories(fs_basegame->asString());
-	}
-
-	// check for additional game folder for mods
-	if ( fs_gamedirvar->asString()[0] && Q_stricmp( fs_gamedirvar->asString(), gameName ) ) {
-		FileSystem::addGameDirectories(fs_gamedirvar->asString());
-	}
-
-#ifndef STANDALONE
-	if (!com_standalone->asInt()) {
-		Com_ReadCDKey(BASEGAME);
-		if (fs_gamedirvar->asString()[0]) {
-			Com_AppendCDKey(fs_gamedirvar->asString());
-		}
-	}
-#endif
+	FileSystem::addGameDirectories( );
 
 	// add our commands
 	CommandSystem::addCommand ("path", FS_Path_f);
@@ -3408,7 +3081,6 @@ void FileSystem::startup( const char *gameName )
 	// print the current search paths
 	FS_Path_f();
 
-	fs_gamedirvar->setModified( false ); // We just loaded, it's not modified
 	fs_hqTextures->setModified( false );
 
 	Common::printf( "----------------------\n" );
@@ -3420,320 +3092,6 @@ void FileSystem::startup( const char *gameName )
 #endif
 	Common::printf( "%d files in pk3 files\n", fs_packFiles );
 }
-
-#ifndef STANDALONE
-/*
-===================
-FileSystem::appendUserFriendlyPakList
-===================
-*/
-void FileSystem::appendUserFriendlyPakList( char *buf, size_t bufsize, int foundPakFiles, int numPakFiles )
-{
-	int missingCount = 0;
-	int missingIndex = 0;
-	int missingMin = numPakFiles;
-	int missingMax = 0;
-	bool missingConsecutive = true;
-	int i;
-
-	for ( i = 0; i < numPakFiles; i++ ) {
-		if ( foundPakFiles & ( 1 << i ) ) {
-			continue;
-		}
-
-		missingCount++;
-
-		if ( missingMin > i ) {
-			missingMin = i;
-		}
-		if ( missingMax < i ) {
-			missingMax = i;
-		}
-
-		if ( i > missingMin && ( foundPakFiles & ( 1<< ( i - 1 ) ) ) ) {
-			missingConsecutive = false;
-		}
-	}
-
-	if ( missingConsecutive && missingMax >= missingMin + 2 ) {
-		Q_strcat( buf, bufsize,
-				va( " \"pak%d.pk3\" through \"pak%d.pk3\"",
-					missingMin, missingMax ) );
-	} else {
-		for ( i = 0; i < numPakFiles; i++ ) {
-			if ( foundPakFiles & (1<<i) ) {
-				continue;
-			}
-
-			if ( missingIndex > 0 && missingCount > 2 ) {
-				Q_strcat( buf, bufsize, "," );
-			}
-
-			if ( missingIndex == missingCount - 1 && missingCount > 1 ) {
-				Q_strcat( buf, bufsize, " and" );
-			}
-
-			Q_strcat( buf, bufsize, va( " \"pak%d.pk3\"", i ) );
-
-			missingIndex++;
-		}
-	}
-}
-
-/*
-===================
-FileSystem::checkPak0
-
-Check whether any of the original id pak files is present,
-and start up in standalone mode, if there are none and a
-different com_basegame was set.
-Note: If you're building a game that doesn't depend on the
-Q3 media pak0.pk3, you'll want to remove this by defining
-STANDALONE in q_shared.h
-===================
-*/
-void FileSystem::checkPak0( void )
-{
-	searchpath_t	*path;
-	pack_t		*curpack;
-	const char	*pakBasename;
-	bool founddemo = false;
-	unsigned int foundPak = 0, foundTA = 0;
-	bool installHome = false;
-	char *installPath;
-
-	for( path = fs_searchpaths; path; path = path->next )
-	{
-		if(!path->pack)
-			continue;
-
-		curpack = path->pack;
-		pakBasename = curpack->pakBasename;
-
-		if(!Q_stricmpn( curpack->pakGamename, "demoq3", MAX_OSPATH )
-				&& !Q_stricmpn( pakBasename, "pak0", MAX_OSPATH ))
-		{
-			if(curpack->checksum == DEMO_PAK0_CHECKSUM)
-				founddemo = true;
-		}
-
-		else if(!Q_stricmpn( curpack->pakGamename, BASEGAME, MAX_OSPATH )
-				&& strlen(pakBasename) == 4 && !Q_stricmpn( pakBasename, "pak", 3 )
-				&& pakBasename[3] >= '0' && pakBasename[3] <= '0' + NUM_ID_PAKS - 1)
-		{
-			if( curpack->checksum != pak_checksums[pakBasename[3]-'0'] )
-			{
-				if(pakBasename[3] == '0')
-				{
-					Common::printf("\n\n"
-							"**************************************************\n"
-							"WARNING: " BASEGAME "/pak0.pk3 is present but its checksum (%u)\n"
-							"is not correct. Please re-copy pak0.pk3 from your\n"
-							"legitimate Q3 CDROM.\n"
-							"**************************************************\n\n\n",
-							curpack->checksum );
-				}
-				else
-				{
-					Common::printf("\n\n"
-							"**************************************************\n"
-							"WARNING: " BASEGAME "/pak%d.pk3 is present but its checksum (%u)\n"
-							"is not correct. Please re-install the point release\n"
-							"**************************************************\n\n\n",
-							pakBasename[3]-'0', curpack->checksum );
-				}
-			}
-
-			foundPak |= 1<<(pakBasename[3]-'0');
-		}
-		else if(!Q_stricmpn(curpack->pakGamename, BASETA, MAX_OSPATH)
-				&& strlen(pakBasename) == 4 && !Q_stricmpn(pakBasename, "pak", 3)
-				&& pakBasename[3] >= '0' && pakBasename[3] <= '0' + NUM_TA_PAKS - 1)
-
-		{
-			if(curpack->checksum != missionpak_checksums[pakBasename[3]-'0'])
-			{
-				Common::printf("\n\n"
-						"**************************************************\n"
-						"WARNING: " BASETA "/pak%d.pk3 is present but its checksum (%u)\n"
-						"is not correct. Please re-install Team Arena\n"
-						"**************************************************\n\n\n",
-						pakBasename[3]-'0', curpack->checksum );				
-			}
-
-			foundTA |= 1 << (pakBasename[3]-'0');
-		}
-		else
-		{
-			int index;
-
-			// Finally check whether this pak's checksum is listed because the user tried
-			// to trick us by renaming the file, and set foundPak's highest bit to indicate this case.
-
-			for(index = 0; index < ARRAY_LEN(pak_checksums); index++)
-			{
-				if(curpack->checksum == pak_checksums[index])
-				{
-					Common::printf("\n\n"
-							"**************************************************\n"
-							"WARNING: %s is renamed pak file %s%cpak%d.pk3\n"
-							"Running in standalone mode won't work\n"
-							"Please rename, or remove this file\n"
-							"**************************************************\n\n\n",
-							curpack->pakFilename, BASEGAME, PATH_SEP, index);
-
-
-					foundPak |= 0x80000000;
-				}
-			}
-
-			for(index = 0; index < ARRAY_LEN(missionpak_checksums); index++)
-			{
-				if(curpack->checksum == missionpak_checksums[index])
-				{
-					Common::printf("\n\n"
-							"**************************************************\n"
-							"WARNING: %s is renamed pak file %s%cpak%d.pk3\n"
-							"Running in standalone mode won't work\n"
-							"Please rename, or remove this file\n"
-							"**************************************************\n\n\n",
-							curpack->pakFilename, BASETA, PATH_SEP, index);
-
-					foundTA |= 0x80000000;
-				}
-			}
-		}
-	}
-
-	if(!foundPak && !foundTA && Q_stricmp(com_basegame->asString(), BASEGAME))
-	{
-		CvarSystem::set("com_standalone", "1");
-	}
-	else
-		CvarSystem::set("com_standalone", "0");
-
-	if(!com_standalone->asInt())
-	{
-		if(!(foundPak & 0x01))
-		{
-			if(founddemo)
-			{
-				Common::printf( "\n\n"
-						"**************************************************\n"
-						"WARNING: It looks like you're using pak0.pk3\n"
-						"from the demo. This may work fine, but it is not\n"
-						"guaranteed or supported.\n"
-						"**************************************************\n\n\n" );
-
-				foundPak |= 0x01;
-			}
-		}
-	}
-
-#if defined(__linux__)
-	{
-		const char *p;
-
-		// Users can't write to the default Flatpak fs_basepath
-		if( ( p = getenv( "FLATPAK_ID" ) ) != NULL && *p != '\0' )
-			installHome = true;
-	}
-#elif defined(__APPLE__)
-	// If we're running from an .app, it makes more sense to recommend
-	// using fs_homepath as fs_basepath is likely not suitable
-	if( strstr( fs_apppath->asString(), "Contents/MacOS" ) )
-		installHome = true;
-#endif
-
-	if(installHome)
-		installPath = fs_homedatapath->asString();
-	else
-		installPath = fs_basepath->asString();
-
-	if(!com_standalone->asInt() && (foundPak & ((1<<NUM_ID_PAKS)-1)) != ((1<<NUM_ID_PAKS)-1))
-	{
-		char errorText[MAX_STRING_CHARS] = "";
-		char gamePath[MAX_OSPATH];
-
-		Com_sprintf(gamePath, sizeof(gamePath), "%s%c%s%c",
-			installPath, PATH_SEP, BASEGAME, PATH_SEP);
-
-		Q_strcat(errorText, sizeof(errorText),
-				"Quake 3 data files are missing. Please copy");
-
-		FileSystem::appendUserFriendlyPakList(errorText, sizeof(errorText), foundPak, NUM_ID_PAKS);
-
-		Q_strcat(errorText, sizeof(errorText),
-				va(" from the \"%s\" directory in your Quake 3 install or CD-ROM to:\n\n"
-				"%s\n\n", BASEGAME, gamePath));
-
-		Q_strcat(errorText, sizeof(errorText),
-				"Quake 3 must be purchased to legitimately obtain pak0. "
-				"Quake 3 1.32 point release files (pak1 through pak8) "
-				"are freely available. For details see:\n\n"
-				"https://buy.ioquake3.org\n\n");
-
-		if(installHome)
-		{
-			Q_strcat(errorText, sizeof(errorText),
-					va("Also check that every file "
-						"in the \"%s\" directory is present and readable", BASEGAME));
-		}
-		else
-		{
-			Q_strcat(errorText, sizeof(errorText),
-					va("Also check that your ioq3 executable is in "
-						"the correct place and that every file "
-						"in the \"%s\" directory is present and readable", BASEGAME));
-		}
-
-		System::openFolderInFileManager(gamePath, true);
-		Common::error(ERR_FATAL, "%s", errorText);
-	}
-
-	if(!com_standalone->asInt() && (foundTA & ((1<<NUM_TA_PAKS)-1)) != ((1<<NUM_TA_PAKS)-1)
-			&& (!Q_stricmp(fs_gamedirvar->asString(), BASETA) || !Q_stricmp(fs_basegame->asString(), BASETA)))
-	{
-		char errorText[MAX_STRING_CHARS] = "";
-		char gamePath[MAX_OSPATH];
-
-		Com_sprintf(gamePath, sizeof(gamePath), "%s%c%s%c",
-			installPath, PATH_SEP, BASETA, PATH_SEP);
-
-		Q_strcat(errorText, sizeof(errorText),
-				"Quake 3 Team Arena data files are missing. Please copy");
-
-		FileSystem::appendUserFriendlyPakList(errorText, sizeof(errorText), foundTA, NUM_TA_PAKS);
-
-		Q_strcat(errorText, sizeof(errorText),
-				va(" from the \"%s\" directory in your Quake 3 Team Arena install or CD-ROM to:\n\n"
-				"%s\n\n", BASETA, gamePath));
-
-		Q_strcat(errorText, sizeof(errorText),
-				"Quake 3 Team Arena must be purchased to legitimately obtain pak0. "
-				"Quake 3 Team Arena point release files (pak1 through pak3) "
-				"are freely available. For details see:\n\n"
-				"https://buy.ioquake3.org\n\n");
-
-		if(installHome)
-		{
-			Q_strcat(errorText, sizeof(errorText),
-					va("Also check that every file "
-						"in the \"%s\" directory is present and readable", BASETA));
-		}
-		else
-		{
-			Q_strcat(errorText, sizeof(errorText),
-					va("Also check that your ioq3 executable is in "
-						"the correct place and that every file "
-						"in the \"%s\" directory is present and readable", BASETA));
-		}
-
-		System::openFolderInFileManager(gamePath, true);
-		Common::error(ERR_FATAL, "%s", errorText);
-	}
-}
-#endif
 
 /*
 =====================
@@ -3835,7 +3193,7 @@ const char *FileSystem::referencedPakChecksums( ) {
 	for ( search = fs_searchpaths ; search ; search = search->next ) {
 		// is the element a pak file?
 		if ( search->pack ) {
-			if (search->pack->referenced || Q_stricmpn(search->pack->pakGamename, com_basegame->asString(), strlen(com_basegame->asString()))) {
+			if (search->pack->referenced) {
 				Q_strcat( info, sizeof( info ), va("%i ", search->pack->checksum ) );
 			}
 		}
@@ -3851,37 +3209,23 @@ FileSystem::referencedPakPureChecksums
 Returns a space separated string containing the pure checksums of all referenced pk3 files.
 Servers with sv_pure set will get this string back from clients for pure validation 
 
-The string has a specific order, "cgame ui @ ref1 ref2 ref3 ..."
+The last number is the encoded count of them.
 =====================
 */
 const char *FileSystem::referencedPakPureChecksums( ) {
 	static char	info[BIG_INFO_STRING];
 	searchpath_t	*search;
-	int nFlags, numPaks, checksum;
+	int numPaks, checksum;
 
 	info[0] = 0;
 
 	checksum = fs_checksumFeed;
 	numPaks = 0;
-	for (nFlags = FS_CGAME_REF; nFlags; nFlags = nFlags >> 1) {
-		if (nFlags & FS_GENERAL_REF) {
-			// add a delimter between must haves and general refs
-			//Q_strcat(info, sizeof(info), "@ ");
-			info[strlen(info)+1] = '\0';
-			info[strlen(info)+2] = '\0';
-			info[strlen(info)] = '@';
-			info[strlen(info)] = ' ';
-		}
-		for ( search = fs_searchpaths ; search ; search = search->next ) {
-			// is the element a pak file and has it been referenced based on flag?
-			if ( search->pack && (search->pack->referenced & nFlags)) {
-				Q_strcat( info, sizeof( info ), va("%i ", search->pack->pure_checksum ) );
-				if (nFlags & (FS_CGAME_REF | FS_UI_REF)) {
-					break;
-				}
-				checksum ^= search->pack->pure_checksum;
-				numPaks++;
-			}
+	for ( search = fs_searchpaths ; search ; search = search->next ) {
+		if ( search->pack && (search->pack->referenced & FS_GENERAL_REF)) {
+			Q_strcat( info, sizeof( info ), va("%i ", search->pack->pure_checksum ) );
+			checksum ^= search->pack->pure_checksum;
+			numPaks++;
 		}
 	}
 	// last checksum is the encoded number of referenced pk3s
@@ -3905,17 +3249,14 @@ const char *FileSystem::referencedPakNames( ) {
 
 	info[0] = 0;
 
-	// we want to return ALL pk3's from the fs_game path
-	// and referenced one's from baseq3
 	for ( search = fs_searchpaths ; search ; search = search->next ) {
 		// is the element a pak file?
 		if ( search->pack ) {
-			if (search->pack->referenced || Q_stricmpn(search->pack->pakGamename, com_basegame->asString(), strlen(com_basegame->asString()))) {
+			if (search->pack->referenced) {
 				if (*info) {
 					Q_strcat(info, sizeof( info ), " " );
 				}
-				Q_strcat( info, sizeof( info ), search->pack->pakGamename );
-				Q_strcat( info, sizeof( info ), "/" );
+				Q_strcat( info, sizeof( info ), BASEGAME "/" );
 				Q_strcat( info, sizeof( info ), search->pack->pakBasename );
 			}
 		}
@@ -4061,7 +3402,7 @@ void FileSystem::pureServerSetReferencedPaks( const char *pakSums, const char *p
 FileSystem::initFilesystem
 
 Called only at initial startup, not when the filesystem
-is resetting due to a game change
+is restarted
 ================
 */
 void FileSystem::initFilesystem( ) {
@@ -4074,18 +3415,10 @@ void FileSystem::initFilesystem( ) {
 	Common::startupVariable("fs_homeconfigpath");
 	Common::startupVariable("fs_homedatapath");
 	Common::startupVariable("fs_homestatepath");
-	Common::startupVariable("fs_game");
 	Common::startupVariable("fs_hqTextures");
 
-	if(!FileSystem::filenameCompare(CvarSystem::variableString("fs_game"), com_basegame->asString()))
-		CvarSystem::set("fs_game", "");
-
 	// try to start up normally
-	FileSystem::startup(com_basegame->asString());
-
-#ifndef STANDALONE
-	FileSystem::checkPak0( );
-#endif
+	FileSystem::startup( );
 
 	// if we can't find default.cfg, assume that the paths are
 	// busted and error out now, rather than getting an unreadable
@@ -4112,30 +3445,17 @@ void FileSystem::restart( int checksumFeed ) {
 	FileSystem::clearPakReferences(0);
 
 	// try to start up normally
-	FileSystem::startup(com_basegame->asString());
-
-#ifndef STANDALONE
-	FileSystem::checkPak0( );
-#endif
+	FileSystem::startup( );
 
 	// if we can't find default.cfg, assume that the paths are
 	// busted and error out now, rather than getting an unreadable
 	// graphics screen when the font fails to load
 	if ( FileSystem::readFile( "default.cfg", nullptr ) <= 0 ) {
-		// this might happen when connecting to a pure server not using BASEGAME/pak0.pk3
-		// (for instance a TA demo server)
-		if (lastValidBase[0]) {
+		// the server may use other paks
+		if (fs_numServerPaks) {
 			FileSystem::pureServerSetLoadedPaks("", "");
-			CvarSystem::set("fs_basepath", lastValidBase);
-			CvarSystem::set("com_basegame", lastValidComBaseGame);
-			CvarSystem::set("fs_basegame", lastValidFsBaseGame);
-			CvarSystem::set("fs_game", lastValidGame);
-			lastValidBase[0] = '\0';
-			lastValidComBaseGame[0] = '\0';
-			lastValidFsBaseGame[0] = '\0';
-			lastValidGame[0] = '\0';
 			FileSystem::restart(checksumFeed);
-			Common::error( ERR_DROP, "Invalid game folder" );
+			Common::error( ERR_DROP, "None of the server's paks holds default.cfg" );
 			return;
 		}
 		Common::error( ERR_FATAL, "Couldn't load default.cfg%s", fs_refusedPak.c_str() );
@@ -4147,31 +3467,15 @@ void FileSystem::restart( int checksumFeed ) {
 FileSystem::conditionalRestart
 
 Restart if necessary
-Return true if restarting due to game directory changed, false otherwise
 =================
 */
-bool FileSystem::conditionalRestart(int checksumFeed, bool disconnect)
+void FileSystem::conditionalRestart(int checksumFeed)
 {
-	if(fs_gamedirvar->modified())
-	{
-		if(FileSystem::filenameCompare(lastValidGame, fs_gamedirvar->asString()) &&
-				(*lastValidGame || FileSystem::filenameCompare(fs_gamedirvar->asString(), com_basegame->asString())) &&
-				(*fs_gamedirvar->asString() || FileSystem::filenameCompare(lastValidGame, com_basegame->asString())))
-		{
-			Common::gameRestart(checksumFeed, disconnect);
-			return true;
-		}
-		else
-			fs_gamedirvar->setModified( false );
-	}
-
 	// a change of HQ overlay is latched until the pak list is read again
 	if(checksumFeed != fs_checksumFeed || fs_hqTextures->modified())
 		FileSystem::restart(checksumFeed);
 	else if(fs_numServerPaks && !fs_reordered)
 		FileSystem::reorderPurePaks();
-
-	return false;
 }
 
 /*
@@ -4262,12 +3566,4 @@ void	FileSystem::filenameCompletion( const char *dir, const char *ext, char *fil
 		callback( filename );
 	}
 	FileSystem::freeFileList( filenames );
-}
-
-const char *FileSystem::getCurrentGameDir()
-{
-	if(fs_gamedirvar->asString()[0])
-		return fs_gamedirvar->asString();
-
-	return com_basegame->asString();
 }

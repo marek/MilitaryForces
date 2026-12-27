@@ -322,7 +322,6 @@ void ServerMain::mapRestart_f()
 	// run a few frames to allow everything to settle
 	for( int i = 0 ;i < 3 ; i++ ) 
 	{
-		//VM_Call( gvm, GAME_RUN_FRAME, svs.time );
 		theSG.gameRunFrame( theSV.time_ );
 		theSV.time_ += 100;
 		theSVS.time_ += 100;
@@ -351,7 +350,6 @@ void ServerMain::mapRestart_f()
 		client->addServerCommand( "map_restart\n" );
 
 		// connect the client again, without the firstTime flag
-		//denied = reinterpret_cast<char*>(VM_ExplicitArgPtr( gvm, VM_Call( gvm, GAME_CLIENT_CONNECT, i, false, isBot ) ));
 		denied = theSG.clientConnect( i, false, isBot );
 		if ( denied )
 		{
@@ -374,7 +372,6 @@ void ServerMain::mapRestart_f()
 	}	
 
 	// run another frame to allow things to look at all the players
-	//VM_Call( gvm, GAME_RUN_FRAME, svs.time );
 	theSG.gameRunFrame( theSV.time_ );
 	theSV.time_ += 100;
 	theSVS.time_ += 100;
@@ -618,120 +615,6 @@ void ServerMain::kickNum_f( ) {
 	cl->lastPacketTime_ = theSVS.time_;	// in case there is a funny zombie
 }
 
-#ifndef STANDALONE
-// these functions require the auth server which of course is not available anymore for stand-alone games.
-
-/*
-==================
-ServerMain::ban_f
-
-Ban a user from being able to play on this server through the auth
-server
-==================
-*/
-void ServerMain::ban_f( void ) {
-	SV_Client	*cl;
-
-	// make sure server is running
-	if ( !com_sv_running->asInt() ) {
-		Common::printf( "Server is not running.\n" );
-		return;
-	}
-
-	if ( CommandSystem::argc() != 2 ) {
-		Common::printf ("Usage: banUser <player name>\n");
-		return;
-	}
-
-	cl = ServerMain::getPlayerByHandle();
-
-	if (!cl) {
-		return;
-	}
-
-	if( cl->netchan_.remoteAddress().type == NA_LOOPBACK ) {
-		Common::printf("Cannot kick host player\n");
-		return;
-	}
-
-	// look up the authorize server's IP
-	if ( !theSVS.authorizeAddress_.ip[0] && theSVS.authorizeAddress_.type != NA_BAD ) {
-		Common::printf( "Resolving %s\n", AUTHORIZE_SERVER_NAME );
-		if ( !Network::stringToAdr( AUTHORIZE_SERVER_NAME, &theSVS.authorizeAddress_, NA_IP ) ) {
-			Common::printf( "Couldn't resolve address\n" );
-			return;
-		}
-		theSVS.authorizeAddress_.port = BigShort( PORT_AUTHORIZE );
-		Common::printf( "%s resolved to %i.%i.%i.%i:%i\n", AUTHORIZE_SERVER_NAME,
-			theSVS.authorizeAddress_.ip[0], theSVS.authorizeAddress_.ip[1],
-			theSVS.authorizeAddress_.ip[2], theSVS.authorizeAddress_.ip[3],
-			BigShort( theSVS.authorizeAddress_.port ) );
-	}
-
-	// otherwise send their ip to the authorize server
-	if ( theSVS.authorizeAddress_.type != NA_BAD ) {
-		Network::outOfBandPrint( NS_SERVER, theSVS.authorizeAddress_,
-			"banUser %i.%i.%i.%i", cl->netchan_.remoteAddress().ip[0], cl->netchan_.remoteAddress().ip[1], 
-								   cl->netchan_.remoteAddress().ip[2], cl->netchan_.remoteAddress().ip[3] );
-		Common::printf("%s was banned from coming back\n", cl->name_);
-	}
-}
-
-/*
-==================
-ServerMain::banNum_f
-
-Ban a user from being able to play on this server through the auth
-server
-==================
-*/
-void ServerMain::banNum_f( void ) {
-	SV_Client	*cl;
-
-	// make sure server is running
-	if ( !com_sv_running->asInt() ) {
-		Common::printf( "Server is not running.\n" );
-		return;
-	}
-
-	if ( CommandSystem::argc() != 2 ) {
-		Common::printf ("Usage: banClient <client number>\n");
-		return;
-	}
-
-	cl = ServerMain::getPlayerByNum();
-	if ( !cl ) {
-		return;
-	}
-	if( cl->netchan_.remoteAddress().type == NA_LOOPBACK ) {
-		Common::printf("Cannot kick host player\n");
-		return;
-	}
-
-	// look up the authorize server's IP
-	if ( !theSVS.authorizeAddress_.ip[0] && theSVS.authorizeAddress_.type != NA_BAD ) {
-		Common::printf( "Resolving %s\n", AUTHORIZE_SERVER_NAME );
-		if ( !Network::stringToAdr( AUTHORIZE_SERVER_NAME, &theSVS.authorizeAddress_, NA_IP ) ) {
-			Common::printf( "Couldn't resolve address\n" );
-			return;
-		}
-		theSVS.authorizeAddress_.port = BigShort( PORT_AUTHORIZE );
-		Common::printf( "%s resolved to %i.%i.%i.%i:%i\n", AUTHORIZE_SERVER_NAME,
-			theSVS.authorizeAddress_.ip[0], theSVS.authorizeAddress_.ip[1],
-			theSVS.authorizeAddress_.ip[2], theSVS.authorizeAddress_.ip[3],
-			BigShort( theSVS.authorizeAddress_.port ) );
-	}
-
-	// otherwise send their ip to the authorize server
-	if ( theSVS.authorizeAddress_.type != NA_BAD ) {
-		Network::outOfBandPrint( NS_SERVER, theSVS.authorizeAddress_,
-			"banUser %i.%i.%i.%i", cl->netchan_.remoteAddress().ip[0], cl->netchan_.remoteAddress().ip[1], 
-								   cl->netchan_.remoteAddress().ip[2], cl->netchan_.remoteAddress().ip[3] );
-		Common::printf("%s was banned from coming back\n", cl->name_);
-	}
-}
-#endif
-
 /*
 ==================
 ServerMain::rehashBans_f
@@ -751,7 +634,7 @@ void ServerMain::rehashBans_f()
 	if(!sv_banFile->asString() || !*sv_banFile->asString())
 		return;
 
-	Com_sprintf(filepath, sizeof(filepath), "%s/%s", FileSystem::getCurrentGameDir(), sv_banFile->asString());
+	Com_sprintf(filepath, sizeof(filepath), BASEGAME "/%s", sv_banFile->asString());
 
 	if((filelen = FileSystem::baseDir_FOpenFileRead(filepath, &readfrom)) >= 0)
 	{
@@ -830,7 +713,7 @@ void ServerMain::writeBans()
 	if(!sv_banFile->asString() || !*sv_banFile->asString())
 		return;
 	
-	Com_sprintf(filepath, sizeof(filepath), "%s/%s", FileSystem::getCurrentGameDir(), sv_banFile->asString());
+	Com_sprintf(filepath, sizeof(filepath), BASEGAME "/%s", sv_banFile->asString());
 
 	if((writeto = FileSystem::baseDir_FOpenFileWrite_HomeState(filepath)))
 	{
@@ -1636,13 +1519,6 @@ void ServerMain::addOperatorCommands( ) {
 
 	CommandSystem::addCommand ("heartbeat", ServerMain::heartbeat_f);
 	CommandSystem::addCommand ("kick", ServerMain::kick_f);
-#ifndef STANDALONE
-	if(!com_standalone->asInt())
-	{
-		CommandSystem::addCommand ("banUser", ServerMain::ban_f);
-		CommandSystem::addCommand ("banClient", ServerMain::banNum_f);
-	}
-#endif
 	CommandSystem::addCommand ("kickbots", ServerMain::kickBots_f);
 	CommandSystem::addCommand ("tracebench", ServerMain::traceBench_f);
 	CommandSystem::addCommand ("kickall", ServerMain::kickAll_f);

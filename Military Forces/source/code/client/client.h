@@ -244,7 +244,7 @@ struct clientConnection_t {
 
 	// incoming data...
 	// !!! FIXME: convert from parallel arrays to array of a struct.
-	OpusDecoder *opusDecoder[MAX_CLIENTS];
+	OpusDecoder *opusDecoder[MAX_CLIENTS];		// created when the player is first heard
 	byte voipIncomingGeneration[MAX_CLIENTS];
 	int voipIncomingSequence[MAX_CLIENTS];
 	float voipGain[MAX_CLIENTS];
@@ -263,10 +263,6 @@ struct clientConnection_t {
 	byte voipOutgoingGeneration;
 	byte voipOutgoingData[1024];
 	float voipPower;
-#endif
-
-#ifdef LEGACY_PROTOCOL
-	bool compat;
 #endif
 
 	// big stuff at end of structure so most offsets are 15 bits or less
@@ -296,7 +292,7 @@ struct serverInfo_t {
 	netadr_t	adr;
 	char	  	hostName[MAX_HOSTNAME_LENGTH];
 	char	  	mapName[MAX_NAME_LENGTH];
-	char	  	game[MAX_NAME_LENGTH];
+	char		unused[MAX_NAME_LENGTH];	// unused, but part of the layout of servercache.dat
 	int			netType;
 	int			gameType;
 	int		  	clients;
@@ -345,8 +341,6 @@ struct clientStatic_t {
 	char		updateChallenge[MAX_TOKEN_CHARS];
 	char		updateInfoString[MAX_INFO_STRING];
 
-	netadr_t	authorizeServer;
-
 	netadr_t	rconAddress;
 
 	// rendering info
@@ -357,9 +351,6 @@ struct clientStatic_t {
 };
 
 extern	clientStatic_t		cls;
-
-extern	char		cl_oldGame[MAX_QPATH];
-extern	bool	cl_oldGameSet;
 
 //=============================================================================
 
@@ -651,14 +642,11 @@ public:
 	static int walkDemoExt( char *arg, char *name, int *demofile );
 	static void completeDemoName( char *args, int argNum );
 	static void updateGUID( const char *prefix, int prefix_len );
-	static void oldGame();
 	static void completeRcon( char *args, int argNum );
 	static void completePlayerName( char *args, int argNum );
 	static void initDownload( const char *localName );
 	static void beginDownload( const char *remoteName );
 	static void beginHttpDownload( const char *remoteURL );
-	static void netchan_Encode( Message *msg );
-	static void netchan_Decode( Message *msg );
 	static void parseServerInfo();
 	static bool shouldIgnoreVoipSender( int sender );
 	static void playVoip( int sender, int samplecnt, const byte *data, int flags );

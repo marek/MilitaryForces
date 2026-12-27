@@ -1203,40 +1203,24 @@ void SV_Client::disconnect_f()
 =================
 SV_Client::verifyPaks_f
 
-If we are pure, disconnect the client if they do no meet the following conditions:
-
-1. the first two checksums match our view of cgame and ui
-2. there are no any additional checksums that we do not have
-
-This routine would be a bit simpler with a goto but i abstained
+"cp <server id> <checksum of each pk3> <count, encoded>"
 
 =================
 */
 void SV_Client::verifyPaks_f()
 {
-	int nChkSum1, nChkSum2, nClientPaks, nServerPaks, i, j, nCurArg;
+	int nChkSum, nClientPaks, nServerPaks, i, j, nCurArg;
 	int nClientChkSum[1024];
 	int nServerChkSum[1024];
 	const char *pPaks, *pArg;
 	bool bGood = true;
 
-	// if we are pure, we "expect" the client to load certain things from 
-	// certain pk3 files, namely we want the client to have loaded the
-	// ui and cgame that we think should be loaded based on the pure setting
-	//
 	if ( sv_pure->asInt() != 0 ) 
 	{
 
 		bGood = true;
-		nChkSum1 = nChkSum2 = 0;
-		// we run the game, so determine which cgame and ui the client "should" be running
-		//bGood = (FileSystem::fileIsInPAK("vm/cgame.qvm", &nChkSum1) == 1);
-		//if (bGood)
-		//	bGood = (FileSystem::fileIsInPAK("vm/ui.qvm", &nChkSum2) == 1);
-
 		nClientPaks = CommandSystem::argc();
 
-		// start at arg 2 ( skip serverId cl_paks )
 		nCurArg = 1;
 
 		pArg = CommandSystem::argv(nCurArg++);
@@ -1259,30 +1243,8 @@ void SV_Client::verifyPaks_f()
 		while (bGood) 
 		{
 
-			// must be at least 6: "cl_paks cgame ui @ firstref ... numChecksums"
-			// numChecksums is encoded
-			if (nClientPaks < 6)
-			{
-				bGood = false;
-				break;
-			}
-			// verify first to be the cgame checksum
-			pArg = CommandSystem::argv(nCurArg++);
-			if (!pArg || *pArg == '@' || atoi(pArg) != nChkSum1 ) 
-			{
-				bGood = false;
-				break;
-			}
-			// verify the second to be the ui checksum
-			pArg = CommandSystem::argv(nCurArg++);
-			if (!pArg || *pArg == '@' || atoi(pArg) != nChkSum2 ) 
-			{
-				bGood = false;
-				break;
-			}
-			// should be sitting at the delimeter now
-			pArg = CommandSystem::argv(nCurArg++);
-			if (*pArg != '@')
+			// cp <server id> <checksum> <count>
+			if (nClientPaks < 4)
 			{
 				bGood = false;
 				break;
@@ -1344,12 +1306,12 @@ void SV_Client::verifyPaks_f()
 				break;
 
 			// check if the number of checksums was correct
-			nChkSum1 = theSV.checksumFeed_;
+			nChkSum = theSV.checksumFeed_;
 			for (i = 0; i < nClientPaks; i++) 
-				nChkSum1 ^= nClientChkSum[i];
+				nChkSum ^= nClientChkSum[i];
 
-			nChkSum1 ^= nClientPaks;
-			if (nChkSum1 != nClientChkSum[nClientPaks]) 
+			nChkSum ^= nClientPaks;
+			if (nChkSum != nClientChkSum[nClientPaks]) 
 			{
 				bGood = false;
 				break;

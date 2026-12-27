@@ -84,6 +84,7 @@
                 "rhs": "Windows"
             },
             "cacheVariables": {
+                "CMAKE_PREFIX_PATH": "${sourceDir}/deps/windows",
                 "MF_PLATFORM": "windows"
             }
         }

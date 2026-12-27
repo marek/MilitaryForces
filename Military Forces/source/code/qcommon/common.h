@@ -28,7 +28,6 @@ public:
 	static void QDECL dPrintf( const char *fmt, ... ) Q_PRINTF_FUNC(1, 2);
 	static void QDECL error( int code, const char *fmt, ... ) Q_NO_RETURN Q_PRINTF_FUNC(2, 3);
 	static void quit_f( ) Q_NO_RETURN;
-	static void gameRestart(int checksumFeed, bool disconnect);
 	static int milliseconds( );
 	static int filter(char *filter, char *name, int casesensitive);
 	static int filterPath(char *filter, char *name, int casesensitive);
@@ -50,8 +49,6 @@ private:
 	static int eventHead;
 	static int rd_buffersize;
 	static char *rd_buffer;
-	static bool com_gameClientRestarting;
-	static bool com_gameRestarting;
 	static int com_frameNumber;
 	static cvar_t *com_busyWait;
 	static cvar_t *com_maxfpsMinimized;

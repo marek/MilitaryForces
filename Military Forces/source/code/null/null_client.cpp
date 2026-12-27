@@ -25,7 +25,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 cvar_t *cl_shownet;
 
-void ClientLoop::shutdown(const char *finalmsg, bool disconnect, bool quit)
+void ClientLoop::shutdown(const char *finalmsg)
 {
 }
 
@@ -101,8 +101,6 @@ void ClientLoop::initRenderer()
 void ClientLoop::shutdownSound()
 {
 }
-
-bool ClientLoop::cdKeyValidate( const char *key, const char *checksum ) { return true; }
 
 void SoundSystem::clearSoundBuffer() {
 }

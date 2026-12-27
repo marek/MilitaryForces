@@ -34,15 +34,19 @@ else()
 endif()
 install(PROGRAMS $<TARGET_FILE:${DEDICATED_NAME}> DESTINATION .)
 
-# paks that may not be distributed (q3_*) never go into a package, even when they were built locally
+# q3_* paks are never packaged
 install(DIRECTORY ${MF_DATA_DIR}/ DESTINATION mfdata OPTIONAL
     FILES_MATCHING PATTERN "*.pk3" PATTERN "q3_*" EXCLUDE)
 # licences for the code, art and libraries
 install(FILES ${CMAKE_SOURCE_DIR}/COPYING.txt DESTINATION .)
 install(FILES ${MF_DATA_DIR}/LICENSE-ART.txt DESTINATION . OPTIONAL)
+install(DIRECTORY ${MF_DATA_DIR}/licenses/ DESTINATION licenses OPTIONAL)
 foreach(LIB libogg-1.3.6 libvorbis-1.3.7)
     install(FILES ${SOURCE_DIR}/thirdparty/${LIB}/COPYING DESTINATION licenses/${LIB})
 endforeach()
+if(USE_SEALED_PACKS)
+    install(FILES ${SODIUM_SOURCE}/LICENSE DESTINATION licenses/libsodium-${SODIUM_VERSION})
+endif()
 install(FILES ${SOURCE_DIR}/thirdparty/jpeg-9f/README DESTINATION licenses/jpeg-9f)
 install(FILES ${SOURCE_DIR}/thirdparty/opus-1.5.2/include/opus.h DESTINATION licenses/opus-1.5.2)     # its licence is at the top
 foreach(PREFIX IN LISTS CMAKE_PREFIX_PATH)

@@ -8,6 +8,10 @@ endif()
 
 enable_language(OBJCXX)
 
+# Intel Macs: the compiler searches /usr/local/include (Homebrew) before the folders of imported libraries, so deps/
+# has to be an ordinary include folder
+set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
+
 list(APPEND SYSTEM_PLATFORM_SOURCES ${SOURCE_DIR}/sys/sys_osx.mm)
 list(APPEND CLIENT_DEFINITIONS GL_SILENCE_DEPRECATION)
 list(APPEND COMMON_LIBRARIES "-framework Cocoa")

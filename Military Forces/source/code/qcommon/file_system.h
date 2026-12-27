@@ -7,7 +7,7 @@ public:
 	static bool initialized( );
 	static void initFilesystem ( );
 	static void shutdown( bool closemfp );
-	static bool conditionalRestart(int checksumFeed, bool disconnect);
+	static void conditionalRestart(int checksumFeed);
 	static void restart( int checksumFeed );
 	static char **listFiles( const char *directory, const char *extension, int *numfiles );
 	static void freeFileList( char **list );
@@ -18,8 +18,6 @@ public:
 	static bool compareZipChecksum(const char *zipfile);
 	static int loadStack( );
 	static int getFileList( const char *path, const char *extension, char *listbuf, int bufsize );
-	static int getModList( char *listbuf, int bufsize );
-	static void getModDescription( const char *modDir, char *description, int descriptionLen );
 	static fileHandle_t fOpenFileWrite_HomeConfig( const char *filename );
 	static fileHandle_t fOpenFileWrite_HomeData( const char *filename );
 	static fileHandle_t fOpenFileWrite_HomeState( const char *filename );
@@ -57,13 +55,11 @@ public:
 	static void pureServerSetReferencedPaks( const char *pakSums, const char *pakNames );
 	static void pureServerSetLoadedPaks( const char *pakSums, const char *pakNames );
 	static bool checkDirTraversal(const char *checkdir);
-	static bool invalidGameDir(const char *gamedir);
 	static bool idPak(char *pak, char *base, int numPaks);
 	static bool comparePaks( char *neededpaks, int len, bool dlstring );
 	static void remove( const char *osPath );
 	static void remove_HomeData( const char *homePath );
 	static void filenameCompletion( const char *dir, const char *ext, char *filter, bool stripExt, void(*callback)(const char *s), bool allowNonPureFilesOnDisk );
-	static const char *getCurrentGameDir();
 	static bool which(const char *filename, void *searchPath);
 
 public:
@@ -75,17 +71,13 @@ public:
 	static bool baseDir_FileExists_HomeData( const char *file );
 	static fileHandle_t oSPath_FOpenFileWrite( const char *ospath, const char *filename );
 	static int returnPath( const char *zname, char *zpath, int *depth );
-	static unsigned int sys_CountFileList( char **list );
-	static char** sys_ConcatenateFileLists( char **list0, char **list1 );
 	static int QDECL paksort( const void *a, const void *b );
-	static void addGameDirectory( const char *path, const char *dir );
-	static void addGameDirectories( const char *dir );
+	static void addGameDirectory( const char *path );
+	static void addGameDirectories( );
 	static void reorderPurePaks();
 	static void addPathVar( cvar_t *pathVar );
 	static void initPathVars();
-	static void startup( const char *gameName );
-	static void appendUserFriendlyPakList( char *buf, size_t bufsize, int foundPakFiles, int numPakFiles );
-	static void checkPak0( void );
+	static void startup( );
 
 private:
 	static int fs_numServerReferencedPaks;
@@ -95,8 +87,6 @@ private:
 	static int fs_loadStack;
 	static int fs_loadCount;
 	static int fs_readCount;
-	static cvar_t *fs_gamedirvar;
-	static cvar_t *fs_basegame;
 	static cvar_t *fs_basepath;
 	static cvar_t *fs_microsoftstorepath;
 	static cvar_t *fs_gogpath;
@@ -105,13 +95,6 @@ private:
 	static cvar_t *fs_homestatepath;
 	static cvar_t *fs_homedatapath;
 	static cvar_t *fs_homeconfigpath;
-	static char fs_gamedir[MAX_OSPATH];
-
-private:
-	static char lastValidGame[MAX_OSPATH];
-	static char lastValidFsBaseGame[MAX_OSPATH];
-	static char lastValidComBaseGame[MAX_OSPATH];
-	static char lastValidBase[MAX_OSPATH];
 };
 
 // an open file, closed when the object goes out of scope

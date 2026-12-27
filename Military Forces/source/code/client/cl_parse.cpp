@@ -367,7 +367,6 @@ void Client::systemInfoChanged( ) {
 	const char		*s, *t;
 	char			key[BIG_INFO_KEY];
 	char			value[BIG_INFO_VALUE];
-	bool		gameSet;
 
 	systemInfo = cl.gameState.stringData + cl.gameState.stringOffsets[ CS_SYSTEMINFO ];
 	// NOTE TTimo:
@@ -377,15 +376,8 @@ void Client::systemInfoChanged( ) {
 	cl.serverId = atoi( Info::valueForKey( systemInfo, "sv_serverid" ) );
 
 #ifdef USE_VOIP
-#ifdef LEGACY_PROTOCOL
-	if(clc.compat)
-		clc.voipEnabled = false;
-	else
-#endif
-	{
-		s = Info::valueForKey( systemInfo, "sv_voipProtocol" );
-		clc.voipEnabled = !Q_stricmp(s, "opus");
-	}
+	s = Info::valueForKey( systemInfo, "sv_voipProtocol" );
+	clc.voipEnabled = !Q_stricmp(s, "opus");
 #endif
 
 	// don't set any vars when playing a demo
@@ -408,7 +400,6 @@ void Client::systemInfoChanged( ) {
 	t = Info::valueForKey( systemInfo, "sv_referencedPakNames" );
 	FileSystem::pureServerSetReferencedPaks( s, t );
 
-	gameSet = false;
 	// scan through all the variables in the systeminfo and locally set cvars to match
 	s = systemInfo;
 	while ( s ) {
@@ -419,17 +410,12 @@ void Client::systemInfoChanged( ) {
 			break;
 		}
 		
-		// ehw!
-		if (!Q_stricmp(key, "fs_game"))
-		{
-			if(FileSystem::invalidGameDir(value))
-			{
-				Common::printf(S_COLOR_YELLOW "WARNING: Server sent invalid fs_game value %s\n", value);
-				continue;
-			}
-				
-			gameSet = true;
-		}
+		// don't save it in the player's config
+		if (!Q_stricmp(key, "sv_pure"))
+			continue;
+
+		if(CvarSystem::leftOut(key))
+			continue;
 
 		if((cvar_flags = CvarSystem::flags(key)) == CVAR_NONEXISTENT)
 			CvarSystem::get(key, value, CVAR_SERVER_CREATED | CVAR_ROM);
@@ -438,24 +424,14 @@ void Client::systemInfoChanged( ) {
 			// If this cvar may not be modified by a server discard the value.
 			if(!(cvar_flags & (CVAR_SYSTEMINFO | CVAR_SERVER_CREATED | CVAR_USER_CREATED)))
 			{
-#ifndef STANDALONE
-				if(Q_stricmp(key, "g_synchronousClients") && Q_stricmp(key, "pmove_fixed") &&
-				   Q_stricmp(key, "pmove_msec"))
-#endif
-				{
-					Common::printf(S_COLOR_YELLOW "WARNING: server is not allowed to set %s=%s\n", key, value);
-					continue;
-				}
+				Common::printf(S_COLOR_YELLOW "WARNING: server is not allowed to set %s=%s\n", key, value);
+				continue;
 			}
 
 			CvarSystem::setSafe(key, value);
 		}
 	}
-	// if game folder should not be set and it is set at the client side
-	if ( !gameSet && *CvarSystem::variableString("fs_game") ) {
-		CvarSystem::set( "fs_game", "" );
-	}
-	cl_connectedToPureServer = CvarSystem::variableValue( "sv_pure" );
+	cl_connectedToPureServer = atoi( Info::valueForKey( systemInfo, "sv_pure" ) );
 }
 
 /*
@@ -489,7 +465,6 @@ void Client::parseGamestate( Message *msg ) {
 	entityState_t	nullstate;
 	int				cmd;
 	char			*s;
-	char oldGame[MAX_QPATH];
 
 	Console::close();
 
@@ -545,9 +520,6 @@ void Client::parseGamestate( Message *msg ) {
 	// read the checksum feed
 	clc.checksumFeed = msg->readLong();
 
-	// save old gamedir
-	CvarSystem::variableStringBuffer("fs_game", oldGame, sizeof(oldGame));
-
 	// parse useful values out of CS_SERVERINFO
 	Client::parseServerInfo();
 
@@ -558,14 +530,7 @@ void Client::parseGamestate( Message *msg ) {
 	if(cl_autoRecordDemo->asInt() && clc.demorecording)
 		Client::stopRecord_f();
 	
-	// reinitialize the filesystem if the game directory has changed
-	if(!cl_oldGameSet && (CvarSystem::flags("fs_game") & CVAR_MODIFIED))
-	{
-		cl_oldGameSet = true;
-		Q_strncpyz(cl_oldGame, oldGame, sizeof(cl_oldGame));
-	}
-
-	FileSystem::conditionalRestart(clc.checksumFeed, false);
+	FileSystem::conditionalRestart(clc.checksumFeed);
 
 	// This used to call ClientLoop::startHunkUsers, but now we enter the download state before loading the
 	// cgame

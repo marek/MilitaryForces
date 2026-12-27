@@ -665,7 +665,7 @@ void ServerLoop::init () {
 	// systeminfo
 	CvarSystem::get ("sv_cheats", "1", CVAR_SYSTEMINFO | CVAR_ROM );
 	sv_serverid = CvarSystem::get ("sv_serverid", "0", CVAR_SYSTEMINFO | CVAR_ROM );
-	sv_pure = CvarSystem::get ("sv_pure", "0", CVAR_SYSTEMINFO | CVAR_INIT | CVAR_ROM );
+	sv_pure = CvarSystem::get ("sv_pure", "0", CVAR_SYSTEMINFO );
 #ifdef USE_VOIP
 	sv_voip = CvarSystem::get("sv_voip", "1", CVAR_LATCH);
 	CvarSystem::checkRange(sv_voip, 0, 1, true);

@@ -68,6 +68,37 @@ set(QCOMMON_SOURCES
     game/q_math.cpp game/q_shared.cpp)
 list(TRANSFORM QCOMMON_SOURCES PREPEND "${SOURCE_DIR}/")
 
+# support for encrypted pk3s. Without MF_PACK_KEY the build only reads plain pk3s
+set(MF_PACK_KEY "$ENV{MF_PACK_KEY}" CACHE FILEPATH "Key file for encrypted pk3s, empty reads plain pk3s only")
+set(MF_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
+set(MF_PACK_KEY_HEADER "${MF_GENERATED_DIR}/pack_key_data.h")
+set(MF_PACK_KEY_GEN "${CMAKE_SOURCE_DIR}/cmake/utils/gen_pack_key.py")
+file(MAKE_DIRECTORY "${MF_GENERATED_DIR}")
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+    set(MF_PACK_KEY_DEPS "${MF_PACK_KEY_GEN}")
+    set(MF_PACK_KEY_ARGS --out "${MF_PACK_KEY_HEADER}")
+    if(MF_PACK_KEY)
+        list(APPEND MF_PACK_KEY_DEPS "${MF_PACK_KEY}")
+        list(APPEND MF_PACK_KEY_ARGS --key "${MF_PACK_KEY}")
+    endif()
+    add_custom_command(
+        OUTPUT "${MF_PACK_KEY_HEADER}"
+        COMMAND ${Python3_EXECUTABLE} "${MF_PACK_KEY_GEN}" ${MF_PACK_KEY_ARGS}
+        DEPENDS ${MF_PACK_KEY_DEPS}
+        COMMENT "Generating pack_key_data.h"
+        VERBATIM)
+    set_source_files_properties("${SOURCE_DIR}/qcommon/pack_key.cpp" PROPERTIES OBJECT_DEPENDS "${MF_PACK_KEY_HEADER}")
+elseif(MF_PACK_KEY)
+    message(FATAL_ERROR "MF_PACK_KEY is set but Python 3 was not found to generate pack_key_data.h")
+else()
+    # no key and no Python, write an empty header
+    file(WRITE "${MF_PACK_KEY_HEADER}"
+        "// No key: this build reads plain paks only.\n#ifndef PACK_KEY_DATA_H\n#define PACK_KEY_DATA_H\n#include <cstddef>\n#define MF_PACK_KEY_CAP 1\nstatic inline size_t mf_pack_key_unpack( unsigned char * ) { return 0; }\n#endif\n")
+endif()
+list(APPEND CLIENT_INCLUDE_DIRS "${MF_GENERATED_DIR}")
+
 set(SERVER_SOURCES
     sv_bot.cpp sv_ccmds.cpp sv_client.cpp sv_entity.cpp sv_game.cpp sv_init.cpp
     sv_main.cpp sv_net_chan.cpp sv_server.cpp sv_snapshot.cpp sv_world.cpp)

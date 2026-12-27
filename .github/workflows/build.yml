@@ -4,7 +4,8 @@ name: build
 #
 # Secrets:
 #   ASSETS_DEPLOY_KEY   read-only deploy key for the assets repo
-#   PACK_KEY            key file for encrypted pk3s
+#   PACK_PRIVATE_KEY    locks and signs the pk3s, never in the game
+#   PACK_GAME_KEY       its other half, opens and checks them
 #
 # Without the secrets a manual run only packages the binaries, a tag fails
 
@@ -32,7 +33,7 @@ jobs:
       sealed: ${{ steps.seal.outputs.sealed }}
     env:
       WANTED: ${{ github.event_name == 'push' || inputs.with_data }}
-      HAVE_SECRETS: ${{ secrets.ASSETS_DEPLOY_KEY != '' && secrets.PACK_KEY != '' }}
+      HAVE_SECRETS: ${{ secrets.ASSETS_DEPLOY_KEY != '' && secrets.PACK_PRIVATE_KEY != '' && secrets.PACK_GAME_KEY != '' }}
     steps:
       - uses: actions/checkout@v7
         if: env.WANTED == 'true' && env.HAVE_SECRETS == 'true'
@@ -50,7 +51,7 @@ jobs:
       - name: build and seal the paks
         id: seal
         env:
-          PACK_KEY: ${{ secrets.PACK_KEY }}
+          PACK_PRIVATE_KEY: ${{ secrets.PACK_PRIVATE_KEY }}
         run: |
           without() {
             echo "sealed=false" >> "$GITHUB_OUTPUT"
@@ -59,13 +60,13 @@ jobs:
             exit 0
           }
           [ "$WANTED" = true ] || without "not asked for"
-          [ "$HAVE_SECRETS" = true ] || without "ASSETS_DEPLOY_KEY or PACK_KEY is not set"
+          [ "$HAVE_SECRETS" = true ] || without "ASSETS_DEPLOY_KEY, PACK_PRIVATE_KEY or PACK_GAME_KEY is not set"
           [ -f assets/tools/seal-paks.py ] || without "this version of it cannot be sealed"
           pip install --quiet cryptography
-          export MF_PACK_KEY="$RUNNER_TEMP/mf_packs.key"
-          (umask 077; printf '%s\n' "$PACK_KEY" > "$MF_PACK_KEY")
+          export MF_PACK_PRIVATE_KEY="$RUNNER_TEMP/mf_pack_private.key"
+          (umask 077; printf '%s\n' "$PACK_PRIVATE_KEY" > "$MF_PACK_PRIVATE_KEY")
           python assets/build.py --release "$PWD/data/mfdata"
-          rm "$MF_PACK_KEY"
+          rm "$MF_PACK_PRIVATE_KEY"
           echo "sealed=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
@@ -171,13 +172,13 @@ jobs:
 
       - name: configure and build
         env:
-          PACK_KEY: ${{ secrets.PACK_KEY }}
+          PACK_GAME_KEY: ${{ secrets.PACK_GAME_KEY }}
         run: |
           here=$(cygpath -m "$PWD" 2>/dev/null || pwd)
           key=
-          if [ -n "$PACK_KEY" ]; then
-            key=$here/../mf_packs.key
-            (umask 077; printf '%s\n' "$PACK_KEY" > "$key")
+          if [ -n "$PACK_GAME_KEY" ]; then
+            key=$here/../mf_pack_game.key
+            (umask 077; printf '%s\n' "$PACK_GAME_KEY" > "$key")
           fi
           cmake --preset ${{ matrix.platform }} -DMF_DATA_DIR="$here/data/mfdata" -DMF_PACK_KEY="$key"
           cmake --build --preset ${{ matrix.platform }}

@@ -192,12 +192,12 @@ char *System::getClipboardData()
 Sys_PIDFileName
 =================
 */
-static char *Sys_PIDFileName( const char *gamedir )
+static char *Sys_PIDFileName( )
 {
 	const char *homeStatePath = CvarSystem::variableString( "fs_homestatepath" );
 
 	if( *homeStatePath != '\0' )
-		return va( "%s/%s/%s", homeStatePath, gamedir, PID_FILENAME );
+		return va( "%s/" BASEGAME "/%s", homeStatePath, PID_FILENAME );
 
 	return nullptr;
 }
@@ -207,9 +207,9 @@ static char *Sys_PIDFileName( const char *gamedir )
 System::removePIDFile
 =================
 */
-void System::removePIDFile( const char *gamedir )
+void System::removePIDFile( )
 {
-	char *pidFile = Sys_PIDFileName( gamedir );
+	char *pidFile = Sys_PIDFileName( );
 
 	if( pidFile != nullptr )
 		remove( pidFile );
@@ -222,9 +222,9 @@ Sys_WritePIDFile
 Return true if there is an existing stale PID file
 =================
 */
-static bool Sys_WritePIDFile( const char *gamedir )
+static bool Sys_WritePIDFile( )
 {
-	char      *pidFile = Sys_PIDFileName( gamedir );
+	char      *pidFile = Sys_PIDFileName( );
 	FILE      *f;
 	bool  stale = false;
 
@@ -270,22 +270,16 @@ static bool Sys_WritePIDFile( const char *gamedir )
 System::initPIDFile
 =================
 */
-void System::initPIDFile( const char *gamedir ) {
+void System::initPIDFile( ) {
 #ifdef MF_STACK_TRACE
 	if( *CvarSystem::variableString( "fs_homestatepath" ) )
-		Com_sprintf( crashLogPath, sizeof( crashLogPath ), "%s/%s/crash.log", CvarSystem::variableString( "fs_homestatepath" ), gamedir );
+		Com_sprintf( crashLogPath, sizeof( crashLogPath ), "%s/" BASEGAME "/crash.log", CvarSystem::variableString( "fs_homestatepath" ) );
 #endif
-	if( Sys_WritePIDFile( gamedir ) ) {
+	if( Sys_WritePIDFile( ) ) {
 #ifndef DEDICATED
-		char message[1024];
-		char modName[MAX_OSPATH];
-
-		FileSystem::getModDescription( gamedir, modName, sizeof ( modName ) );
-		Q_CleanStr( modName );
-
-		Com_sprintf( message, sizeof (message), "The last time %s ran, "
+		const char *message = "The last time " PRODUCT_NAME " ran, "
 			"it didn't exit properly. This may be due to inappropriate video "
-			"settings. Would you like to start with \"safe\" video settings?", modName );
+			"settings. Would you like to start with \"safe\" video settings?";
 
 		if( System::dialog( DT_YES_NO, message, "Abnormal Exit" ) == DR_YES ) {
 			CvarSystem::set( "com_abnormalExit", "1" );
@@ -328,7 +322,7 @@ static Q_NO_RETURN void Sys_Exit( int exitCode )
 	if( exitCode < 2 && com_fullyInitialized )
 	{
 		// Normal exit
-		System::removePIDFile( FileSystem::getCurrentGameDir() );
+		System::removePIDFile( );
 	}
 
 	Network::shutdown( );
@@ -346,27 +340,6 @@ System::quit
 void System::quit( )
 {
 	Sys_Exit( 0 );
-}
-
-/*
-=================
-System::getProcessorFeatures
-=================
-*/
-cpuFeatures_t System::getProcessorFeatures( )
-{
-	cpuFeatures_t features = static_cast<cpuFeatures_t>(0);
-
-#ifndef DEDICATED
-	if( SDL_HasRDTSC( ) )      features |= CF_RDTSC;
-	if( SDL_Has3DNow( ) )      features |= CF_3DNOW;
-	if( SDL_HasMMX( ) )        features |= CF_MMX;
-	if( SDL_HasSSE( ) )        features |= CF_SSE;
-	if( SDL_HasSSE2( ) )       features |= CF_SSE2;
-	if( SDL_HasAltiVec( ) )    features |= CF_ALTIVEC;
-#endif
-
-	return features;
 }
 
 /*
@@ -756,7 +729,7 @@ void Sys_SigHandler( int signal )
 	{
 		signalcaught = true;
 #ifndef DEDICATED
-		ClientLoop::shutdown(va("Received signal %d", signal), true, true);
+		ClientLoop::shutdown(va("Received signal %d", signal));
 #endif
 		ServerLoop::shutdown(va("Received signal %d", signal) );
 	}

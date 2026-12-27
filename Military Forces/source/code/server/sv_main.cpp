@@ -694,10 +694,6 @@ static void SVC_Info( netadr_t from )
 	if( sv_maxPing->asInt() ) 
 		Info::setValueForKey( infostring, "maxPing", va("%i", sv_maxPing->asInt()) );
 
-	char* gamedir = CvarSystem::variableString( "fs_game" );
-	if( *gamedir ) 
-		Info::setValueForKey( infostring, "game", gamedir );
-
 	Network::outOfBandPrint( NS_SERVER, from, "infoResponse\n%s", infostring );
 }
 
@@ -1136,13 +1132,6 @@ void ServerLoop::frame( int msec )
 		CommandBuffer::addText( va( "map %s\n", CvarSystem::variableString( "mapname" ) ) );
 		return;
 	}
-	// this can happen considerably earlier when lots of clients play and the map doesn't change
-	if ( theSVS.nextSnapshotEntities_ >= 0x7FFFFFFE - theSVS.numSnapshotEntities_ )
-	{
-		ServerLoop::shutdown( "Restarting server due to numSnapshotEntities wrapping" );
-		CommandBuffer::addText( va( "map %s\n", CvarSystem::variableString( "mapname" ) ) );
-		return;
-	}
 
 	if( theSV.restartTime_ && theSV.time_ >= theSV.restartTime_ ) 
 	{
@@ -1183,7 +1172,6 @@ void ServerLoop::frame( int msec )
 		theSV.time_ += frameMsec;
 
 		// let everything in the world think and move
-		//VM_Call( gvm, GAME_RUN_FRAME, svs.time );
 		theSG.gameRunFrame( theSV.time_ );
 	}
 

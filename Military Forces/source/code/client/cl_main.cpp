@@ -1236,7 +1236,7 @@ void ClientLoop::shutdownAll(bool shutdownRef)
 =================
 CL_ClearMemory
 
-Called by Common::gameRestart
+Called by ClientLoop::flushMemory and ClientLoop::shutdown
 =================
 */
 static void CL_ClearMemory(bool shutdownRef)
@@ -1940,54 +1940,50 @@ void Client::vid_Restart_f( ) {
 	// don't let them loop during the restart
 	SoundSystem::stopAllSounds();
 
-	if(!FileSystem::conditionalRestart(clc.checksumFeed, true))
+	FileSystem::conditionalRestart(clc.checksumFeed);
+
+	// if not running a server clear the whole hunk
+	if(com_sv_running->asInt())
 	{
-		// if not running a server clear the whole hunk
-		if(com_sv_running->asInt())
-		{
-			// clear all the client data on the hunk
-			Hunk::clearToMark();
-		}
-		else
-		{
-			// clear the whole hunk
-			Hunk::clear();
-		}
-	
-		// shutdown the UI
-		ClientLoop::shutdownUI();
-		// shutdown the CGame
-		ClientLoop::shutdownCGame();
-		// shutdown the renderer and clear the renderer interface
-		Client::shutdownRef();
-		// client is no longer pure until new checksums are sent
-		CL_ResetPureClientAtServer();
-		// clear pak references
-		FileSystem::clearPakReferences( FS_UI_REF | FS_CGAME_REF );
-		// reinitialize the filesystem if the game directory or checksum has changed
+		// clear all the client data on the hunk
+		Hunk::clearToMark();
+	}
+	else
+	{
+		// clear the whole hunk
+		Hunk::clear();
+	}
 
-		cls.rendererStarted = false;
-		cls.uiStarted = false;
-		cls.cgameStarted = false;
-		cls.soundRegistered = false;
+	// shutdown the UI
+	ClientLoop::shutdownUI();
+	// shutdown the CGame
+	ClientLoop::shutdownCGame();
+	// shutdown the renderer and clear the renderer interface
+	Client::shutdownRef();
+	// client is no longer pure until new checksums are sent
+	CL_ResetPureClientAtServer();
 
-		// unpause so the cgame definitely gets a snapshot and renders a frame
-		CvarSystem::set("cl_paused", "0");
+	cls.rendererStarted = false;
+	cls.uiStarted = false;
+	cls.cgameStarted = false;
+	cls.soundRegistered = false;
 
-		// initialize the renderer interface
-		ClientLoop::initRenderer();
+	// unpause so the cgame definitely gets a snapshot and renders a frame
+	CvarSystem::set("cl_paused", "0");
 
-		// startup all the client stuff
-		ClientLoop::startHunkUsers(false);
+	// initialize the renderer interface
+	ClientLoop::initRenderer();
 
-		// start the cgame if connected
-		if(clc.state > CA_CONNECTED && clc.state != CA_CINEMATIC)
-		{
-			cls.cgameStarted = true;
-			Client::initCGame();
-			// send pure checksums
-			CL_SendPureChecksums();
-		}
+	// startup all the client stuff
+	ClientLoop::startHunkUsers(false);
+
+	// start the cgame if connected
+	if(clc.state > CA_CONNECTED && clc.state != CA_CINEMATIC)
+	{
+		cls.cgameStarted = true;
+		Client::initCGame();
+		// send pure checksums
+		CL_SendPureChecksums();
 	}
 }
 
@@ -3760,7 +3756,7 @@ ClientLoop::shutdown
 
 ===============
 */
-void ClientLoop::shutdown(const char *finalmsg, bool disconnect, bool quit)
+void ClientLoop::shutdown(const char *finalmsg)
 {
 	static bool recursive = false;
 	
@@ -3776,10 +3772,7 @@ void ClientLoop::shutdown(const char *finalmsg, bool disconnect, bool quit)
 	}
 	recursive = true;
 
-	noGameRestart = quit;
-
-	if(disconnect)
-		ClientLoop::disconnect(true);
+	ClientLoop::disconnect(true);
 	
 	CL_ClearMemory(true);
 	ClientLoop::shutdownSound();

@@ -88,22 +88,12 @@ cvar_t *Common::com_maxfpsUnfocused;
 cvar_t	*com_minimized;
 cvar_t *Common::com_maxfpsMinimized;
 cvar_t	*com_abnormalExit;
-cvar_t	*com_standalone;
 cvar_t	*com_gamename;
 cvar_t	*com_protocol;
-#ifdef LEGACY_PROTOCOL
-cvar_t	*com_legacyprotocol;
-#endif
-cvar_t	*com_basegame;
 cvar_t  *com_homepath;
 cvar_t *Common::com_busyWait;
 #ifndef DEDICATED
 cvar_t  *con_autochat;
-#endif
-
-#if id386
-	long (QDECL *Q_ftol)(float f);
-	void (QDECL *Q_SnapVector)(vec3_t vec);
 #endif
 
 // com_speeds times
@@ -116,8 +106,6 @@ int Common::com_frameNumber;
 
 bool	com_errorEntered = false;
 bool	com_fullyInitialized = false;
-bool Common::com_gameRestarting = false;
-bool Common::com_gameClientRestarting = false;
 
 char	com_errorMessage[MAXPRINTMSG];
 
@@ -331,9 +319,6 @@ void QDECL Common::error( int code, const char *fmt, ... ) {
 
 	if (code == ERR_DISCONNECT || code == ERR_SERVERDISCONNECT) {
 		ServerLoop::shutdown( "Server disconnected" );
-		if ( restartClient ) {
-			ClientLoop::init();
-		}
 		ClientLoop::disconnect( true );
 		ClientLoop::flushMemory( );
 		// make sure we can get at our local stuff
@@ -343,9 +328,6 @@ void QDECL Common::error( int code, const char *fmt, ... ) {
 	} else if (code == ERR_DROP) {
 		Common::printf ("********************\nERROR: %s\n********************\n", com_errorMessage);
 		ServerLoop::shutdown (va("Server crashed: %s",  com_errorMessage));
-		if ( restartClient ) {
-			ClientLoop::init();
-		}
 		ClientLoop::disconnect( true );
 		ClientLoop::flushMemory( );
 		FileSystem::pureServerSetLoadedPaks("", "");
@@ -353,9 +335,6 @@ void QDECL Common::error( int code, const char *fmt, ... ) {
 		longjmp (abortframe, -1);
 	} else if ( code == ERR_NEED_CD ) {
 		ServerLoop::shutdown( "Server didn't have CD" );
-		if ( restartClient ) {
-			ClientLoop::init();
-		}
 		if ( com_cl_running && com_cl_running->asInt() ) {
 			ClientLoop::disconnect( true );
 			ClientLoop::flushMemory( );
@@ -369,7 +348,7 @@ void QDECL Common::error( int code, const char *fmt, ... ) {
 		com_errorEntered = false;
 		longjmp (abortframe, -1);
 	} else {
-		ClientLoop::shutdown(va("Client fatal crashed: %s", com_errorMessage), true, true);
+		ClientLoop::shutdown(va("Client fatal crashed: %s", com_errorMessage));
 		ServerLoop::shutdown(va("Server fatal crashed: %s", com_errorMessage));
 	}
 
@@ -396,7 +375,7 @@ void Common::quit_f( ) {
 		// System::quit will kill this process anyways, so
 		// a corrupt call stack makes no difference
 		ServerLoop::shutdown(p[0] ? p : "Server quit");
-		ClientLoop::shutdown(p[0] ? p : "Client quit", true, true);
+		ClientLoop::shutdown(p[0] ? p : "Client quit");
 		Common::shutdown ();
 		FileSystem::shutdown(true);
 	}
@@ -502,7 +481,10 @@ void Common::startupVariable( const char *match ) {
 		}
 
 		s = CommandSystem::argv(1);
-		
+
+		if(CvarSystem::leftOut(s))
+			continue;
+
 		if(!match || !strcmp(s, match))
 		{
 			if(CvarSystem::flags(s) == CVAR_NONEXISTENT)
@@ -2704,8 +2686,6 @@ void Common::init( char *commandLine ) {
 	// done early so bind command exists
 	ClientLoop::initKeyCommands();
 
-	com_standalone = CvarSystem::get("com_standalone", "0", CVAR_ROM);
-	com_basegame = CvarSystem::get("com_basegame", BASEGAME, CVAR_INIT);
 	com_homepath = CvarSystem::get("com_homepath", "", CVAR_INIT|CVAR_PROTECTED);
 
 	FileSystem::initFilesystem ();
@@ -2794,15 +2774,7 @@ void Common::init( char *commandLine ) {
 	com_version = CvarSystem::get ("version", s, CVAR_ROM | CVAR_SERVERINFO );
 	com_gamename = CvarSystem::get("com_gamename", GAMENAME_FOR_MASTER, CVAR_SERVERINFO | CVAR_INIT);
 	com_protocol = CvarSystem::get("com_protocol", va("%i", PROTOCOL_VERSION), CVAR_SERVERINFO | CVAR_INIT);
-#ifdef LEGACY_PROTOCOL
-	com_legacyprotocol = CvarSystem::get("com_legacyprotocol", va("%i", PROTOCOL_LEGACY_VERSION), CVAR_INIT);
-
-	// Keep for compatibility with old mods / mods that haven't updated yet.
-	if(com_legacyprotocol->asInt() > 0)
-		CvarSystem::get("protocol", com_legacyprotocol->asString(), CVAR_ROM);
-	else
-#endif
-		CvarSystem::get("protocol", com_protocol->asString(), CVAR_ROM);
+	CvarSystem::get("protocol", com_protocol->asString(), CVAR_ROM);
 
 #ifndef DEDICATED
 	con_autochat = CvarSystem::get("con_autochat", "1", CVAR_ARCHIVE);
@@ -2810,7 +2782,7 @@ void Common::init( char *commandLine ) {
 
 	System::init();
 
-	System::initPIDFile( FileSystem::getCurrentGameDir() );
+	System::initPIDFile( );
 
 	// Pick a random port value
 	Com_RandomBytes( reinterpret_cast<byte*>(&qport), sizeof(int) );
@@ -2855,10 +2827,6 @@ void Common::init( char *commandLine ) {
 	com_fullyInitialized = true;
 
 	// always set the cvar, but only print the info if it makes sense.
-	Com_DetectAltivec();
-#if idppc
-	Common::printf ("Altivec support is %s\n", com_altivec->asInt() ? "enabled" : "disabled");
-#endif
 
 	com_pipefile = CvarSystem::get( "com_pipefile", "", CVAR_ARCHIVE|CVAR_LATCH );
 	if( com_pipefile->asString()[0] )
@@ -2958,20 +2926,6 @@ static void Com_WriteConfiguration( ) {
 	CvarSystem::clearModified( CVAR_ARCHIVE );
 
 	Com_WriteConfigToFile( Q3CONFIG_CFG );
-
-	// not needed for dedicated or standalone
-#if !defined(DEDICATED) && !defined(STANDALONE)
-	if(!com_standalone->asInt())
-	{
-		const char *gamedir;
-		gamedir = CvarSystem::variableString( "fs_game" );
-		if (UI_usesUniqueCDKey() && gamedir[0] != 0) {
-			Com_WriteCDKey( gamedir, &cl_cdkey[16] );
-		} else {
-			Com_WriteCDKey( BASEGAME, cl_cdkey );
-		}
-	}
-#endif
 }
 
 
@@ -3170,12 +3124,6 @@ void Common::frame( ) {
 	msec = com_frameTime - lastTime;
 
 	CommandBuffer::execute ();
-
-	if (com_altivec->modified())
-	{
-		Com_DetectAltivec();
-		com_altivec->setModified( false );
-	}
 
 	// mess with msec if needed
 	msec = Com_ModifyMsec(msec);
