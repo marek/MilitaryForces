@@ -1005,6 +1005,9 @@ static void ClientThink_real( GameEntity *ent )
 		VectorCopy( client->devHoldOrigin_, client->ps_.origin );
 		VectorCopy( client->devHoldAngles_, client->ps_.vehicleAngles );
 		VectorClear( client->ps_.velocity );
+		// a plane that stands still opens its canopy
+		if( ( availableVehicles[client->vehicle_].cat & CAT_PLANE ) && client->devHoldThrottle_ > 0 )
+			client->ps_.velocity[2] = 2.0f;
 		// otherwise it hits what is ahead at once
 		client->ps_.speed = 0;
 		client->ps_.throttle = client->ps_.fixed_throttle = client->devHoldThrottle_;
