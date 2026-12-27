@@ -297,7 +297,7 @@ void ClientEntity::entityEvent( vec3_t position )
 
 	case EV_VEHICLE_HIT:
 		DEBUGNAME("EV_VEHICLE_HIT");
-		CGame::vehicleHit( position, es->eventParm );
+		DamageSmoke::hit( Vec3( position ), es->eventParm );
 		break;
 
 	case EV_VEHICLE_DIE:
@@ -305,17 +305,21 @@ void ClientEntity::entityEvent( vec3_t position )
 		CGame::genericExplosion( position, EXPLODE_VEHICLE_DIE );
 		WaterSpray::wrecked( *es, Vec3( position ) );
 		if( es->eventParm )
-			CGame::cookOff( position, cgs.clientinfo[ this->currentState.clientNum ].vehicle );
+			CGame::cookOff( position, this->vehicleShown() );
 		break;
 
 	case EV_VEHICLE_GIB:
 		DEBUGNAME("EV_VEHICLE_GIB");
-		if(availableVehicles[cgs.clientinfo[ this->currentState.clientNum ].vehicle].cat & CAT_LQM)
-			CGame::gibPlayer(position);
+		if( const int vehicle = this->vehicleShown(); vehicle >= 0 && ( availableVehicles[vehicle].cat & CAT_LQM ) )
+			Gibs::burst( Vec3( position ) );
 		else
+		{
 			CGame::genericExplosion( position, EXPLODE_VEHICLE_GIB );
+			Wrecks::leave( this->wreckLeft() );
+		}
+		WaterSpray::wrecked( *es, Vec3( position ) );
 		if( es->eventParm )
-			CGame::cookOff( position, cgs.clientinfo[ this->currentState.clientNum ].vehicle );
+			CGame::cookOff( position, this->vehicleShown() );
 		break;
 
 	case EV_BUILDING_EXPLODE:

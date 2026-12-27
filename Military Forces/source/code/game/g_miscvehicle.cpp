@@ -394,6 +394,8 @@ void MiscVehicle_Abandon( GameEntity *ent )
 	veh->r.svFlags = SVF_USE_CURRENT_ORIGIN;
 	veh->r.contents = 0;
 	veh->health_ = 1;
+	veh->fullHealth_ = client->pers_.maxHealth_;
+	veh->s.objectives = GameShared::damageShown( ent->health_, veh->fullHealth_ );
 	veh->score_ = 0;
 	veh->setDie( std::make_unique<MiscVehicle_Die>());
 
@@ -625,6 +627,7 @@ GameEntity* SP_misc_vehicle( GameEntity *sp_ent )
 	ent->s.pos.trType = TR_STATIONARY;
 	ent->s.apos.trType = TR_STATIONARY;
 	if( ent->health_ <= 0 ) ent->health_ = availableVehicles[i].maxhealth;
+	ent->fullHealth_ = ent->health_;
 	ent->takedamage_ = true;
 	ent->inuse_ = true;
 	ent->setDie( std::make_unique<MiscVehicle_Die>());

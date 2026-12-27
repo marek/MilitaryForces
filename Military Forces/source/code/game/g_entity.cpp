@@ -145,6 +145,7 @@ GameEntity::cleanAll()
 	nextthink_ = 0;
 	pain_debounce_time_ = 0;
 	health_ = 0;
+	fullHealth_ = 0;
 	takedamage_ = false;
 	damage_ = 0;
 	splashDamage_ = 0;

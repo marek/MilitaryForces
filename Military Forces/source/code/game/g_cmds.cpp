@@ -345,6 +345,29 @@ static void Cmd_DevPlace_f( GameEntity *ent )
 	SetClientViewAngle( ent, look );
 }
 
+// dev_hurt <percent> [client]: percent of full health left, 0 or less destroys
+static void Cmd_DevHurt_f( GameEntity *ent ) 
+{
+	char	arg[MAX_TOKEN_CHARS];
+
+	if( !CheatsOk( ent ) || CommandSystem::argc() < 2 )
+		return;
+
+	CommandSystem::argvBuffer( 1, arg, sizeof( arg ) );
+	const int percent = atoi( arg );
+	if( CommandSystem::argc() > 2 )
+	{
+		CommandSystem::argvBuffer( 2, arg, sizeof( arg ) );
+		ent = theLevel.getEntity( atoi( arg ) );
+	}
+	if( !ent || !ent->client_ || ent->client_->vehicle_ < 0 )
+		return;
+	constexpr int wholePercent = 100;
+	const int hit = ent->health_ - ent->client_->pers_.maxHealth_ * percent / wholePercent;
+	if( hit > 0 )
+		Game::damage( ent, nullptr, nullptr, nullptr, nullptr, hit, DAMAGE_NO_PROTECTION, MOD_CRASH, CAT_ANY );
+}
+
 /*
 ==================
 Cmd_LevelShot_f
@@ -2052,6 +2075,8 @@ void ClientCommand( int clientNum )
 		Cmd_Eject_f( ent );
 	else if( Q_stricmp (cmd, "dev_place") == 0 )
 		Cmd_DevPlace_f( ent );
+	else if( Q_stricmp (cmd, "dev_hurt") == 0 )
+		Cmd_DevHurt_f( ent );
 
 	else
 		GameHost::sendServerCommand( clientNum, va("print \"unknown cmd %s\n\"", cmd ) );

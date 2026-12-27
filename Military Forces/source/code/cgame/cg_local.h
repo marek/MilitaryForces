@@ -190,9 +190,11 @@ class ClientEntity
 public:
 	void boat( clientInfo_t *ci );
 	void draw_MFD( int mfdnum, int vehicle, int targetrange, int targetheading, int altitude, playerState_t *ps, int stallcolor );
-	LocalEntity * generic_Smoke( vec3_t smokePosition, int density );
 	void nukeEffect( entityState_t * es );
 	void flakEffect( entityState_t * es );
+	int vehicleShown() const;
+	struct WreckLeft wreckLeft() const;
+	struct VehicleMotion motionForFx( int vehicle, const struct BasicDrawInfo_t& drawn ) const;
 	void setEntitySoundPosition();
 	void entityEffects();
 	void general();

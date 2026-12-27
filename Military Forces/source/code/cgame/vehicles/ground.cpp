@@ -145,9 +145,7 @@ void ClientEntity::groundVehicle( clientInfo_t *ci )
 		Exhaust::smoke( motion );
 		HeatShimmer::engine( motion );
 	}
-	
-	// draw plane
-	CGame::drawGV(&drawInfo);
+	DamageSmoke::follow( this->motionForFx( ci->vehicle, drawInfo.basicInfo ), this->currentState.generic1 );
 
 /*
 		AngleVectors( self->client->ps.vehicleAngles, forward, right, up );

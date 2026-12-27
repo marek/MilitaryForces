@@ -631,13 +631,13 @@ refEntity_t	    part[BP_HELO_MAX_PARTS];
 
 	// a helicopter with pilot seats in its model gets its crew drawn, like the planes
 	orientation_t seat;
-	if( refExport.LerpTag( &seat, veh->handle[BP_HELO_BODY], 0, 0, 1.0f, "tag_pilot1" ) )
+	if( !cg_drawBurntOut && refExport.LerpTag( &seat, veh->handle[BP_HELO_BODY], 0, 0, 1.0f, "tag_pilot1" ) )
 		CGame::planePilot( &part[BP_HELO_BODY], veh->handle[BP_HELO_BODY], drawInfo->basicInfo.vehicleIndex );
 
 	// rotors
 	for( i = BP_HELO_MAINROTOR; i <= BP_HELO_TAILROTOR; i++ ) {
 		part[i].hModel = veh->handle[i];
-		if( !part[i].hModel ) {
+		if( !part[i].hModel || cg_drawBurntOut ) {
 			continue;
 		}
 		VectorCopy( drawInfo->basicInfo.origin, part[i].lightingOrigin );

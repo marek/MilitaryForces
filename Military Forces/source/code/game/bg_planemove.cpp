@@ -6,6 +6,19 @@
 #include "../qcommon/qfiles.h"
 #include "bg_public.h"
 #include "bg_local.h"
+#include <algorithm>
+
+constexpr float TERRAIN_ROLL_SPEED = 40.0f;	// units per second, speed limit on open ground away from a runway
+constexpr float NOZZLE_TURN_LOSS = 0.8f;		// fraction of the turn rate lost with the nozzles straight down
+constexpr float WRECK_NOSE_DROP = 40.0f;	// degrees a second the nose of a fast wreck falls
+constexpr float WRECK_NOSE_DROP_MIN = 10.0f;	// and of the slowest one
+constexpr float WRECK_FAST = 600.0f;		// speed from which a wreck's nose falls at the full rate
+
+// degrees a second the nose of a shot down plane falls: a slow plane glides down in a longer arc
+static float wreckNoseDrop( float speed )
+{
+	return std::clamp( WRECK_NOSE_DROP * speed / WRECK_FAST, WRECK_NOSE_DROP_MIN, WRECK_NOSE_DROP );
+}
 
 
 
@@ -42,7 +55,7 @@ bool PlayerMove::gearInAirflow() const
 	return (availableVehicles[pm->vehicle].caps & HC_GEAR) && (pm->ps->ONOFF & OO_GEAR) && !(pm->ps->ONOFF & OO_LANDED);
 }
 
-// a toggle key acts once per press: once it has taken effect, holding it does nothing until it is released
+// true once for each key press, holding the key has no further effect
 bool PlayerMove::togglePressed( int button, int heldFlag )
 {
 	if( !(pm->cmd.buttons & button) ) {
@@ -365,7 +378,7 @@ void PlayerMove::planeMove( )
 
     if( dead ) {
 		if( pm->ps->vehicleAngles[PITCH] < 70 ) {
-			pm->ps->vehicleAngles[PITCH] += 40 * pml.frametime; // nose drops at 60 deg/sec
+			pm->ps->vehicleAngles[PITCH] += wreckNoseDrop( pm->ps->speed/10 ) * pml.frametime;
 		}
 		AngleVectors( pm->ps->vehicleAngles, pm->ps->velocity, nullptr, nullptr );
 		VectorScale( pm->ps->velocity, (float)pm->ps->speed/10, pm->ps->velocity );
@@ -384,6 +397,8 @@ void PlayerMove::planeMove( )
 
 	for( i = PITCH; i <= ROLL; i++ ) {
 	    turnspeed[i] = availableVehicles[pm->vehicle].turnspeed[i] * pml.frametime * ( gearInAirflow() ? GEAR_DOWN_TURN : 1.0f );
+		// no hard turns below flying speed
+		if( nozzleShare() > 0.0f ) turnspeed[i] *= 1.0f - NOZZLE_TURN_LOSS * nozzleShare();
 	}
 
 	// ground movement
@@ -591,7 +606,7 @@ void PlayerMove::planeMoveAdvanced( )
 
     if( dead ) {
 		if( pm->ps->vehicleAngles[PITCH] < 70 ) {
-			pm->ps->vehicleAngles[PITCH] += 40 * pml.frametime; // nose drops at 60 deg/sec
+			pm->ps->vehicleAngles[PITCH] += wreckNoseDrop( pm->ps->speed/10 ) * pml.frametime;
 		}
 		AngleVectors( pm->ps->vehicleAngles, pm->ps->velocity, nullptr, nullptr );
 		VectorScale( pm->ps->velocity, (float)pm->ps->speed/10, pm->ps->velocity );
@@ -610,6 +625,7 @@ void PlayerMove::planeMoveAdvanced( )
 
 	for( i = PITCH; i <= ROLL; i++ ) {
 	    turnspeed[i] = availableVehicles[pm->vehicle].turnspeed[i] * pml.frametime * ( gearInAirflow() ? GEAR_DOWN_TURN : 1.0f );
+		if( nozzleShare() > 0.0f ) turnspeed[i] *= 1.0f - NOZZLE_TURN_LOSS * nozzleShare();
 	}
 
 	// ground movement

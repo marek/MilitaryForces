@@ -25,6 +25,11 @@ inline constexpr float DEFAULT_GRAVITY = 800.0f;
 
 inline constexpr int GIB_HEALTH = -50;
 
+// Visible damage of a vehicle, 0 = none. Sent in generic1 for players, in objectives for empty vehicles
+inline constexpr int DAMAGE_SHOWN_MOST = 30;	// highest value
+inline constexpr float DAMAGE_SHOWS_BELOW = 0.66f;		// fraction of full health, damage is visible below it
+inline constexpr int DAMAGE_SHOWN_FLAMES = 17;			// from this value on the vehicle burns, that is below about 30 % of its health
+
 inline constexpr int MAX_ITEMS = 256;
 
 inline constexpr int RANK_TIED_FLAG = 0x4000;
@@ -570,6 +575,7 @@ public:
 	static void evaluateTrajectory( const trajectory_t *tr, int atTime, vec3_t result );
 	static void evaluateTrajectoryDelta( const trajectory_t *tr, int atTime, vec3_t result );
 	static void addPredictableEventToPlayerstate( int newEvent, int eventParm, playerState_t *ps );
+	static int damageShown( int health, int full );
 	static void playerStateToEntityState( playerState_t *ps, entityState_t *s, bool snap );
 	static void playerStateToEntityStateExtraPolate( playerState_t *ps, entityState_t *s, int time, bool snap );
 	static bool playerTouchesItem( playerState_t *ps, entityState_t *item, int atTime );

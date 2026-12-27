@@ -439,9 +439,12 @@ CGame::planePilot
 =============
 */
 int CGame::cg_drawTeam;
+bool CGame::cg_drawBurntOut;
 
 void CGame::addVehiclePart( refEntity_t *re )
 {
+	if( cg_drawBurntOut )
+		re->customShader = cgs.media.charredShader;
 	if( cg_drawTeam && !re->customSkin && !re->customShader ) 
 		re->customSkin = CGame::teamSkin( re->hModel, cg_drawTeam );
 	refExport.AddRefEntityToScene( re );

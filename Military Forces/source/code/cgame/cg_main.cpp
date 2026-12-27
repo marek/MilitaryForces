@@ -1063,7 +1063,6 @@ void CGame::registerGraphics( ) {
 
 	cgs.media.bulletFlashModel = refExport.RegisterModel( "models/weaphits/bullet.md3");
 	cgs.media.dishFlashModel = refExport.RegisterModel( "models/weaphits/boom01.md3");
-	cgs.media.casingModel = refExport.RegisterModel( "models/weapons/casing/casing.md3" );
 
 	memset( cg_items, 0, sizeof( cg_items ) );
 	memset( cg_weapons, 0, sizeof( cg_weapons ) );
@@ -1081,7 +1080,7 @@ void CGame::registerGraphics( ) {
 	// wall marks
 	cgs.media.bulletMarkShader = refExport.RegisterShader( "gfx/damage/bullet_mrk" );
 	cgs.media.burnMarkShader = refExport.RegisterShader( "gfx/damage/burn_med_mrk" );
-	cgs.media.charredShader = refExport.RegisterShader( "models/effects/charred" );
+	cgs.media.charredShader = refExport.RegisterShader( "effects/burnt_out" );
 
 	// default shadows (one per class of vehicle - remember that vehicles can specify their own shadows if perferred)
 	for( i = 0; i < MF_MAX_CATEGORIES; i ++ )

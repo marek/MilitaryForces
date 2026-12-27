@@ -713,7 +713,7 @@ void CGame::drawPlane(DrawInfo_Plane_t* drawInfo)
 	for( i = 1; i < BP_PLANE_MAX_PARTS; i++ ) 
 	{
 		part[i].hModel = veh->handle[i];
-		if( !part[i].hModel ) 
+		if( !part[i].hModel || ( cg_drawBurntOut && i == BP_PLANE_PROP ) ) 
 			continue;
 		VectorCopy( drawInfo->basicInfo.origin, part[i].lightingOrigin );
 		AxisCopy( axisDefault, part[i].axis );
@@ -746,7 +746,7 @@ void CGame::drawPlane(DrawInfo_Plane_t* drawInfo)
 		CGame::addVehiclePart( &part[i] );
 	}
 
-	// gun positions: each turns to where the crew aims, as far as its field goes, and flashes at its muzzles
+	// gun positions: each turns towards the aim, within its field of fire, and has its own muzzle flashes
 	if( veh->flags & VF_GUNSTATIONS )
 	{
 		const int count = std::min( static_cast<int>( VehicleData::gunStations( drawInfo->basicInfo.vehicleIndex ).size() ), MAX_VEHICLE_TURRETS );
@@ -794,7 +794,8 @@ void CGame::drawPlane(DrawInfo_Plane_t* drawInfo)
 		}
 	}
 	// pilot
-	CGame::planePilot( &part[BP_PLANE_BODY], veh->handle[BP_PLANE_BODY], drawInfo->basicInfo.vehicleIndex );
+	if( !cg_drawBurntOut )
+		CGame::planePilot( &part[BP_PLANE_BODY], veh->handle[BP_PLANE_BODY], drawInfo->basicInfo.vehicleIndex );
 	
 	// vwep
 	if( (veh->renderFlags & MFR_VWEP) && drawInfo->basicInfo.usedLoadout ) 

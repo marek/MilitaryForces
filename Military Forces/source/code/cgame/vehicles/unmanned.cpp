@@ -113,26 +113,6 @@ void ClientEntity::misc_Plane()
 	
 	// flags
 //	CG_PlaneFlags( this );
-
-	// smoke
-/*	if( this->currentState.generic1 && this->miscTime > cg.time ) {
-		LocalEntity	*smoke;
-		Vec3			up = {0, 0, 1};
-		Vec3			pos;
-		Vec3			forward;
-
-		AngleVectors( this->lerpAngles, forward, NULL, NULL );
-		pos = this->lerpOrigin + forward * ( availableVehicles[this->currentState.modelindex].mins[0] );
-
-		smoke = CGame::smokePuff( pos, up, 
-					  this->currentState.generic1, 
-					  0.5, 0.5, 0.5, 0.66f,
-					  100*this->currentState.generic1, 
-					  cg.time, 0,
-					  LEF_PUFF_DONT_SCALE, 
-					  cgs.media.smokePuffShader );	
-		this->miscTime = cg.time + 10;
-	}*/
 }
 
 

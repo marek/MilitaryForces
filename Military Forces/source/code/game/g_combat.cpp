@@ -43,14 +43,17 @@ void AddScore( GameEntity* ent, vec3_t origin, int score )
 ==================
 ExplodeVehicle
 
-Explode our vehicle
+Explode our vehicle. A wreck has already cooked off
 ==================
 */
-void ExplodeVehicle( GameEntity* self )
+void ExplodeVehicle( GameEntity* self, bool dies )
 {
 	// create the client vehicle explosion event
-	Game::addEvent( self, EV_VEHICLE_GIB, self->client_ && self->client_->vehicle_ >= 0 && !self->client_->wreck_ &&
+	Game::addEvent( self, EV_VEHICLE_GIB, dies && self->client_ && self->client_->vehicle_ >= 0 &&
 		(availableVehicles[self->client_->vehicle_].flags & VF_COOKOFF) ? 1 : 0, true );
+
+	// smoke is visible from far away
+	self->r.svFlags |= SVF_BROADCAST;
 
 	self->takedamage_ = false;
 	self->s.eType = ET_INVISIBLE;
@@ -335,6 +338,8 @@ void Game::damage( GameEntity *targ, GameEntity *inflictor, GameEntity* attacker
 		targ->health_ = targ->health_ - take;
 		if ( targ->client_ ) 
 			targ->client_->ps_.stats[STAT_HEALTH] = targ->health_;
+		else if( targ->s.eType == ET_MISC_VEHICLE )
+			targ->s.objectives = GameShared::damageShown( targ->health_, targ->fullHealth_ );
 			
 		if ( targ->health_ <= 0 )
 		{

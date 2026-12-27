@@ -679,7 +679,7 @@ int G_InvulnerabilityEffect( GameEntity *targ, vec3_t dir, vec3_t point, vec3_t 
 
 void VehicleDeathImpl( GameEntity *self, GameEntity *inflictor, GameEntity *attacker, int damage, int meansOfDeath );
 void TossVehicleFlags( GameEntity *self );
-void ExplodeVehicle( GameEntity *self );
+void ExplodeVehicle( GameEntity *self, bool dies = false );
 
 // MFQ3
 // g_plane.c
@@ -995,8 +995,6 @@ extern	vmCvar_t	g_blueteam;
 extern	vmCvar_t	g_smoothClients;
 extern	vmCvar_t	pmove_fixed;
 extern	vmCvar_t	pmove_msec;
-extern	vmCvar_t	g_enableDust;
-extern	vmCvar_t	g_enableBreath;
 extern	vmCvar_t	g_spectSpeed;
 
 // MFQ3

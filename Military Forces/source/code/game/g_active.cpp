@@ -323,7 +323,9 @@ static void NotSelectedThink( GameEntity *ent, usercmd_t *ucmd )
 //	VectorCopy( client->ps.origin, ent->s.origin );
 
 	Game::touchTriggers( ent );
-	GameHost::unlinkEntity( ent );
+	// wait until clients got the explosion
+	if( theLevel.time_ - ent->eventTime_ > EVENT_VALID_MSEC )
+		GameHost::unlinkEntity( ent );
 
 	client->oldbuttons_ = client->buttons_;
 	client->buttons_ = ucmd->buttons;
@@ -983,12 +985,7 @@ static void ClientThink_real( GameEntity *ent )
 	pm.ps->gunAngle = client->ps_.gunAngle;
 	pm.ps->turretAngle = client->ps_.turretAngle;
 
-	if( ent->health_ < 0 ) 
-		pm.ps->generic1 = 30;
-	else if( ent->health_ >= 0 && ent->health_ < 30 ) 
-		pm.ps->generic1 = 30 - ent->health_;
-	else 
-		pm.ps->generic1 = 0;
+	pm.ps->generic1 = GameShared::damageShown( ent->health_, client->pers_.maxHealth_ );
 
 	if( ent->rechargetime_ > theLevel.time_ ) 
 		pm.ps->pm_flags |= PMF_RECHARGING;

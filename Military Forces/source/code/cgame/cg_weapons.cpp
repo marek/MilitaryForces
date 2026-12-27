@@ -838,7 +838,7 @@ void CGame::genericExplosion( vec3_t origin, int type )
 	Vec3			up = {0, 0, 1};
 	Vec3			adjust = {0, 0, 0};
 	int				soundIdx = -1;
-	int				i, m, offset = 0;
+	int				i, offset = 0;
 	int				density = 0;
 	float			radiusModifier = 1.0f;
 	float			maxAdjust = 16;
@@ -876,9 +876,12 @@ void CGame::genericExplosion( vec3_t origin, int type )
 	// * EXPLOSION SPRITE *
 
 	// explosion effect for all types
+	constexpr float vehicleBlastLift = 34.0f, vehicleBlastSize = 0.8f;	// height above the ground in units (or the ground cuts the explosion off) / size
 	for( i = 0; i<density; i++ )
 	{
 		VectorCopy( origin, adjust );
+		if( type != EXPLODE_BUILDING )
+			adjust[2] += vehicleBlastLift;
 
 		// adjust origin
 		if( density > 1 )
@@ -895,12 +898,12 @@ void CGame::genericExplosion( vec3_t origin, int type )
 							   true );
 
 		// apply radius modifier
-		le->radius = radiusModifier;
+		le->radius = type == EXPLODE_BUILDING ? radiusModifier : vehicleBlastSize;
 
 		// adjust timing offset
 		offset += 250;
 
-	// MFQ3: disable dynamic lighting? (it makes MF looks much too quakey)
+	// no dynamic light, it does not fit the look of the game
 //	le->light = 300;
 	}
 
@@ -908,8 +911,7 @@ void CGame::genericExplosion( vec3_t origin, int type )
 
 	le->lightColor = Vec3( 1, 0.75, 0 );
 
-	// and also smoke for gib/building explosion
-	if( type > 0 )
+	if( type == EXPLODE_BUILDING )
 	{
 		LocalEntity * smoke = nullptr;
 
@@ -924,20 +926,8 @@ void CGame::genericExplosion( vec3_t origin, int type )
 				adjust[1] = origin[1] + (random()*maxAdjust)-(maxAdjust/2);
 			}
 
-			// if building, bigger smoke clouds
-			if( type == 2 )
-			{
-				// bigger clouds
-				m = i;
-			}
-			else
-			{
-				// all smoke is the same scale
-				m = 1;
-			}
-
 			// make smoke
-			smoke = CGame::smokePuff( adjust, up, 75 * m, 0.8f, 0.8f, 0.8f, 1.00f, (i * 2000), cg.time,
+			smoke = CGame::smokePuff( adjust, up, 75 * i, 0.8f, 0.8f, 0.8f, 1.00f, (i * 2000), cg.time,
 								  0, LEF_NONE, 
 								  cgs.media.smokePuffShader );
 		}
@@ -967,27 +957,5 @@ void CGame::genericExplosion( vec3_t origin, int type )
 		SoundSystem::startSound( adjust, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.planeDeath[ soundIdx ] );
 	}
 
-}
-
-/*
-=================
-CGame::vehicleHit
-=================
-*/
-void CGame::vehicleHit( vec3_t origin, int damage )
-{
-	Vec3			up = {0, 0, 1};
-	LocalEntity	*smoke = nullptr;
-
-	// make smoke
-	smoke = CGame::smokePuff( origin, up, 
-				  damage, 
-				  0.8f, 0.8f, 0.8f, 1.00f,
-				  1000, 
-				  cg.time, 0,
-				  LEF_NONE, 
-				  cgs.media.smokePuffShader );
-
-	smoke->leType = LE_MOVE_SCALE_FADE;
 }
 

@@ -906,6 +906,7 @@ void CGame::initConsoleCommands( ) {
 	ClientHost::addCgameCommand ("contact_tower");
 	ClientHost::addCgameCommand ("radar");
 	ClientHost::addCgameCommand ("dev_place");
+	ClientHost::addCgameCommand ("dev_hurt");
 	ClientHost::addCgameCommand ("unlock");
 
 }

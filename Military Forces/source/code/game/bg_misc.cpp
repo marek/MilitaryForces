@@ -564,6 +564,14 @@ void GameShared::addPredictableEventToPlayerstate( int newEvent, int eventParm, 
 	ps->eventSequence++;
 }
 
+int GameShared::damageShown( int health, int full )
+{
+	const float showsBelow = full * DAMAGE_SHOWS_BELOW;
+	if( showsBelow <= 0.0f || health >= showsBelow )
+		return 0;
+	return std::clamp( static_cast<int>( ceilf( DAMAGE_SHOWN_MOST * ( 1.0f - health / showsBelow ) ) ), 1, DAMAGE_SHOWN_MOST );
+}
+
 /*
 ========================
 GameShared::playerStateToEntityState

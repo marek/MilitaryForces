@@ -218,7 +218,7 @@ VehicleDeathImpl( GameEntity* self, GameEntity* inflictor, GameEntity* attacker,
 	if ( self->health_ <= GIB_HEALTH ) /* && !(contents & CONTENTS_NODROP) ) // never gib in a nodrop */
 	{
 		// create vehicle explosion
-		ExplodeVehicle( self );
+		ExplodeVehicle( self, true );
 
 		// create radius explosion damage
 		Game::radiusDamage( self->r.currentOrigin, self, 150, 150, self, MOD_VEHICLEEXPLOSION, CAT_ANY );
