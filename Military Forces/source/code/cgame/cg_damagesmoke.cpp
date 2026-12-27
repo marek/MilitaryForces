@@ -123,7 +123,7 @@ void DamageSmoke::follow( const VehicleMotion& motion, int damage )
 		return;
 	Trail& trail = trails[motion.entity];
 	const float seconds = ( cg.time - trail.time ) * 0.001f;
-	if( seconds == 0.0f )
+	if( seconds == 0.0f && !cg.drawingMFD )
 		return;
 	const Engine engine = engineOf( motion );
 	const Vec3 from = trail.last, way = engine.centre - from;
@@ -154,6 +154,8 @@ void DamageSmoke::follow( const VehicleMotion& motion, int damage )
 		fire.thinForOwner = cg.renderingThirdPerson ? flamesForPilot : thinInCockpit;
 		Burning::flames( fire );
 	}
+	if( seconds == 0.0f )		// second view of the same frame
+		return;
 	if( anew )
 	{
 		trail.due = 0.0f;

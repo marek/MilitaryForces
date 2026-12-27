@@ -774,6 +774,23 @@ void CGame::playBufferedSounds( ) {
 
 //=========================================================================
 
+// for the view in cg.refdef, also for the small camera on the instrument panel
+void CGame::addEffects() {
+	CGame::addMarks();
+	TrackMarks::addToScene();
+	Gibs::addToScene();
+	CGame::addLocalEntities();
+	SmokeVeil::clear();
+	MissileTrails::addToScene();
+	Wakes::addToScene();
+	WingtipLines::addToScene();
+	Wrecks::addToScene();
+	BombFire::addToScene();
+	Puffs::addToScene();
+	Ricochets::addToScene();
+	RunwayLights::addToScene();
+}
+
 // cg_fixedCamera "x y z pitch yaw"
 void CGame::placeFixedCamera() {
 	vec3_t	origin, angles;
@@ -848,20 +865,8 @@ void CGame::drawActiveFrame( int serverTime, stereoFrame_t stereoView, bool demo
 	if ( !cg.hyperspace ) {
 		CGame::addPacketEntities();			// adter calcViewValues, so predicted player state is correct
 		Casings::fromUnseen();
-		CGame::addMarks();
-		TrackMarks::addToScene();
-		Gibs::addToScene();
-		CGame::addLocalEntities();
-		SmokeVeil::clear();
-		MissileTrails::addToScene();
-		Wakes::addToScene();
-		WingtipLines::addToScene();
-		Wrecks::addToScene();
-		BombFire::addToScene();
-		Puffs::addToScene();
-		Ricochets::addToScene();
+		CGame::addEffects();
 		HeatShimmer::addToScene();
-		RunwayLights::addToScene();
 		Weather::addToScene();
 		MissionHud::addToScene();
 

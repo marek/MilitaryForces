@@ -1750,6 +1750,7 @@ public:
 	static void initVehicleFx( );
 	static LocalEntity *allocLocalEntity( );
 	static void addLocalEntities( );
+	static void addEffects();
 	static LocalEntity *smokePuff( const vec3_t p, const vec3_t vel, float radius, float r, float g, float b, float a, float duration, int startTime, int fadeInTime, leFlag_t leFlags, qhandle_t hShader );
 	static LocalEntity *makeExplosion( vec3_t origin, vec3_t dir, qhandle_t hModel, qhandle_t shader, int offset, int duration, bool isSprite );
 	static void processSnapshots( );

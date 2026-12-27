@@ -1255,8 +1255,10 @@ void CGame::hUD_Camera(int mfdnum, int vehicle) {
 
 	// ummm shall I really do this ???
 	CGame::addPacketEntities();
-	CGame::addMarks();
-	CGame::addLocalEntities();
+	const refdef_t mainView = cg.refdef;
+	cg.refdef = cg.HUDCamera;		// effects turn towards the view in cg.refdef
+	CGame::addEffects();
+	cg.refdef = mainView;
 
 	// render
 	refExport.RenderScene( &cg.HUDCamera );
