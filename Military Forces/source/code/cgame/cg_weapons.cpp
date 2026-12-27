@@ -6,109 +6,19 @@
 //
 // cg_weapons.c -- events and effects dealing with weapons
 #include "cg_local.h"
+#include "cg_casings.h"
+#include "cg_pickups.h"
+#include "cg_gunblast.h"
+#include "cg_bombfire.h"
+#include "cg_impacts.h"
+#include "cg_hullsway.h"
+#include "cg_heatshimmer.h"
+#include "cg_missiletrails.h"
+#include "cg_struck.h"
+#include <algorithm>
 
 
 
-
-/*
-==========================
-CGame::fFARTrail
-==========================
-*/
-void CGame::fFARTrail( ClientEntity * cent, const weaponInfo_t *wi )
-{
-	LocalEntity	* smoke;
-	Vec3			up, pos, smoke_pos, velocity;
-	int smoke_rad;
-	static int	seed = 0x92;
-	
-	up[0] = 5 * Q_random(&seed);
-	up[1] = 5 * Q_random(&seed);
-	up[2] = (5 - 1) * Q_random(&seed) + 1;
-
-	pos = cent->lerpOrigin;
-
-	// draw smoke slightly behind the entitiy position (using -velocity of the entity)
-	VectorCopy( cent->currentState.pos.trDelta, velocity );
-	VectorNormalize( velocity );
-
-	// calc adjusted position
-	velocity = velocity * ( -24.0f );		// -24.0f is just an arbitary distance which works OK with all current rocket models
-	pos = pos + velocity;
-
-	smoke_pos = pos;
-
-	smoke_pos[0] += + Q_random( &seed ) * 2;
-	smoke_pos[1] += + Q_random( &seed ) * 2;
-	smoke_pos[2] += + Q_random( &seed ) * 2;
-	smoke_rad = 1 + Q_random( &seed ) * 3;
-
-	smoke = CGame::smokePuff( smoke_pos, up, 
-						  smoke_rad, 
-						  1.0f, 1.0f, 1.0f, 1.0f,
-						  10500, 
-						  cg.time, 3000,
-						  LEF_PUFF_DONT_SCALE, 
-						  cgs.media.missilePuffShader );
-}
-
-
-/*
-==========================
-CGame::missileTrail
-==========================
-*/
-void CGame::missileTrail( ClientEntity * cent, const weaponInfo_t *wi )
-{
-	LocalEntity	* smoke;
-	Vec3			up, pos, smoke_pos, velocity;
-	int smoke_rad;
-	static float smoke_rot = 0;
-	static int	seed = 0x92;
-	
-	up[0] = 5 * Q_random(&seed);
-	up[1] = 5 * Q_random(&seed);
-	up[2] = (5 - 1) * Q_random(&seed) + 1;
-
-	pos = cent->lerpOrigin;
-	
-	// draw smoke slightly behind the entitiy position (using -velocity of the entity)
-	VectorCopy( cent->currentState.pos.trDelta, velocity );
-	VectorNormalize( velocity );
-
-	// calc adjusted position
-	velocity = velocity * ( -24.0f );		// -24.0f is just an arbitary distance which works OK with all current rocket models
-	pos = pos + velocity;
-
-	// draw trail
-/*	smoke = CGame::smokePuff( pos, up, 
-						  4, 
-						  0.8f, 0.8f, 0.8f, 0.33f,
-						  400, 
-						  cg.time, 0,
-						  LEF_PUFF_DONT_SCALE, 
-						  cgs.media.smokePuffShader );	*/
-
-	smoke_pos = pos;
-	if(smoke_rot > 360)
-	{
-		smoke_rot = 0;
-	}
-
-	smoke_pos[0] += sin(smoke_rot) * 5 + Q_random( &seed ) * 5;
-	smoke_pos[1] += sin(smoke_rot) * 5 + Q_random( &seed ) * 5;
-	smoke_pos[2] += cos(smoke_rot) * 5 + Q_random( &seed ) * 5;
-	smoke_rot += 1;
-	smoke_rad = 4 + Q_random( &seed ) * 5;
-
-	smoke = CGame::smokePuff( smoke_pos, up, 
-						  smoke_rad, 
-						  1.0f, 1.0f, 1.0f, 1.0f,
-						  10500, 
-						  cg.time, 3000,
-						  LEF_PUFF_DONT_SCALE, 
-						  cgs.media.missilePuffShader );
-}
 
 /*
 ==========================
@@ -229,23 +139,20 @@ void CGame::registerWeapons() {
 			// find out which model to use
 			weaponInfo->missileModel = refExport.RegisterModel( availableWeapons[i].modelName );
 			
-			// MFQ3: New sound
 			weaponInfo->missileSound = SoundSystem::registerSound( "sound/weapons/rocket/rocketFly1.wav", false );
 			if( !weaponInfo->missileSound )
 			{
-				// MFQ3: old quake3 sound (backup)
+				// fallback if the file is missing
 				weaponInfo->missileSound = SoundSystem::registerSound( "sound/weapons/rocket/rockfly.wav", false );
 			}
 
 			// FFAR trail with no dynamic lighting
-			weaponInfo->missileTrailFunc = CGame::fFARTrail;
-			//weaponInfo->missileTrailFunc = CGame::missileTrail2;
+			weaponInfo->missileTrailFunc = MissileTrails::follow;
 			weaponInfo->missileDlight = 0;
 			
 			MAKERGB( weaponInfo->missileDlightColor, 1, 0.75f, 0 );
 			//MAKERGB( weaponInfo->flashDlightColor, 1, 0.75f, 0 );
 
-			// MFQ3: New sound
 			weaponInfo->flashSound[0] = SoundSystem::registerSound( "sound/weapons/rocket/rocketFire1.wav", false );
 
 			break;
@@ -255,18 +162,16 @@ void CGame::registerWeapons() {
 			// find out which model to use
 			weaponInfo->missileModel = refExport.RegisterModel( availableWeapons[i].modelName );
 			
-			// MFQ3: New sound
 			weaponInfo->missileSound = SoundSystem::registerSound( "sound/weapons/rocket/rocketFly1.wav", false );
 
 
 			// FFAR trail with no dynamic lighting
-			weaponInfo->missileTrailFunc = CGame::missileTrail2;
+			weaponInfo->missileTrailFunc = MissileTrails::follow;
 			weaponInfo->missileDlight = 0;
 			
 			MAKERGB( weaponInfo->missileDlightColor, 1, 0.75f, 0 );
 			//MAKERGB( weaponInfo->flashDlightColor, 1, 0.75f, 0 );
 
-			// MFQ3: New sound
 			weaponInfo->flashSound[0] = SoundSystem::registerSound( "sound/weapons/rocket/rocketFire1.wav", false );
 
 			break;
@@ -282,20 +187,19 @@ void CGame::registerWeapons() {
 		case WT_MACHINEGUN:
 			// MAKERGB( weaponInfo->flashDlightColor, 1, 1, 0 );
 
-			// MFQ3: New sounds
 			switch( i )
 			{
 			case WI_MG_2XCAL303:
 			case WI_MG_2XCAL312:
 			case WI_MG_8XCAL50:
 			case WI_MG_6XCAL50:
-				// olden sound
+				// old machine guns
 				weaponInfo->flashSound[0] = SoundSystem::registerSound( "sound/weapons/machinegun/machineGun2.wav", false );
 				break;
 
 			case WI_MG_12_7MM:
 			case WI_MG_14_5MM:
-				// modern sound (noisey)
+				// modern machine guns
 				weaponInfo->flashSound[0] = SoundSystem::registerSound( "sound/weapons/machinegun/machineGun3.wav", false );
 				break;
 
@@ -378,7 +282,7 @@ void CGame::registerWeapons() {
 						weaponInfo->missileModel = refExport.RegisterModel( availableWeapons[i].modelName );
 						weaponInfo->missileSound = SoundSystem::registerSound( "sound/weapons/rocket/rockfly.wav", false );
 						weaponInfo->flashSound[0] = SoundSystem::registerSound( "sound/weapons/rocket/rocklf1a.wav", false );
-						weaponInfo->missileTrailFunc = CGame::missileTrail;
+						weaponInfo->missileTrailFunc = MissileTrails::follow;
 			//		}
 			//		break;
 			//}
@@ -521,78 +425,6 @@ WEAPON EVENTS
 ===================================================================================================
 */
 
-// one spent casing thrown clear of a gun: it keeps the vehicle's speed, tumbles and falls
-static void launchCasing( const Vec3& origin, const Vec3& velocity )
-{
-	LocalEntity* le = CGame::allocLocalEntity();
-	refEntity_t* re = &le->refEntity;
-	le->leType = LE_FRAGMENT;
-	le->startTime = cg.time;
-	le->endTime = le->startTime + cg_casingTime.integer * 1000;
-	VectorCopy( origin, re->origin );
-	AxisCopy( axisDefault, re->axis );
-	re->hModel = cgs.media.casingModel;
-	le->pos.trType = TR_GRAVITY;
-	VectorCopy( origin, le->pos.trBase );
-	VectorCopy( velocity, le->pos.trDelta );
-	le->pos.trTime = cg.time;
-	le->angles.trType = TR_LINEAR;
-	le->angles.trTime = cg.time;
-	VectorSet( le->angles.trBase, random() * 360.0f, random() * 360.0f, random() * 360.0f );
-	VectorSet( le->angles.trDelta, crandom() * 600.0f, crandom() * 600.0f, crandom() * 300.0f );
-	le->leFlags = LEF_TUMBLE;
-	le->bounceFactor = 0.3f;
-	le->leBounceSoundType = LEBS_BRASS;
-	le->leMarkType = LEMT_NONE;
-}
-
-// casings leave each gun that fired: the Huey's door guns that bear, a bomber's turrets, or the vehicle's gun
-void ClientEntity::ejectCasings( bool main, int weaponIndex )
-{
-	// how fast a casing is thrown sideways and upwards
-	constexpr float throwSide = 45.0f, throwUp = 25.0f;
-
-	const int clientNum = this->currentState.clientNum;
-	if( cg_casingTime.integer <= 0 || !cgs.media.casingModel || clientNum < 0 || clientNum >= MAX_CLIENTS )
-		return;
-	const int vehicle = cgs.clientinfo[clientNum].vehicle;
-	if( vehicle < 0 || vehicle >= bg_numberOfVehicles )
-		return;
-	const completeVehicleData_t& veh = availableVehicles[vehicle];
-
-	Vec3 forward, right, up, base, speed;
-	AngleVectors( this->lerpAngles, forward, right, up );
-	VectorCopy( this->lerpOrigin, base );
-	VectorCopy( this->currentState.pos.trDelta, speed );
-
-	const auto launch = [&]( float f, float r, float u, float side ) {
-		const Vec3 origin = base + forward * f + right * r + up * u;
-		const Vec3 velocity = speed + right * ( side * throwSide * ( 0.7f + random() * 0.6f ) ) + up * ( throwUp * ( 0.5f + random() ) ) + forward * ( crandom() * 10.0f );
-		launchCasing( origin, velocity );
-	};
-
-	if( main && (veh.flags & VF_DOORGUNS) && availableWeapons[weaponIndex].turret )
-	{
-		float aim = this->lerpAngles2[ROLL];
-		if( aim > 180 ) aim -= 360;
-		if( doorGunBears( false, aim ) ) launch( DOORGUN_FORWARD, DOORGUN_SIDE, DOORGUN_UP, 1.0f );
-		if( doorGunBears( true, aim ) ) launch( DOORGUN_FORWARD, -DOORGUN_SIDE, DOORGUN_UP, -1.0f );
-		return;
-	}
-	if( !main && (veh.flags & VF_GUNSTATIONS) )
-	{
-		const unsigned bearing = static_cast<unsigned>( this->stationsFired );
-		unsigned bit = 1;
-		for( const GunStation& station : VehicleData::gunStations( vehicle ) )
-		{
-			if( bearing & bit ) launch( station.forward, station.right, station.up, crandom() > 0 ? 1.0f : -1.0f );
-			bit <<= 1;
-		}
-		return;
-	}
-	launch( veh.gunoffset[0], veh.gunoffset[1], veh.gunoffset[2], veh.gunoffset[1] < 0 ? -1.0f : 1.0f );
-}
-
 /*
 ================
 CG_FireWeapon
@@ -630,7 +462,8 @@ void ClientEntity::fireMachinegun( bool main )
 	// append the flash to the weapon model
 	this->muzzleFlashTime = cg.time;
 
-	this->ejectCasings( main, this->muzzleFlashWeapon );
+	Casings::fired( *this, main, this->muzzleFlashWeapon );
+	Impacts::fired( this->muzzleFlashWeapon, this->lerpOrigin );
 
 	// play a sound
 
@@ -689,6 +522,19 @@ void ClientEntity::fireWeapon() {
 	}
 	weap = &cg_weapons[ent->weaponIndex];
 
+	if( availableWeapons[ent->weaponIndex].type == WT_BALLISTICGUN )
+	{
+		const int vehicle = this->loadoutVehicle();
+		const bool known = vehicle >= 0 && vehicle < bg_numberOfVehicles;
+		GunBlast::fired( ent->number, this->lerpOrigin, known ? HullSway::driving( *ent, vehicle ) : 0.0f );
+		if( cg_gunBlast.integer )
+		{
+			if( known )
+				HullSway::kick( *ent, vehicle, this->lerpAngles2[ROLL], this->lerpAngles2[PITCH] );
+			this->muzzleFlashWeapon = ent->weaponIndex;
+			this->muzzleFlashTime = cg.time;
+		}
+	}
 
 	// play a sound
 	for ( c = 0 ; c < 4 ; c++ ) {
@@ -715,7 +561,7 @@ CGame::missileHitWall
 Caused by an EV_MISSILE_MISS event, or directly by local bullet tracing
 =================
 */
-void CGame::missileHitWall( int weaponIndex, int clientNum, vec3_t origin, vec3_t dir, impactSound_t soundType ) {
+void CGame::missileHitWall( int weaponIndex, int clientNum, vec3_t origin, vec3_t dir, impactSound_t soundType, const Struck& struck ) {
 	qhandle_t		mod;
 	qhandle_t		mark;
 	qhandle_t		shader;
@@ -809,8 +655,12 @@ void CGame::missileHitWall( int weaponIndex, int clientNum, vec3_t origin, vec3_
 	case WI_MG_20MM:
 	case WI_MG_2X20MM:
 	case WI_MGT_7_62MM:
-	case WI_MGT_2X30MM:
+	case WI_MG_30MM:
 	case WI_MGT_12_7MM:
+	case WI_MGT_20MM:
+	case WI_MGT_2X30MM:
+	case WI_MGT_YAKB:
+	case WI_GUNPOD_23MM:
 		mod = cgs.media.bulletFlashModel;
 		shader = cgs.media.bulletExplosionShader;
 		mark = cgs.media.bulletMarkShader;
@@ -865,6 +715,21 @@ void CGame::missileHitWall( int weaponIndex, int clientNum, vec3_t origin, vec3_
 		break;
 	}
 
+	if( struck.what != Struck::What::NOTHING )
+	{
+		constexpr float fireOfBurst = 0.020f;	// size of the fire per metre of the explosion's height
+		constexpr int fireTime = 300;			// duration in msec
+		if( struck.what == Struck::What::WATER || !isSprite )
+			mod = 0;
+		else if( isSprite && struck.what == Struck::What::GROUND )
+		{
+			radius = availableWeapons[weaponIndex].burst * fireOfBurst;
+			duration = fireTime;
+		}
+		if( BombFire::light( weaponIndex, struck ) )
+			mod = 0;
+	}
+
 	//
 	// explosion sound fx
 	//
@@ -873,7 +738,7 @@ void CGame::missileHitWall( int weaponIndex, int clientNum, vec3_t origin, vec3_
 		SoundSystem::startSound( origin, ENTITYNUM_WORLD, CHAN_AUTO, sfx );
 	}
 
-	// MFQ3: disable dynamic lighting? (it makes MF looks much too quakey)
+	// no dynamic light, it does not fit the look of the game
 	light = 0;
 
 	//
@@ -893,6 +758,17 @@ void CGame::missileHitWall( int weaponIndex, int clientNum, vec3_t origin, vec3_
 
 		// create radius override
 		le->radius = radius;
+
+		// move the fire up, or the ground cuts it off
+		if( isSprite && struck.what == Struck::What::GROUND )
+		{
+			constexpr float unitsPerMetre = 4.35f, fireStart = 0.13f, fireEnd = 0.29f;	// height of the fire at its start / end, as fractions of the explosion's height
+			const Vec3 height = struck.thrown * ( availableWeapons[weaponIndex].burst * unitsPerMetre );
+			const Vec3 fire = Vec3( origin ) + height * fireStart;
+			const Vec3 climb = height * ( ( fireEnd - fireStart ) / ( duration * 0.001f ) );
+			fire.copyTo( le->refEntity.origin );
+			climb.copyTo( le->pos.trDelta );
+		}
 	}
 
 	//

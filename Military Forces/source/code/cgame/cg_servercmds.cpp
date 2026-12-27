@@ -429,6 +429,9 @@ void CGame::mapRestart( ) {
 	}
 
 	CGame::initLocalEntities();
+	MissileTrails::clear();
+	CGame::initVehicleFx();
+	Wind::clear();
 	CGame::initMarkPolys();
 	TrackMarks::clear();
 	Gibs::clear();

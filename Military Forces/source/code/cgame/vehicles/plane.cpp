@@ -891,7 +891,7 @@ void CGame::drawPlane(DrawInfo_Plane_t* drawInfo)
 		// gun positions flash at their own muzzles, drawn with the turrets
 		if( !(veh->flags & VF_GUNSTATIONS) )
 			CGame::vehicleMuzzleFlash( drawInfo->basicInfo.flashWeaponIndex, &part[BP_PLANE_BODY], 
-							   veh->handle[BP_PLANE_BODY], drawInfo->basicInfo.vehicleIndex );
+							   veh->handle[BP_PLANE_BODY], drawInfo->basicInfo.vehicleIndex, drawInfo->basicInfo.entityNum );
 	}
 	
 }

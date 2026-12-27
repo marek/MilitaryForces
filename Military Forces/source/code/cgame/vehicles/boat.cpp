@@ -607,6 +607,6 @@ void CGame::drawBoat(DrawInfo_Boat_t* drawInfo)
 	// muzzleflash
 	if( drawInfo->basicInfo.drawMuzzleFlash ) {
 		CGame::vehicleMuzzleFlash( drawInfo->basicInfo.flashWeaponIndex, &part[BP_BOAT_GUNBARREL], 
-							   veh->handle[BP_BOAT_GUNBARREL], drawInfo->basicInfo.vehicleIndex );
+							   veh->handle[BP_BOAT_GUNBARREL], drawInfo->basicInfo.vehicleIndex, drawInfo->basicInfo.entityNum );
 	}
 }

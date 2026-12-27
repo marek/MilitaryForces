@@ -7,6 +7,8 @@
 // cg_ents.c -- present snapshot entities, happens every single frame
 
 #include "cg_local.h"
+#include "cg_impacts.h"
+#include "cg_pickups.h"
 
 
 void CGame::hangFromCanopy( float yaw, vec3_t axis[3], float share ) {
@@ -281,31 +283,6 @@ void ClientEntity::item() {
 
 	// add to refresh list
 	refExport.AddRefEntityToScene(&ent);
-
-	// accompanying rings / spheres for powerups
-	if ( !cg_simpleItems.integer ) 
-	{
-		Vec3 spinAngles;
-
-		spinAngles = Vec3();
-
-		if ( item->giType == IT_HEALTH )
-		{
-			if ( ( ent.hModel = cg_items[es->modelindex].models[1] ) != 0 )
-			{
-				AnglesToAxis( spinAngles, ent.axis );
-				
-				// scale up if respawning
-				if ( frac != 1.0 ) {
-					VectorScale( ent.axis[0], frac, ent.axis[0] );
-					VectorScale( ent.axis[1], frac, ent.axis[1] );
-					VectorScale( ent.axis[2], frac, ent.axis[2] );
-					ent.nonNormalizedAxes = true;
-				}
-				refExport.AddRefEntityToScene( &ent );
-			}
-		}
-	}
 }
 
 //============================================================================
@@ -316,6 +293,9 @@ CG_Missile
 ===============
 */
 void ClientEntity::missile() {
+	// The flame of the missile models grows from nothing in frame 0 to several missile lengths in frame 1.
+	// For a missile with a smoke trail only this fraction of the growth is shown
+	constexpr float FLAME_LENGTH = 0.25f;
 	refEntity_t			ent;
 	entityState_t		*s1;
 	const weaponInfo_t		*weapon;
@@ -861,9 +841,11 @@ void ClientEntity::addCEntity() {
 		this->item();
 		break;
 	case ET_MISSILE:
+		Impacts::follow( this->currentState, this->lerpOrigin );
 		this->missile();
 		break;
 	case ET_BULLET:
+		Impacts::follow( this->currentState, this->lerpOrigin );
 		if( !(this->currentState.generic1 % cg.tracernum) ) {
 			this->bullet_Tracer();
 		}

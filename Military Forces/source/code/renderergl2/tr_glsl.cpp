@@ -36,6 +36,8 @@ extern const char *fallbackShader_down4x_vp;
 extern const char *fallbackShader_down4x_fp;
 extern const char *fallbackShader_fogpass_vp;
 extern const char *fallbackShader_fogpass_fp;
+extern const char *fallbackShader_fire_fp;
+extern const char *fallbackShader_fuel_fp;
 extern const char *fallbackShader_generic_vp;
 extern const char *fallbackShader_generic_fp;
 extern const char *fallbackShader_lightall_vp;
@@ -1071,6 +1073,34 @@ void GLSL_InitGPUShaders()
 	}
 
 
+	for (i = 0; i < 2; i++)
+	{
+		if (!tr.fireShader[i].initGPUShader( "fire", ATTR_POSITION | ATTR_TEXCOORD | ATTR_NORMAL | ATTR_COLOR, true, i ? "#define USE_FOG\n" : "", true, fallbackShader_generic_vp, fallbackShader_fire_fp ))
+		{
+			ri.Error(ERR_FATAL, "Could not load fire shader!");
+		}
+
+		tr.fireShader[i].initUniforms();
+		tr.fireShader[i].setUniformInt( UNIFORM_DIFFUSEMAP, TB_DIFFUSEMAP );
+		tr.fireShader[i].setUniformInt( UNIFORM_LIGHTMAP, TB_LIGHTMAP );
+		tr.fireShader[i].finishGPUShader();
+
+		numEtcShaders++;
+
+		if (!tr.fuelShader[i].initGPUShader( "fuel", ATTR_POSITION | ATTR_TEXCOORD | ATTR_NORMAL | ATTR_COLOR, true, i ? "#define USE_FOG\n" : "", true, fallbackShader_generic_vp, fallbackShader_fuel_fp ))
+		{
+			ri.Error(ERR_FATAL, "Could not load fuel shader!");
+		}
+
+		tr.fuelShader[i].initUniforms();
+		tr.fuelShader[i].setUniformInt( UNIFORM_DIFFUSEMAP, TB_DIFFUSEMAP );
+		tr.fuelShader[i].setUniformInt( UNIFORM_LIGHTMAP, TB_LIGHTMAP );
+		tr.fuelShader[i].setUniformInt( UNIFORM_NORMALMAP, TB_NORMALMAP );
+		tr.fuelShader[i].finishGPUShader();
+
+		numEtcShaders++;
+	}
+
 	attribs = ATTR_POSITION | ATTR_TEXCOORD;
 
 	if (!tr.textureColorShader.initGPUShader( "texturecolor", attribs, true, extradefines, true, fallbackShader_texturecolor_vp, fallbackShader_texturecolor_fp ))
@@ -1620,6 +1650,12 @@ void GLSL_ShutdownGPUShaders()
 	for ( i = 0; i < GENERICDEF_COUNT; i++)
 		tr.genericShader[i].deleteGPUShader();
 
+	for ( ShaderProgram& program : tr.fireShader )
+		program.deleteGPUShader();
+
+	for ( ShaderProgram& program : tr.fuelShader )
+		program.deleteGPUShader();
+
 	tr.textureColorShader.deleteGPUShader();
 
 	for ( i = 0; i < FOGDEF_COUNT; i++)
@@ -1671,6 +1707,11 @@ ShaderProgram *GLSL_GetGenericShaderProgram(int stage)
 {
 	shaderStage_t *pStage = tess.xstages[stage];
 	int shaderAttribs = 0;
+
+	if (pStage->fire)
+		return &tr.fireShader[tess.fogNum && pStage->adjustColorsForFog];
+	if (pStage->fuel)
+		return &tr.fuelShader[tess.fogNum && pStage->adjustColorsForFog];
 
 	if (tess.fogNum && pStage->adjustColorsForFog)
 	{

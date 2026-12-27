@@ -1,4 +1,8 @@
 #include "../cg_local.h"
+#include "../cg_gunblast.h"
+#include "../cg_hullsway.h"
+#include "../cg_trackmarks.h"
+#include "../cg_heatshimmer.h"
 #include <algorithm>
 
 /*
@@ -84,47 +88,9 @@ void ClientEntity::groundVehicle( clientInfo_t *ci )
 
     // get the rotation information
     this->vehicleLerpAngles();
-	// The body sways on its springs with what the vehicle is doing: the nose lifts as it pulls away and dips as it
-	// brakes (the other way round in reverse), and it leans out of a turn. A light car shows it, a tank hardly. It
-	// is drawn only: where the vehicle is and what it hits do not change
-	{
-		constexpr float pitchPerSpeed = 0.02f, rollPerTurn = 0.00022f, most = 3.0f, easing = 6.0f;
-		struct Sway { float speed, yaw, pitch, roll; int time; };
-		static Sway swaying[MAX_GENTITIES];
-		const int number = this->currentState.number;
-		const completeVehicleData_t& swayVeh = availableVehicles[ci->vehicle];
-		if( number >= 0 && number < MAX_GENTITIES )
-		{
-			Sway& sway = swaying[number];
-			vec3_t ahead;
-			AngleVectors( this->lerpAngles, ahead, nullptr, nullptr );
-			const float along = DotProduct( this->currentState.pos.trDelta, ahead );
-			const float seconds = ( cg.time - sway.time ) * 0.001f;
-			float wantPitch = 0, wantRoll = 0;
-			if( seconds > 0.001f && seconds < 0.25f )
-			{
-				// a heavy vehicle sways less: a tank a fifth of what a buggy does
-				const float weight = swayVeh.mass > 0 ? swayVeh.mass : 20.0f;
-				const float light = 1.0f / ( 1.0f + weight * 0.2f );
-				const float gaining = ( along - sway.speed ) / seconds;
-				const float turning = AngleSubtract( this->lerpAngles[YAW], sway.yaw ) / seconds;
-				// gaining speed forwards lifts the nose, which is pitch going down
-				wantPitch = std::clamp( -gaining * pitchPerSpeed * light * 6.0f, -most, most );
-				// turning left (yaw rising) leans the body to the right, which is roll going up
-				wantRoll = std::clamp( turning * along * rollPerTurn * light * 6.0f, -most, most );
-			}
-			const float share = seconds > 0 ? std::min( 1.0f, seconds * easing ) : 0.0f;
-			sway.pitch += ( wantPitch - sway.pitch ) * share;
-			sway.roll += ( wantRoll - sway.roll ) * share;
-			sway.speed = along;
-			sway.yaw = this->lerpAngles[YAW];
-			sway.time = cg.time;
-			if( (swayVeh.cat & CAT_GROUND) && !(this->currentState.ONOFF & OO_LANDED) )
-				sway.pitch = sway.roll = 0;		// in the air there is nothing to sway against
-			this->lerpAngles[PITCH] += sway.pitch;
-			this->lerpAngles[ROLL] += sway.roll;
-		}
-	}
+	vec3_t level[3];
+	AnglesToAxis( this->lerpAngles, level );
+	HullSway::follow( this->currentState, ci->vehicle, this->lerpAngles );
     AnglesToAxis( this->lerpAngles, drawInfo.basicInfo.axis );
 
 	// position and orientation
@@ -315,9 +281,9 @@ void ClientEntity::groundVehicle( clientInfo_t *ci )
 
 			CGame::addReticleEntityToScene( &reticlelock, nullptr );
 		}
-		// Once a missile has its lock its marks sit on the target and no longer follow the view, so the gun gets
-		// its own reticle to be aimed with. Before the lock the missile's mark is where the view points, and a
-		// second one on top of it would say nothing
+		// A missile's marks sit on the target once it is locked, so the gun gets its own reticle for aiming.
+		// Before the lock the missile's mark is already where the view points, and a second reticle there
+		// would be useless
 		const bool tracking = ( ps->stats[STAT_LOCKINFO] & LI_TRACKING ) != 0;
 		const bool locked = ( ps->stats[STAT_LOCKINFO] & LI_LOCKING ) != 0;
 		if( !tracking || ( locked && availableVehicles[ci->vehicle].weapons[WP_MACHINEGUN] ) )
@@ -551,7 +517,6 @@ void CGame::cacheGroundVehicle(int index)
 
 	Com_sprintf( basename, sizeof(basename), "models/vehicles/ground/%s/%s", availableVehicles[index].modelName,
 			availableVehicles[index].modelName );
-// changed mg
 	for( i = 0; i < BP_GV_MAX_PARTS; i++ ) {
 		switch(i) {
 		case BP_GV_BODY:
@@ -671,6 +636,7 @@ void CGame::drawGV(DrawInfo_GV_t* drawInfo)
 		AxisCopy( axisDefault, part[BP_GV_GUNBARREL].axis );
 		RotateAroundPitch( part[BP_GV_GUNBARREL].axis, drawInfo->gunAngle );
 		CGame::positionRotatedEntityOnTag( &part[BP_GV_GUNBARREL], &part[BP_GV_TURRET], veh->handle[BP_GV_TURRET], gv_tags[BP_GV_GUNBARREL] );
+		VectorMA( part[BP_GV_GUNBARREL].origin, -drawInfo->gunBack, part[BP_GV_GUNBARREL].axis[0], part[BP_GV_GUNBARREL].origin );
 		part[BP_GV_GUNBARREL].shadowPlane = shadowPlane;
 	    part[BP_GV_GUNBARREL].renderfx = renderfx;
 	    VectorCopy (part[BP_GV_GUNBARREL].origin, part[BP_GV_GUNBARREL].oldorigin);
@@ -762,6 +728,6 @@ void CGame::drawGV(DrawInfo_GV_t* drawInfo)
 	// muzzleflash
 	if( drawInfo->basicInfo.drawMuzzleFlash ) {
 		CGame::vehicleMuzzleFlash( drawInfo->basicInfo.flashWeaponIndex, &part[BP_GV_GUNBARREL], 
-							   veh->handle[BP_GV_GUNBARREL], drawInfo->basicInfo.vehicleIndex );
+							   veh->handle[BP_GV_GUNBARREL], drawInfo->basicInfo.vehicleIndex, drawInfo->basicInfo.entityNum );
 	}
 }

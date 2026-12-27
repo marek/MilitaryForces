@@ -821,10 +821,13 @@ void CGame::drawActiveFrame( int serverTime, stereoFrame_t stereoView, bool demo
 
 	// build cg.refdef
 	inwater = CGame::calcViewValues();
+	GunBlast::shake( cg.refdef );
+	CGame::placeFixedCamera();
 
 	// build the render lists
 	if ( !cg.hyperspace ) {
 		CGame::addPacketEntities();			// adter calcViewValues, so predicted player state is correct
+		Casings::fromUnseen();
 		CGame::addMarks();
 		TrackMarks::addToScene();
 		Gibs::addToScene();

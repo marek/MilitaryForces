@@ -1619,6 +1619,8 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 		{
 			R_BindAnimatedImageToTMU( &pStage->bundle[0], 0 );
 			R_BindAnimatedImageToTMU( &pStage->bundle[1], 1 );
+			if ( pStage->fuel )
+				R_BindAnimatedImageToTMU( &pStage->bundle[TB_NORMALMAP], TB_NORMALMAP );
 		}
 		else 
 		{

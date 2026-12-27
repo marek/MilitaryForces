@@ -743,6 +743,38 @@ static bool ParseStage( shaderStage_t *stage, char **text )
 			}
 		}
 		//
+		// fireMap <name>
+		//
+		else if ( !Q_stricmp( token, "fireMap" ) )
+		{
+			token = COM_ParseExt( text, false );
+			stage->bundle[TB_LIGHTMAP].image[0] = R_FindImageFile( token, IMGTYPE_COLORALPHA, static_cast<imgFlags_t>( IMGFLAG_MIPMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NOLIGHTSCALE ) );
+			if ( !stage->bundle[TB_LIGHTMAP].image[0] )
+			{
+				ri.Printf( PRINT_WARNING, "MISSING image %s (named by shader %s)\n", token, shader.name );
+				return false;
+			}
+			stage->fire = true;
+		}
+		//
+		// fuelMap <ball> <flames>
+		//
+		else if ( !Q_stricmp( token, "fuelMap" ) )
+		{
+			for ( const int bundle : { TB_LIGHTMAP, TB_NORMALMAP } )
+			{
+				token = COM_ParseExt( text, false );
+				// not a normal map, but this compression keeps the channels separate
+				stage->bundle[bundle].image[0] = R_FindImageFile( token, IMGTYPE_NORMAL, static_cast<imgFlags_t>( IMGFLAG_MIPMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NOLIGHTSCALE ) );
+				if ( !stage->bundle[bundle].image[0] )
+				{
+					ri.Printf( PRINT_WARNING, "MISSING image %s (named by shader %s)\n", token, shader.name );
+					return false;
+				}
+			}
+			stage->fuel = true;
+		}
+		//
 		// animMap <frequency> <image1> .... <imageN>
 		//
 		else if ( !Q_stricmp( token, "animMap" ) )
@@ -2855,95 +2887,6 @@ static shader_t *GeneratePermanentShader( ) {
 
 /*
 =================
-VertexLightingCollapse
-
-If vertex lighting is enabled, only render a single
-pass, trying to guess which is the correct one to best approximate
-what it is supposed to look like.
-=================
-*/
-static void VertexLightingCollapse( ) {
-	int		stage;
-	shaderStage_t	*bestStage;
-	int		bestImageRank;
-	int		rank;
-
-	// if we aren't opaque, just use the first pass
-	if ( shader.sort == SS_OPAQUE ) {
-
-		// pick the best texture for the single pass
-		bestStage = &stages[0];
-		bestImageRank = -999999;
-
-		for ( stage = 0; stage < MAX_SHADER_STAGES; stage++ ) {
-			shaderStage_t *pStage = &stages[stage];
-
-			if ( !pStage->active ) {
-				break;
-			}
-			rank = 0;
-
-			if ( pStage->bundle[0].isLightmap ) {
-				rank -= 100;
-			}
-			if ( pStage->bundle[0].tcGen != TCGEN_TEXTURE ) {
-				rank -= 5;
-			}
-			if ( pStage->bundle[0].numTexMods ) {
-				rank -= 5;
-			}
-			if ( pStage->rgbGen != CGEN_IDENTITY && pStage->rgbGen != CGEN_IDENTITY_LIGHTING ) {
-				rank -= 3;
-			}
-
-			if ( rank > bestImageRank  ) {
-				bestImageRank = rank;
-				bestStage = pStage;
-			}
-		}
-
-		stages[0].bundle[0] = bestStage->bundle[0];
-		stages[0].stateBits &= ~( GLS_DSTBLEND_BITS | GLS_SRCBLEND_BITS );
-		stages[0].stateBits |= GLS_DEPTHMASK_TRUE;
-		if ( shader.lightmapIndex == LIGHTMAP_NONE ) {
-			stages[0].rgbGen = CGEN_LIGHTING_DIFFUSE;
-		} else {
-			stages[0].rgbGen = CGEN_EXACT_VERTEX;
-		}
-		stages[0].alphaGen = AGEN_SKIP;		
-	} else {
-		// don't use a lightmap (tesla coils)
-		if ( stages[0].bundle[0].isLightmap ) {
-			stages[0] = stages[1];
-		}
-
-		// if we were in a cross-fade cgen, hack it to normal
-		if ( stages[0].rgbGen == CGEN_ONE_MINUS_ENTITY || stages[1].rgbGen == CGEN_ONE_MINUS_ENTITY ) {
-			stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
-		}
-		if ( ( stages[0].rgbGen == CGEN_WAVEFORM && stages[0].rgbWave.func == GF_SAWTOOTH )
-			&& ( stages[1].rgbGen == CGEN_WAVEFORM && stages[1].rgbWave.func == GF_INVERSE_SAWTOOTH ) ) {
-			stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
-		}
-		if ( ( stages[0].rgbGen == CGEN_WAVEFORM && stages[0].rgbWave.func == GF_INVERSE_SAWTOOTH )
-			&& ( stages[1].rgbGen == CGEN_WAVEFORM && stages[1].rgbWave.func == GF_SAWTOOTH ) ) {
-			stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
-		}
-	}
-
-	for ( stage = 1; stage < MAX_SHADER_STAGES; stage++ ) {
-		shaderStage_t *pStage = &stages[stage];
-
-		if ( !pStage->active ) {
-			break;
-		}
-
-		Com_Memset( pStage, 0, sizeof( *pStage ) );
-	}
-}
-
-/*
-=================
 FixFatLightmapTexCoords
 
 Handle edge cases of altering lightmap texcoords for fat lightmap atlas
@@ -3228,14 +3171,6 @@ static shader_t *FinishShader( ) {
 	// opaque alpha tested shaders that have later blend passes
 	if ( !shader.sort ) {
 		shader.sort = SS_OPAQUE;
-	}
-
-	//
-	// if we are in r_vertexLight mode, never use a lightmap texture
-	//
-	if ( stage > 1 && ( (r_vertexLight->asInt() && !r_uiFullScreen->asInt()) || glConfig.hardwareType == GLHW_PERMEDIA2 ) ) {
-		VertexLightingCollapse();
-		hasLightmapStage = false;
 	}
 
 	FixFatLightmapTexCoords();

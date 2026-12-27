@@ -1037,6 +1037,7 @@ inline constexpr int WF_NONE = 0;
 inline constexpr int WF_HAS_FIRE_FRAME = 1; // for missiles
 inline constexpr int WF_FIRE_IN_PAIRS = 2; // for bombs, tanks etc
 inline constexpr int WF_RADAR_GUIDED = 4;
+inline constexpr int WF_LEADS_TARGET = 8; // aims ahead of a moving target
 
 
 // list of ground installations
@@ -1069,6 +1070,18 @@ extern groundInstallationData_t availableGroundInstallations[];
 extern int bg_numberOfGroundInstallations;
 
 
+// smoke trail of a missile or rocket, lifetime 0 = no trail
+struct SmokeTrail
+{
+	float	width;			// width at the nozzle, in units
+	float	endWidth;		// width at the end of its lifetime, in units
+	float	density;		// opacity of fresh smoke, 0 to 1
+	int		lifetime;		// msec until the smoke is gone
+};
+
+// shape of the empty case that a gun ejects
+enum class SpentCase { None, Rifle, Cannon };
+
 // list of weapons
 struct completeWeaponData_t
 {
@@ -1085,14 +1098,16 @@ struct completeWeaponData_t
 	qhandle_t		iconHandle;			// handle for icon
 	unsigned int	category;			// which category can it damage
 	float			noncatmod;			// modifier for hitting wrong category
-	unsigned int	muzzleVelocity;		// speed at which it starts
+	unsigned int	muzzleVelocity;		// weapons with a motor start at launcher speed
 	float			range;				// target acquiring range
-	unsigned int	fuelrange;			// for how long lasts its fuel
+	unsigned int	fuelrange;			// max msec a missile is guided, or max flight time of a rocket
 	unsigned int	fireInterval;		// time between two shots
 	unsigned int	damage;				// damage done to target
 	unsigned int	damageRadius;		// radius that damage is applied to
 	unsigned int	spread;				// how far off the target direction
 	unsigned int	barrels;			// mainly for guns
+	SpentCase		caseShape;
+	float			caseLength;			// length of the real case in millimetres, cg_casings.cpp sets the drawn size
 	float			barrelDistance;		// how far off the center
 	float			lockcone;			// degrees of half cone to lock
 	float			followcone;			// degrees of half cone to follow
@@ -1108,6 +1123,9 @@ struct completeWeaponData_t
 	unsigned int	fitsPylon;			// on which type of pylon does this go 
 	unsigned int	basicECMVulnerability;// how likely in percent to be distracted
 	unsigned int	flags;
+	SmokeTrail		smoke;
+	float			burst;				// metres, 0 = none
+	MissileMotor	motor;
 };
 
 

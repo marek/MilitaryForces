@@ -311,6 +311,8 @@ enum class leType_t {
 	LE_EXPLOSION,
 	LE_SPRITE_EXPLOSION,
 	LE_FRAGMENT,
+	LE_CASING,
+	LE_GIB,
 	LE_MOVE_SCALE_FADE,
 	LE_FADE_RGB,
 	LE_SCALE_FADE,
@@ -386,11 +388,13 @@ public:
 	leMarkType_t		leMarkType;		// mark to leave on fragment impact
 	leBounceSoundType_t	leBounceSoundType;
 
+	// casings and flesh only
+	float			scale;			// size factor of the model
+	float			halfLength;
+	Vec3			ground;			// normal of the surface it lies on
+
 	refEntity_t		refEntity;		
 };
-
-//======================================================================
-
 
 struct score_t {
 	int				client;
@@ -1701,9 +1705,10 @@ public:
 	static void cacheVehicles();
 	static void registerVehicle( clientInfo_t *ci );
 	static void vehicleObituary( entityState_t *ent );
-	static void vehicleMuzzleFlash( int weaponIdx, const refEntity_t *parent, qhandle_t parentModel, int idx );
+	static void vehicleMuzzleFlash( int weaponIdx, const refEntity_t *parent, qhandle_t parentModel, int idx, int entity );
 	static void initShadows( );
 	static qhandle_t teamSkin( qhandle_t model, int team );
+	static bool cg_drawBurntOut;	// while true, vehicles are drawn charred, without crew, rotors and propellers
 	static void drawPlane(DrawInfo_Plane_t* drawInfo);
 	static void drawGV(DrawInfo_GV_t* drawInfo);
 	static void drawBoat(DrawInfo_Boat_t* drawInfo);
@@ -1735,11 +1740,10 @@ public:
 	static void weapon_f( );
 	static void registerWeapons();
 	static void registerItemVisuals( int itemNum );
-	static void missileHitWall( int weapon, int clientNum, vec3_t origin, vec3_t dir, impactSound_t soundType );
+	static void missileHitWall( int weapon, int clientNum, vec3_t origin, vec3_t dir, impactSound_t soundType, const struct Struck& struck );
 	static int apparentTeam( int clientNum, int viewerTeam );
 	static void genericExplosion( vec3_t origin, int type );
 	static void cookOff( vec3_t origin, int vehicle );
-	static void vehicleHit( vec3_t origin, int damage );
 	static void initMarkPolys( );
 	static void addMarks( );
 	static void impactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir, float orientation, float r, float g, float b, float a, bool alphaFade, float radius, bool temporary );

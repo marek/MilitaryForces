@@ -395,6 +395,7 @@ void LocalEntity::addSpriteExplosion() {
 
 	re.reType = RT_SPRITE;
 	re.radius = 42 * ( 1.0 - c ) + 30;
+	VectorMA( re.origin, ( cg.time - this->startTime ) * 0.001f, this->pos.trDelta, re.origin );
 
 	// use the radius parameter of the LocalEntity as a scale modifier (0.0f or 1.0f will give no change)
 	if( this->radius )
@@ -630,8 +631,16 @@ void CGame::addLocalEntities( ) {
 			le->addExplosion();
 			break;
 
-		case LE_FRAGMENT:			// gibs and brass
+		case LE_FRAGMENT:			// gibs
 			le->addFragment();
+			break;
+
+		case LE_CASING:
+			Casings::move( *le );
+			break;
+
+		case LE_GIB:
+			Gibs::move( *le );
 			break;
 
 		case LE_MOVE_SCALE_FADE:		// water bubbles

@@ -38,12 +38,15 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 10,
 		.spread = 8,
 		.barrels = 8,
+		.caseShape = SpentCase::Rifle,
+		.caseLength = 56,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 1.0f,
 	},
 
 	// machinegun: WW1, cal .312, 2 barrels
@@ -62,12 +65,15 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 10,
 		.spread = 8,
 		.barrels = 8,
+		.caseShape = SpentCase::Rifle,
+		.caseLength = 57,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 1.0f,
 	},
 
 	// machinegun: WW2, cal 50, 8 barrels
@@ -86,12 +92,15 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 15,
 		.spread = 8,
 		.barrels = 8,
+		.caseShape = SpentCase::Rifle,
+		.caseLength = 99,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 1.6f,
 	},
 
 	// machinegun: WW2, cal 50, 6 barrels
@@ -110,12 +119,15 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 15,
 		.spread = 8,
 		.barrels = 6,
+		.caseShape = SpentCase::Rifle,
+		.caseLength = 99,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 1.6f,
 	},
 
 	// machinegun: any set, 12.7mm, 1 barrel
@@ -134,12 +146,15 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 6,
 		.spread = 14,
 		.barrels = 1,
+		.caseShape = SpentCase::Rifle,
+		.caseLength = 99,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 1.5f,
 	},
 
 	// machinegun: any set, 14.5mm, 1 barrel
@@ -158,12 +173,15 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 7,
 		.spread = 14,
 		.barrels = 2,
+		.caseShape = SpentCase::Rifle,
+		.caseLength = 114,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 1.8f,
 	},
 
 	// the ZSU-23's: full damage to aircraft, less to anything on the ground
@@ -183,12 +201,15 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 25,
 		.spread = 14,
 		.barrels = 4,
+		.caseShape = SpentCase::Rifle,
+		.caseLength = 152,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 1.8f,
 	},
 
 	// machinegun: modern, 20mm, 1 barrel
@@ -208,12 +229,15 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 12,
 		.spread = 14,
 		.barrels = 1,
+		.caseShape = SpentCase::Cannon,
+		.caseLength = 102,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 2.4f,
 	},
 
 
@@ -234,12 +258,15 @@ completeWeaponData_t availableWeapons[] =
 		.damageRadius = 30,
 		.spread = 16,
 		.barrels = 1,
+		.caseShape = SpentCase::Cannon,
+		.caseLength = 173,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 3.6f,
 	},
 
 
@@ -260,12 +287,15 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 17,
 		.spread = 10,
 		.barrels = 2,
+		.caseShape = SpentCase::Cannon,
+		.caseLength = 102,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 2.4f,
 	},
 
 	// machinegun: M4A1
@@ -285,12 +315,15 @@ completeWeaponData_t availableWeapons[] =
 		.damageRadius = 30,
 		.spread = 16,
 		.barrels = 1,
+		.caseShape = SpentCase::Rifle,
+		.caseLength = 45,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
 		.numberPerPackage = 30,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 0.8f,
 	},
 
 	// machinegun: modern, 30mm, 2 barrel
@@ -309,6 +342,8 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 20,
 		.spread = 10,
 		.barrels = 2,
+		.caseShape = SpentCase::Cannon,
+		.caseLength = 173,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
@@ -318,6 +353,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 3.2f,
 	},
 
 	// machinegun: modern, 7.62mm minigun turret
@@ -336,6 +372,8 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 10,
 		.spread = 5,
 		.barrels = 1,
+		.caseShape = SpentCase::Rifle,
+		.caseLength = 51,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
@@ -345,6 +383,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 1.0f,
 	},
 
 	// machinegun: modern, 12.7mm turret
@@ -363,6 +402,8 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 6,
 		.spread = 10,
 		.barrels = 1,
+		.caseShape = SpentCase::Rifle,
+		.caseLength = 99,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
@@ -372,6 +413,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 1.5f,
 	},
 
 	// FFAR
@@ -385,7 +427,6 @@ completeWeaponData_t availableWeapons[] =
 		.vwepName = "models/weapons/vwep_ffar.md3",
 		.iconName = "hud/iconw_rkt.tga",
 		.category = CAT_ANY,
-		.muzzleVelocity = 1500,
 		.fuelrange = 5000,
 		.fireInterval = 180,
 		.damage = 40,
@@ -399,6 +440,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsCategory = CAT_PLANE|CAT_HELO,
 		.fitsPylon = PF_FFAR,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 1.5f, .endWidth = 12.0f, .density = 0.75f, .lifetime = 3000 },
+		.burst = 8.0f,
+		.motor = { .burn = 1100, .acceleration = 4000.0f, .topSpeed = 1800.0f, .coast = 2200.0f },
 	},
 
 	// FFAR
@@ -425,6 +469,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsCategory = CAT_PLANE|CAT_HELO,
 		.fitsPylon = PF_FFAR,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 1.5f, .endWidth = 12.0f, .density = 0.75f, .lifetime = 3000 },
+		.burst = 8.0f,
+		.motor = { .burn = 1100, .acceleration = 4000.0f, .topSpeed = 1800.0f, .coast = 2200.0f },
 	},
 
 
@@ -439,7 +486,6 @@ completeWeaponData_t availableWeapons[] =
 		.vwepName = "models/weapons/vwep_ffar_hv.md3",
 		.iconName = "hud/iconw_rkt.tga",
 		.category = CAT_ANY,
-		.muzzleVelocity = 1500,
 		.fuelrange = 5000,
 		.fireInterval = 200,
 		.damage = 80,
@@ -453,6 +499,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsCategory = CAT_PLANE|CAT_HELO,
 		.fitsPylon = PF_FFAR,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 2.0f, .endWidth = 15.0f, .density = 0.75f, .lifetime = 3500 },
+		.burst = 12.0f,
+		.motor = { .burn = 1300, .acceleration = 3680.0f, .topSpeed = 1840.0f, .coast = 2500.0f },
 	},
 
 
@@ -479,6 +528,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_GROUND,
 		.fitsPylon = PF_NA,
+		.burst = 11.0f,
 	},
 
 	// tank gun
@@ -504,6 +554,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_GROUND,
 		.fitsPylon = PF_NA,
+		.burst = 13.0f,
 	},
 
 	// iron bombs
@@ -528,6 +579,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_PLANE,
 		.fitsPylon = PF_AG_LT,
+		.burst = 28.0f,
 	},
 
 
@@ -554,6 +606,7 @@ completeWeaponData_t availableWeapons[] =
 		.fitsCategory = CAT_PLANE,
 		.fitsPylon = PF_AG_LT,
 		.flags = WF_HAS_FIRE_FRAME,
+		.burst = 28.0f,
 	},
 
 
@@ -579,6 +632,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_PLANE,
 		.fitsPylon = PF_AG_MED,
+		.burst = 36.0f,
 	},
 
 
@@ -605,6 +659,7 @@ completeWeaponData_t availableWeapons[] =
 		.fitsCategory = CAT_PLANE,
 		.fitsPylon = PF_AG_MED,
 		.flags = WF_HAS_FIRE_FRAME,
+		.burst = 36.0f,
 	},
 
 
@@ -631,6 +686,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_PLANE,
 		.fitsPylon = PF_AG_HVY,
+		.burst = 48.0f,
 	},
 
 	// gbu15
@@ -658,6 +714,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_PLANE,
 		.fitsPylon = PF_AG_HVY,
+		.burst = 48.0f,
 	},
 
 		// durandal
@@ -687,6 +744,7 @@ completeWeaponData_t availableWeapons[] =
 		.fitsCategory = CAT_PLANE,
 		.fitsPylon = PF_AG_MED,
 		.flags = WF_HAS_FIRE_FRAME,
+		.burst = 26.0f,
 	},
 
 	// Sidewinder
@@ -719,6 +777,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AA_LT,
 		.basicECMVulnerability = 30,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 2.0f, .endWidth = 24.0f, .density = 0.85f, .lifetime = 6000 },
+		.burst = 6.0f,
+		.motor = { .burn = 2500, .acceleration = 1600.0f, .topSpeed = 1120.0f, .coast = 1500.0f, .turnCost = 0.38f },
 	},
 
 	// AMRAAM
@@ -751,6 +812,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AA_MED,
 		.basicECMVulnerability = 25,
 		.flags = WF_HAS_FIRE_FRAME|WF_RADAR_GUIDED,
+		.smoke = { .width = 2.5f, .endWidth = 27.0f, .density = 0.85f, .lifetime = 6000 },
+		.burst = 8.0f,
+		.motor = { .burn = 2800, .acceleration = 1880.0f, .topSpeed = 1690.0f, .coast = 4000.0f, .turnCost = 0.25f },
 	},
 
 	// Sparrow
@@ -783,6 +847,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AA_HVY,
 		.basicECMVulnerability = 20,
 		.flags = WF_HAS_FIRE_FRAME|WF_RADAR_GUIDED,
+		.smoke = { .width = 2.5f, .endWidth = 30.0f, .density = 0.9f, .lifetime = 6000 },
+		.burst = 9.0f,
+		.motor = { .burn = 3300, .acceleration = 2510.0f, .topSpeed = 2510.0f, .coast = 6000.0f, .turnCost = 0.30f },
 	},
 
 	// Phoenix
@@ -815,6 +882,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AA_PHX,
 		.basicECMVulnerability = 15,
 		.flags = WF_HAS_FIRE_FRAME|WF_RADAR_GUIDED,
+		.smoke = { .width = 3.0f, .endWidth = 38.0f, .density = 0.95f, .lifetime = 6000 },
+		.burst = 14.0f,
+		.motor = { .burn = 4200, .acceleration = 2430.0f, .topSpeed = 4620.0f, .coast = 12000.0f, .turnCost = 0.40f },
 	},
 
 	// Stinger
@@ -849,6 +919,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AA_LT,
 		.basicECMVulnerability = 25,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 1.5f, .endWidth = 18.0f, .density = 0.75f, .lifetime = 5500 },
+		.burst = 5.0f,
+		.motor = { .burn = 2200, .acceleration = 2690.0f, .topSpeed = 1210.0f, .coast = 3800.0f, .turnCost = 0.30f },
 	},
 
 	// Atoll
@@ -881,6 +954,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AA_LT,
 		.basicECMVulnerability = 25,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 2.0f, .endWidth = 24.0f, .density = 0.85f, .lifetime = 6000 },
+		.burst = 6.0f,
+		.motor = { .burn = 2100, .acceleration = 1940.0f, .topSpeed = 1360.0f, .coast = 5000.0f, .turnCost = 0.32f },
 	},
 
 	// Archer
@@ -913,6 +989,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AA_MED,
 		.basicECMVulnerability = 25,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 2.5f, .endWidth = 27.0f, .density = 0.85f, .lifetime = 6000 },
+		.burst = 7.0f,
+		.motor = { .burn = 2300, .acceleration = 2120.0f, .topSpeed = 1910.0f, .coast = 7000.0f, .turnCost = 0.20f },
 	},
 
 	// Alamo
@@ -945,6 +1024,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AA_HVY,
 		.basicECMVulnerability = 25,
 		.flags = WF_HAS_FIRE_FRAME|WF_RADAR_GUIDED,
+		.smoke = { .width = 2.5f, .endWidth = 30.0f, .density = 0.9f, .lifetime = 6000 },
+		.burst = 9.0f,
+		.motor = { .burn = 2800, .acceleration = 2630.0f, .topSpeed = 2890.0f, .coast = 7500.0f, .turnCost = 0.30f },
 	},
 
 	// Hellfire
@@ -977,6 +1059,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AG_MED,
 		.basicECMVulnerability = 25,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 2.0f, .endWidth = 20.0f, .density = 0.75f, .lifetime = 5500 },
+		.burst = 9.0f,
+		.motor = { .burn = 2400, .acceleration = 1300.0f, .topSpeed = 1170.0f, .coast = 4000.0f, .turnCost = 0.35f },
 	},
 
 	// Maverick
@@ -1009,6 +1094,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AG_MED,
 		.basicECMVulnerability = 25,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 2.5f, .endWidth = 27.0f, .density = 0.85f, .lifetime = 6000 },
+		.burst = 15.0f,
+		.motor = { .burn = 2600, .acceleration = 1260.0f, .topSpeed = 1010.0f, .coast = 4000.0f, .turnCost = 0.35f },
 	},
 
 	// HARM
@@ -1041,6 +1129,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_HARM,
 		.basicECMVulnerability = 25,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 3.0f, .endWidth = 35.0f, .density = 0.9f, .lifetime = 6000 },
+		.burst = 14.0f,
+		.motor = { .burn = 1600, .acceleration = 7220.0f, .topSpeed = 3970.0f, .coast = 3500.0f, .turnCost = 0.45f },
 	},
 
 
@@ -1478,6 +1569,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_PLANE,
 		.fitsPylon = PF_AG_LT,
+		.smoke = { .width = 5.0f, .endWidth = 59.0f, .density = 0.95f, .lifetime = 8000 },
 	},
 
 	// Nuke
@@ -1505,6 +1597,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_PLANE,
 		.fitsPylon = PF_AG_LT,
+		.smoke = { .width = 5.0f, .endWidth = 59.0f, .density = 0.95f, .lifetime = 8000 },
 	},
 
 	// Nuke
@@ -1532,6 +1625,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_PLANE,
 		.fitsPylon = PF_AG_LT,
+		.smoke = { .width = 5.0f, .endWidth = 59.0f, .density = 0.95f, .lifetime = 8000 },
 	},
 	// Flak
 	{
@@ -1569,7 +1663,6 @@ completeWeaponData_t availableWeapons[] =
 		.vwepName = "models/weapons/vwep_s8.md3",
 		.iconName = "hud/iconw_rkt.tga",
 		.category = CAT_ANY,
-		.muzzleVelocity = 1500,
 		.fuelrange = 5000,
 		.fireInterval = 180,
 		.damage = 45,
@@ -1583,6 +1676,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsCategory = CAT_HELO,
 		.fitsPylon = PF_FFAR,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 1.5f, .endWidth = 12.0f, .density = 0.75f, .lifetime = 3000 },
+		.burst = 9.0f,
+		.motor = { .burn = 800, .acceleration = 4450.0f, .topSpeed = 1780.0f, .coast = 2400.0f },
 	},
 	{
 		.type = WT_ROCKET,
@@ -1607,6 +1703,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsCategory = CAT_HELO,
 		.fitsPylon = PF_FFAR,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 1.5f, .endWidth = 11.0f, .density = 0.7f, .lifetime = 3000 },
+		.burst = 6.5f,
+		.motor = { .burn = 900, .acceleration = 4020.0f, .topSpeed = 1810.0f, .coast = 2000.0f },
 	},
 	{
 		.type = WT_ANTIGROUNDMISSILE,
@@ -1637,6 +1736,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AG_MED,
 		.basicECMVulnerability = 25,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 2.0f, .endWidth = 20.0f, .density = 0.75f, .lifetime = 5500 },
+		.burst = 9.0f,
+		.motor = { .burn = 4200, .acceleration = 1600.0f, .topSpeed = 1120.0f, .coast = 4000.0f, .turnCost = 0.40f },
 	},
 	{
 		.type = WT_MACHINEGUN,
@@ -1653,6 +1755,8 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 12,
 		.spread = 10,
 		.barrels = 1,
+		.caseShape = SpentCase::Cannon,
+		.caseLength = 102,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
@@ -1662,6 +1766,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 2.4f,
 	},
 	{
 		.type = WT_MACHINEGUN,
@@ -1678,6 +1783,8 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 7,
 		.spread = 10,
 		.barrels = 1,
+		.caseShape = SpentCase::Rifle,
+		.caseLength = 108,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
@@ -1687,6 +1794,7 @@ completeWeaponData_t availableWeapons[] =
 		.numberPerPackage = 1,
 		.fitsCategory = CAT_ANY,
 		.fitsPylon = PF_NA,
+		.burst = 1.5f,
 	},
 	{
 		.type = WT_ANTIAIRMISSILE,
@@ -1699,7 +1807,6 @@ completeWeaponData_t availableWeapons[] =
 		.iconName = "hud/iconw_rkt.tga",
 		.category = CAT_ANY,
 		.noncatmod = 0.3f,
-		.muzzleVelocity = 1100,
 		.range = 4500,
 		.fuelrange = 9000,
 		.fireInterval = 500,
@@ -1720,6 +1827,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AA_LT,
 		.basicECMVulnerability = 25,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 1.5f, .endWidth = 18.0f, .density = 0.75f, .lifetime = 5500 },
+		.burst = 5.0f,
+		.motor = { .burn = 2200, .acceleration = 2690.0f, .topSpeed = 1210.0f, .coast = 3800.0f, .turnCost = 0.30f },
 	},
 	{
 		.type = WT_MACHINEGUN,
@@ -1736,12 +1846,15 @@ completeWeaponData_t availableWeapons[] =
 		.damage = 10,
 		.spread = 10,
 		.barrels = 2,
+		.caseShape = SpentCase::Cannon,
+		.caseLength = 115,
 		.crosshair = CH_GUNMODE,
 		.crosshairtrack = CH_GUNMODE,
 		.crosshairlock = CH_GUNMODE,
 		.numberPerPackage = 250,
 		.fitsCategory = CAT_HELO,
 		.fitsPylon = PF_GUNPOD,
+		.burst = 2.6f,
 	},
 
 	// Hellfire with the Longbow seeker: the Comanche's missile, with more reach than the others' anti-tank missiles
@@ -1756,7 +1869,6 @@ completeWeaponData_t availableWeapons[] =
 		.iconName = "hud/iconw_rkt.tga",
 		.category = CAT_GROUND,
 		.noncatmod = 0.3f,
-		.muzzleVelocity = 1000,
 		.range = 6000,
 		.fuelrange = 8500,
 		.fireInterval = 500,
@@ -1775,6 +1887,9 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_AG_MED,
 		.basicECMVulnerability = 25,
 		.flags = WF_HAS_FIRE_FRAME,
+		.smoke = { .width = 2.0f, .endWidth = 20.0f, .density = 0.75f, .lifetime = 5500 },
+		.burst = 9.0f,
+		.motor = { .burn = 3000, .acceleration = 1260.0f, .topSpeed = 1130.0f, .coast = 5000.0f, .turnCost = 0.35f },
 	},
 	// ****************************************************************************** 
 

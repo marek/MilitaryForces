@@ -1,4 +1,6 @@
 #include "../cg_local.h"
+#include "../cg_casings.h"
+#include "../cg_wind.h"
 #include <algorithm>
 
 constexpr int MAX_TEAM_SKIN_MODELS = 2048;
@@ -363,8 +365,8 @@ void CGame::vehicleObituary( entityState_t *ent )
 
 }
 
-// The reticle for the weapon in a slot when nothing is tracked. An empty slot, or a weapon with no reticle of its
-// own, shows the gun's: a vehicle with a gun always has something to aim it with
+// Reticle for the weapon in a slot when nothing is tracked. An empty slot, or a weapon without its own reticle,
+// shows the reticle of the gun, so that a vehicle with a gun always has something to aim with
 int CGame::reticleOf( int vehicle, int weaponNum )
 {
 	const completeVehicleData_t& veh = availableVehicles[vehicle];
@@ -381,15 +383,18 @@ CGame::vehicleMuzzleFlash
 
 =============
 */
-void CGame::vehicleMuzzleFlash( int weaponIdx, const refEntity_t *parent, qhandle_t parentModel, int idx ) {
+void CGame::vehicleMuzzleFlash( int weaponIdx, const refEntity_t *parent, qhandle_t parentModel, int idx, int entity ) {
 
 	refEntity_t		flash[MAX_MUZZLEFLASHES];
 	Vec3			angles;
 	unsigned int	i,j;
 	unsigned int	flashes;
-	char			tag[10];
+	char			tag[16];
 
-	flashes = availableWeapons[weaponIdx].barrels;
+	// the main gun of a tank flashes at tag_maingun, its machine gun at tag_gun
+	constexpr float mainGunFlash = 2.6f;	// size of its flash, as a multiple of a machine gun's
+	const bool mainGun = availableWeapons[weaponIdx].type == WT_BALLISTICGUN;
+	flashes = mainGun ? 1 : availableWeapons[weaponIdx].barrels;
 
 	if( flashes > MAX_MUZZLEFLASHES ) flashes = MAX_MUZZLEFLASHES;
 
@@ -408,15 +413,24 @@ void CGame::vehicleMuzzleFlash( int weaponIdx, const refEntity_t *parent, qhandl
 			for(j = 0; j < 3; j++) 
 				VectorScale(flash[i].axis[j], 1/(float)LQM_SCALE, flash[i].axis[j]);
 		}
+		if( mainGun ) {
+			for( vec3_t& axis : flash[i].axis )
+				VectorScale( axis, mainGunFlash, axis );
+			flash[i].nonNormalizedAxes = true;
+		}
 
 		if( i > 0 ) {
-			Com_sprintf( tag, 10, "tag_gun%d", i+1 );
+			Com_sprintf( tag, sizeof( tag ), "tag_gun%d", i+1 );
 		} else {
 			strcpy( tag, "tag_gun" );
+		}
+		if( mainGun ) {
+			Q_strncpyz( tag, "tag_maingun", sizeof( tag ) );
 		}
 		CGame::positionRotatedEntityOnTag( &flash[i], parent, parentModel, tag);
 		refExport.AddRefEntityToScene( &flash[i] );
 	}
+	Casings::atMuzzle( entity, weaponIdx, flash, flashes );
 }
 
 /*

@@ -743,11 +743,11 @@ refEntity_t	    part[BP_HELO_MAX_PARTS];
 			for( int gun = 0; gun < 2; ++gun ) {
 				if( doorGunBears( gun == 1, drawInfo->doorGunAim ) && part[BP_HELO_GUNBARREL + 2 * gun].hModel )
 					CGame::vehicleMuzzleFlash( drawInfo->basicInfo.flashWeaponIndex, &part[BP_HELO_GUNBARREL + 2 * gun],
-										   veh->handle[BP_HELO_GUNBARREL + 2 * gun], drawInfo->basicInfo.vehicleIndex );
+										   veh->handle[BP_HELO_GUNBARREL + 2 * gun], drawInfo->basicInfo.vehicleIndex, drawInfo->basicInfo.entityNum );
 			}
 		} else {
 			CGame::vehicleMuzzleFlash( drawInfo->basicInfo.flashWeaponIndex, &part[BP_HELO_GUNBARREL], 
-								   veh->handle[BP_HELO_GUNBARREL], drawInfo->basicInfo.vehicleIndex );
+								   veh->handle[BP_HELO_GUNBARREL], drawInfo->basicInfo.vehicleIndex, drawInfo->basicInfo.entityNum );
 		}
 	}
 

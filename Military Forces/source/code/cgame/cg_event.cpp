@@ -3,6 +3,11 @@
 */
 
 #include "cg_local.h"
+#include "cg_gibs.h"
+#include "cg_impacts.h"
+#include "cg_missiletrails.h"
+#include "cg_waterspray.h"
+#include "cg_vehiclefx.h"
 
 //==========================================================================
 
@@ -269,20 +274,23 @@ void ClientEntity::entityEvent( vec3_t position )
 	//
 	case EV_MISSILE_HIT:
 		DEBUGNAME("EV_MISSILE_HIT");
+		MissileTrails::finish( es->number, Vec3( position ) );
 		ByteToDir( es->eventParm, dir );
-		CGame::missileHitWall( es->weaponIndex, 0, position, dir, IMPACTSOUND_DEFAULT );
+		CGame::missileHitWall( es->weaponIndex, 0, position, dir, IMPACTSOUND_DEFAULT, Impacts::strike( *es, Vec3( position ), dir, true ) );
 		break;
 
 	case EV_MISSILE_MISS:
 		DEBUGNAME("EV_MISSILE_MISS");
+		MissileTrails::finish( es->number, Vec3( position ) );
 		ByteToDir( es->eventParm, dir );
-		CGame::missileHitWall( es->weaponIndex, 0, position, dir, IMPACTSOUND_DEFAULT );
+		CGame::missileHitWall( es->weaponIndex, 0, position, dir, IMPACTSOUND_DEFAULT, Impacts::strike( *es, Vec3( position ), dir, false ) );
 		break;
 
 	case EV_MISSILE_MISS_METAL:
 		DEBUGNAME("EV_MISSILE_MISS_METAL");
+		MissileTrails::finish( es->number, Vec3( position ) );
 		ByteToDir( es->eventParm, dir );
-		CGame::missileHitWall( es->weaponIndex, 0, position, dir, IMPACTSOUND_METAL );
+		CGame::missileHitWall( es->weaponIndex, 0, position, dir, IMPACTSOUND_METAL, Impacts::strike( *es, Vec3( position ), dir, false ) );
 		break;
 
 	// MFQ3 events
