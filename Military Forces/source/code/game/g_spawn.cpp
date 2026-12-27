@@ -270,6 +270,7 @@ spawn_t	spawns[] = {
 	{"path_corner", SP_path_corner},
 
 	{"misc_model", SP_misc_model},
+	{"misc_runwaylights", SP_info_null},	// the clients read these from the map and draw them, the server does nothing
 	{"misc_portal_surface", SP_misc_portal_surface},
 	{"misc_portal_camera", SP_misc_portal_camera},
 

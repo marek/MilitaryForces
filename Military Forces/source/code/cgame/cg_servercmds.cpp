@@ -10,6 +10,11 @@
 
 #include <algorithm>
 #include "cg_local.h"
+#include "cg_announcer.h"
+#include "cg_missiletrails.h"
+#include "cg_trackmarks.h"
+#include "cg_gibs.h"
+#include "cg_wind.h"
 #include "cg_mission.h"
 #include "cg_weather.h"
 
@@ -283,6 +288,10 @@ void CGame::configStringModified( ) {
 		cgs.scores2 = atoi( str );
 	} else if ( num == CS_LEVEL_START_TIME ) {
 		cgs.levelStartTime = atoi( str );
+	} else if ( num == CS_ANNOUNCER ) {
+		Announcer::update();
+	} else if ( num == CS_WIND ) {
+		Wind::readConfig();
 	} else if ( num == CS_VOTE_TIME ) {
 		cgs.voteTime = atoi( str );
 		cgs.voteModified = true;

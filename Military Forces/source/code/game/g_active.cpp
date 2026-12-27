@@ -894,6 +894,7 @@ static void ClientThink_real( GameEntity *ent )
 	{
 		updateTargetTracking(ent);
 	}
+	tellIfTracked( ent );
 	// category specific actions if any
 	if( availableVehicles[client->vehicle_].cat & CAT_PLANE)
 		reinterpret_cast<Entity_Plane*>(ent)->checkForTakeoffOrLanding();

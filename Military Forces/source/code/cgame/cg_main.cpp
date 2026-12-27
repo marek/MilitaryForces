@@ -167,7 +167,8 @@ vmCvar_t	cg_nextVehicle;
 vmCvar_t	cg_vehicle;
 vmCvar_t	cg_radarTargets;
 static vmCvar_t	cg_tracer;
-vmCvar_t	cg_smoke;
+vmCvar_t	cg_cockpitSounds;
+vmCvar_t	cg_cockpitVoices;
 
 
 vmCvar_t	hud_heading;
@@ -399,9 +400,7 @@ vec4_t HUDColors[HUD_MAX] = {
 							};
 
 /*
-=================
 CG_RegisterCvars
-=================
 */
 static void CG_RegisterCvars( ) {
 	int			i;
@@ -422,9 +421,7 @@ static void CG_RegisterCvars( ) {
 }
 
 /*																																			
-===================
 CGame::forceModelChange
-===================
 */
 void CGame::forceModelChange( ) {
 	int		i;
@@ -441,9 +438,7 @@ void CGame::forceModelChange( ) {
 }
 
 /*
-=================
 CGame::updateCvars
-=================
 */
 void CGame::updateCvars( ) 
 {
@@ -516,9 +511,7 @@ void QDECL CGame::printf( const char *msg, ... )
 }
 
 /*
-================
 CGame::argv
-================
 */
 const char *CGame::argv( int arg ) 
 {
@@ -530,14 +523,10 @@ const char *CGame::argv( int arg )
 }
 
 
-//========================================================================
-
 /*
-=================
 CGame::registerItemSounds
 
 The server says this item is used on this level
-=================
 */
 void CGame::registerItemSounds( int itemNum ) {
 	gitem_t			*item;
@@ -581,38 +570,21 @@ void CGame::registerItemSounds( int itemNum ) {
 }
 
 /*
-=================
 CGame::registerSounds
 
 called during a precache command
-=================
 */
 void CGame::registerSounds( ) {
 	int		i;
 	char	items[MAX_ITEMS+1];
 	const char	*soundName;
 
-	cgs.media.oneMinuteSound = SoundSystem::registerSound( "sound/feedback/1_minute.wav", false );
-	cgs.media.fiveMinuteSound = SoundSystem::registerSound( "sound/feedback/5_minute.wav", false );
-	cgs.media.suddenDeathSound = SoundSystem::registerSound( "sound/feedback/sudden_death.wav", false );
-	cgs.media.oneFragSound = SoundSystem::registerSound( "sound/feedback/1_frag.wav", false );
-	cgs.media.twoFragSound = SoundSystem::registerSound( "sound/feedback/2_frags.wav", false );
-	cgs.media.threeFragSound = SoundSystem::registerSound( "sound/feedback/3_frags.wav", false );
-	cgs.media.count3Sound = SoundSystem::registerSound( "sound/feedback/three.wav", false );
-	cgs.media.count2Sound = SoundSystem::registerSound( "sound/feedback/two.wav", false );
-	cgs.media.count1Sound = SoundSystem::registerSound( "sound/feedback/one.wav", false );
-	cgs.media.countFightSound = SoundSystem::registerSound( "sound/feedback/fight.wav", false );
-	cgs.media.countPrepareSound = SoundSystem::registerSound( "sound/feedback/prepare.wav", false );
+	Announcer::load();
 
 	if ( cgs.gametype >= GT_TEAM || cg_buildScript.integer ) {
 
-		cgs.media.redLeadsSound = SoundSystem::registerSound( "sound/feedback/redleads.wav", false );
-		cgs.media.blueLeadsSound = SoundSystem::registerSound( "sound/feedback/blueleads.wav", false );
-		cgs.media.teamsTiedSound = SoundSystem::registerSound( "sound/feedback/teamstied.wav", false );
 		cgs.media.hitTeamSound = SoundSystem::registerSound( "sound/feedback/hit_teammate.wav", false );
 
-		cgs.media.redScoredSound = SoundSystem::registerSound( "sound/teamplay/voc_red_scores.wav", false );
-		cgs.media.blueScoredSound = SoundSystem::registerSound( "sound/teamplay/voc_blue_scores.wav", false );
 
 		cgs.media.captureYourTeamSound = SoundSystem::registerSound( "sound/teamplay/flagcapture_yourteam.wav", false );
 		cgs.media.captureOpponentSound = SoundSystem::registerSound( "sound/teamplay/flagcapture_opponent.wav", false );
@@ -620,14 +592,6 @@ void CGame::registerSounds( ) {
 		cgs.media.returnYourTeamSound = SoundSystem::registerSound( "sound/teamplay/flagreturn_yourteam.wav", false );
 		cgs.media.returnOpponentSound = SoundSystem::registerSound( "sound/teamplay/flagreturn_opponent.wav", false );
 
-		if ( cgs.gametype == GT_CTF || cg_buildScript.integer ) {
-			cgs.media.redFlagReturnedSound = SoundSystem::registerSound( "sound/teamplay/voc_red_returned.wav", false );
-			cgs.media.blueFlagReturnedSound = SoundSystem::registerSound( "sound/teamplay/voc_blue_returned.wav", false );
-			cgs.media.enemyTookYourFlagSound = SoundSystem::registerSound( "sound/teamplay/voc_enemy_flag.wav", false );
-			cgs.media.yourTeamTookEnemyFlagSound = SoundSystem::registerSound( "sound/teamplay/voc_team_flag.wav", false );
-		}
-
-		cgs.media.youHaveFlagSound = SoundSystem::registerSound( "sound/teamplay/voc_you_flag.wav", false );
 	}
 
 	cgs.media.respawnSound = SoundSystem::registerSound( "sound/items/respawn1.wav", false );
@@ -636,9 +600,6 @@ void CGame::registerSounds( ) {
 
 	cgs.media.hitSound = SoundSystem::registerSound( "sound/feedback/hit.wav", false );
 
-	cgs.media.takenLeadSound = SoundSystem::registerSound( "sound/feedback/takenlead.wav", false);
-	cgs.media.tiedLeadSound = SoundSystem::registerSound( "sound/feedback/tiedlead.wav", false);
-	cgs.media.lostLeadSound = SoundSystem::registerSound( "sound/feedback/lostlead.wav", false);
 
 	cgs.media.watrInSound = SoundSystem::registerSound( "sound/player/watr_in.wav", false);
 	cgs.media.watrOutSound = SoundSystem::registerSound( "sound/player/watr_out.wav", false);
@@ -1163,9 +1124,7 @@ void CGame::registerClients( ) {
 	// NOTE: functions copied from v1.29h code to enable New scoreboard method
 
 /*
-=================
 CG_Asset_Parse
-=================
 */
 static bool CG_Asset_Parse(int handle) {
 	UI_PrecompilerTools::PC_Token token;
@@ -1326,9 +1285,7 @@ static bool CG_Asset_Parse(int handle) {
 }
 
 /*
-=================
 CG_ParseMenu
-=================
 */
 static void CG_ParseMenu(const char *menuFile) {
 	UI_PrecompilerTools::PC_Token token;
@@ -1376,9 +1333,7 @@ static void CG_ParseMenu(const char *menuFile) {
 }
 
 /*
-=================
 CG_Load_Menu
-=================
 */
 static bool CG_Load_Menu(char **p) {
 	char *token;
@@ -1407,9 +1362,7 @@ static bool CG_Load_Menu(char **p) {
 }
 
 /*
-=================
 CGame::loadMenus
-=================
 */
 void CGame::loadMenus(const char *menuFile) {
 	char	*token;
@@ -1477,9 +1430,7 @@ void CGame::loadMenus(const char *menuFile) {
 }
 
 /*
-=================
 CGame::feederCount
-=================
 */
 int CGame::feederCount(float feederID) {
 	int i, count;
@@ -1538,9 +1489,7 @@ int CGame::feederCount(float feederID) {
 }
 
 /*
-=================
 CGame::setScoreSelection
-=================
 */
 
 void CGame::setScoreSelection(void *p) {
@@ -1578,9 +1527,7 @@ void CGame::setScoreSelection(void *p) {
 }
 
 /*
-=================
 CGame::infoFromScoreIndex
-=================
 */
 clientInfo_t * CGame::infoFromScoreIndex(int index, int team, int *scoreIndex) {
 	int i, count;
@@ -1601,9 +1548,7 @@ clientInfo_t * CGame::infoFromScoreIndex(int index, int team, int *scoreIndex) {
 }
 
 /*
-=================
 CG_FeederItemText
-=================
 */
 const char *CG_FeederItemText(float feederID, int index, int column, qhandle_t *handle) 
 {
@@ -1788,9 +1733,7 @@ const char *CG_FeederItemText(float feederID, int index, int column, qhandle_t *
 }
 
 /*
-=================
 CG_FeederSelection
-=================
 */
 void CG_FeederSelection(float feederID, int index) 
 {
@@ -1813,12 +1756,8 @@ void CG_FeederSelection(float feederID, int index)
 
 // NOTE: functions copied from v1.29h code to enable New scoreboard method
 
-//===========================================================================
-
 /*
-=================
 CGame::configString
-=================
 */
 const char *CGame::configString( int index ) {
 	if ( index < 0 || index >= MAX_CONFIGSTRINGS ) {
@@ -1827,13 +1766,9 @@ const char *CGame::configString( int index ) {
 	return cgs.gameState.stringData + cgs.gameState.stringOffsets[ index ];
 }
 
-//==================================================================
-
 /*
-======================
 CGame::startMusic
 
-======================
 */
 void CGame::startMusic( ) {
 	char	*s;
@@ -1850,9 +1785,7 @@ void CGame::startMusic( ) {
 // NOTE: functions copied from v1.29h code to enable New scoreboard method
 
 /*
-=================
 CG_OwnerDrawWidth();
-=================
 */
 int CG_OwnerDrawWidth(int ownerDraw, float scale) 
 {
@@ -1879,9 +1812,7 @@ int CG_OwnerDrawWidth(int ownerDraw, float scale)
 }
 
 /*
-=================
 CG_LoadHudMenu();
-=================
 */
 static void CG_LoadHudMenu() {
 	char buff[1024];
@@ -1899,9 +1830,7 @@ static void CG_LoadHudMenu() {
 }
 
 /*
-=================
 CG_AssetCache
-=================
 */
 
 static void CG_AssetCache()
@@ -2161,11 +2090,9 @@ void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum ) {
 }
 
 /*
-=================
 CG_Shutdown
 
 Called before every level change or subsystem restart
-=================
 */
 void CG_Shutdown( ) {
 	// some mods may need to do cleanup work here,
@@ -2176,9 +2103,7 @@ void CG_Shutdown( ) {
 }
 
 /*
-==================
 CGame::eventHandling
-==================
  type 0 - no event handling
       1 - team menu
       2 - hud editor
@@ -2189,9 +2114,7 @@ void CGame::eventHandling(int type)
 }
 
 /*
-=================
 CGame::keyEvent
-=================
 */
 void CGame::keyEvent(int key, bool down)
 {
@@ -2201,9 +2124,7 @@ void CGame::keyEvent(int key, bool down)
 }
 
 /*
-=================
 CGame::mouseEvent
-=================
 */
 void CGame::mouseEvent(int x, int y)
 {

@@ -777,6 +777,7 @@ void untrack( GameEntity *ent );
 void track( GameEntity* ent, GameEntity* target );
 void unlock( GameEntity *ent );
 void updateTargetTracking( GameEntity *ent );
+void tellIfTracked( GameEntity *ent );
 
 //
 // g_droneutil.c

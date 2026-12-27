@@ -1237,7 +1237,8 @@ extern	vmCvar_t		cg_vehicle;
 extern	vmCvar_t		cg_nextVehicle;
 extern	vmCvar_t		cg_thirdPersonHeight;
 extern	vmCvar_t		cg_radarTargets;
-extern  vmCvar_t		cg_smoke;
+extern  vmCvar_t		cg_cockpitSounds;
+extern  vmCvar_t		cg_cockpitVoices;
 
 
 extern	vmCvar_t		hud_heading;
@@ -1789,6 +1790,7 @@ public:
 	static void toggleGps_f();
 	static void toggleRadarRange_f();
 	static void runHeldKeys();
+	static void runCockpitWarnings();
 	static void set_MFD_Mode( int num );
 	static void set_MFD1_Mode_f();
 	static void set_MFD2_Mode_f();

@@ -76,7 +76,14 @@ inline constexpr int CS_WIND = 30; // "yaw speed": direction the wind blows to i
 
 inline constexpr int CS_ITEMS = 27; // string of 0's and 1's that tell which items are present
 
-inline constexpr int CS_MODELS = 32;
+inline constexpr int CS_WEATHER = 31; // info string of the map's atmospherics, empty = clear
+inline constexpr const char *weatherKeys[] = { "weather", "weather_strength", "weather_color", "weather_sight",
+	"weather_every", "weather_lasts", "weather_peak", "weather_varies", "weather_seed",
+	"drift", "drift_strength", "drift_every", "drift_lasts", "drift_peak", "drift_varies" };
+
+inline constexpr int CS_ANNOUNCER = 32; // 0 = male for FFA and red, female for blue. 1 = the other way around
+
+inline constexpr int CS_MODELS = 33;
 #define	CS_SOUNDS				(CS_MODELS+MAX_MODELS)
 #define	CS_PLAYERS				(CS_SOUNDS+MAX_SOUNDS)
 #define CS_LOCATIONS			(CS_PLAYERS+MAX_CLIENTS)
@@ -100,10 +107,10 @@ enum gametype_t {
 	GT_MAX_GAME_TYPE
 };
 
-// the short names a game type can be given by, in the order of the numbers
+// short names of the game types, in the order of the enum
 inline constexpr const char* gametypeNames[GT_MAX_GAME_TYPE] = { "ffa", "tournament", "single", "editor", "team", "ctf" };
 
-// the game type a number or a name stands for, or -1
+// returns the game type for a number or a short name, -1 if there is none
 inline int gametypeFromString( const char* text )
 {
 	if( !text || !text[0] )

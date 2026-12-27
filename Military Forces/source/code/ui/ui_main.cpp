@@ -112,8 +112,8 @@ static vmCvar_t  ui_teamArenaFirstRun;
 
 
 
-// Handles the UI looked up for itself and keeps between frames. A map change restarts the renderer, after which an
-// old handle names some other image or none; the UI's init clears them so each is looked up again.
+// Image handles the UI keeps between frames. A map change restarts the renderer and makes them invalid,
+// so the UI's init clears them and each is looked up again.
 static qhandle_t planeModel = 0;
 static bool midPanelRequested = false;
 static bool midPanelGivenUp = false;
@@ -136,7 +136,7 @@ static void AssetCache()
 		uiInfo.uiUtils.dc_->assets_.crosshairShader[n] = refExport.RegisterShaderNoMip( va("gfx/2d/crosshair%c", 'a' + n ) );
 	}
 
-	uiInfo.newHighScoreSound = SoundSystem::registerSound("sound/feedback/voc_newhighscore.wav", false);
+	uiInfo.newHighScoreSound = SoundSystem::registerAnnouncerLine("sound/feedback/voc_newhighscore.wav", false);
 }
 
 void _UI_DrawSides(float x, float y, float w, float h, float size) 
@@ -6087,6 +6087,8 @@ vmCvar_t	ui_browserShowFull;
 vmCvar_t	ui_browserShowEmpty;
 
 static vmCvar_t	ui_brassTime;
+static vmCvar_t	ui_cockpitVoices;
+static vmCvar_t	ui_cockpitSounds;
 static vmCvar_t	ui_drawCrosshair;
 static vmCvar_t	ui_drawCrosshairNames;
 static vmCvar_t	ui_marks;
@@ -6107,8 +6109,6 @@ static vmCvar_t	ui_server13;
 static vmCvar_t	ui_server14;
 static vmCvar_t	ui_server15;
 static vmCvar_t	ui_server16;
-
-//vmCvar_t	ui_cdkeychecked;
 
 static vmCvar_t	ui_redteam;
 static vmCvar_t	ui_redteam1;
@@ -6225,6 +6225,8 @@ static cvarTable_t		cvarTable[] = {
 	{ &ui_browserShowEmpty, "ui_browserShowEmpty", "1", CVAR_ARCHIVE },
 
 	{ &ui_brassTime, "cg_brassTime", "2500", CVAR_ARCHIVE },
+	{ &ui_cockpitVoices, "cg_cockpitVoices", "1", CVAR_ARCHIVE },
+	{ &ui_cockpitSounds, "cg_cockpitSounds", "1", CVAR_ARCHIVE },
 	{ &ui_drawCrosshair, "cg_drawCrosshair", "4", CVAR_ARCHIVE },
 	{ &ui_drawCrosshairNames, "cg_drawCrosshairNames", "1", CVAR_ARCHIVE },
 	{ &ui_marks, "cg_marks", "1", CVAR_ARCHIVE },

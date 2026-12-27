@@ -328,6 +328,17 @@ sfxHandle_t	SoundSystem::registerSound( const char *sample, bool compressed )
 	}
 }
 
+// no female line = use the male one
+sfxHandle_t	SoundSystem::registerAnnouncerLine( const char *maleLine, bool female )
+{
+	if( female ) {
+		const char *femaleLine = va( "sound/feedback/female/%s", strrchr( maleLine, '/' ) + 1 );
+		if( FileSystem::readFile( femaleLine, nullptr ) > 0 )
+			return registerSound( femaleLine, false );
+	}
+	return registerSound( maleLine, false );
+}
+
 /*
 =================
 SoundSystem::clearSoundBuffer

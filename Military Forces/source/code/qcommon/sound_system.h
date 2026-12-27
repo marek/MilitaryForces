@@ -27,6 +27,7 @@ public:
 	static void disableSounds( );
 	static void beginRegistration( );
 	static sfxHandle_t registerSound( const char *sample, bool compressed );
+	static sfxHandle_t registerAnnouncerLine( const char *maleLine, bool female );
 	static void clearSoundBuffer( );
 	static void startCapture( );
 	static int availableCaptureSamples( );

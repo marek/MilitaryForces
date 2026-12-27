@@ -77,6 +77,19 @@ void track( GameEntity* ent, GameEntity* target )
 		target->client_->ruseSeenTime_ = theLevel.time_;
 }
 
+// several radars can track one aircraft
+void tellIfTracked( GameEntity* ent )
+{
+	bool tracked = false;
+	for( int i = 1; i <= theLevel.maxclients_ && !tracked; i++ )
+	{
+		const GameEntity* other = theLevel.getEntity( i );
+		tracked = other && other != ent && other->inuse_ && other->client_ && other->health_ > 0 && other->tracktarget_ == ent;
+	}
+	int& lockInfo = ent->client_->ps_.stats[STAT_LOCKINFO];
+	lockInfo = tracked ? lockInfo | LI_BEING_TRACKED : lockInfo & ~LI_BEING_TRACKED;
+}
+
 void updateTargetTracking( GameEntity *ent )
 {
 
@@ -108,7 +121,7 @@ void updateTargetTracking( GameEntity *ent )
 	
 	if( !targetcat ) 
 	{
-		if( ent->client_->ps_.stats[STAT_LOCKINFO] ) 
+		if( ent->client_->ps_.stats[STAT_LOCKINFO] & ~LI_BEING_TRACKED ) 
 			untrack(ent);
 		return;
 	}

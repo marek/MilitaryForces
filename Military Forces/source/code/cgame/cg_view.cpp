@@ -856,7 +856,11 @@ void CGame::drawActiveFrame( int serverTime, stereoFrame_t stereoView, bool demo
 		*/
 	}
 
+	CGame::runCockpitWarnings();
+	CGame::addDevFlyby();
+
 	// add buffered sounds
+	Announcer::update();
 	CGame::playBufferedSounds();
 
 	// finish up the rest of the refdef
