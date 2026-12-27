@@ -8,7 +8,8 @@ behavior::Tree<Bots::Mind> PlaneTasks::build()
 		freeFlight( t ),
 		t.action( "gunner", Crew::gunner ),
 		t.action( "afterburner", decideAfterburner ),
-		t.action( "engine", Crew::engine ) } ) );
+		t.action( "engine", Crew::engine ),
+		t.action( "out of the hover", flyOutOfHover ) } ) );
 	return t;
 }
 

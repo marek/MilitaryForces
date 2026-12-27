@@ -38,9 +38,14 @@ void VehicleData::registerVehicles()
 		&VehicleFamilies::comanche,
 		&VehicleFamilies::mi_24,
 		&VehicleFamilies::mi_35,
-		&VehicleFamilies::sarge,
-		&VehicleFamilies::major,
-		&VehicleFamilies::pbr31mk2
+		&VehicleFamilies::lqmMan,
+		&VehicleFamilies::lqmWoman,
+		&VehicleFamilies::pbr31mk2,
+		&VehicleFamilies::f_22,
+		&VehicleFamilies::yf_23,
+		&VehicleFamilies::gr7,
+		&VehicleFamilies::su_27,
+		&VehicleFamilies::bmp_3
 	};
 	static bool done = false;
 	if( done )

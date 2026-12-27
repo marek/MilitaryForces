@@ -928,8 +928,7 @@ void CGame::drawLQM(DrawInfo_LQM_t* drawInfo)
 		chute.origin[2] += 1.0f;
 		VectorCopy( chute.origin, chute.lightingOrigin );
 		VectorCopy( chute.origin, chute.oldorigin );
-		vec3_t canopyAngles = { sway * static_cast<float>( sin( cg.time * 0.0021 ) ), drawInfo->basicInfo.angles[1], sway * static_cast<float>( cos( cg.time * 0.0017 ) ) };
-		AnglesToAxis( canopyAngles, chute.axis );
+		CGame::hangFromCanopy( drawInfo->basicInfo.angles[YAW], chute.axis );
 		for( int k = 0; k < 3; k++ )
 			VectorScale( chute.axis[k], canopyScale, chute.axis[k] );
 		chute.nonNormalizedAxes = true;

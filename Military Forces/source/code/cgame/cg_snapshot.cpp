@@ -8,6 +8,7 @@
 // not necessarily every single rendered frame
 
 #include "cg_local.h"
+#include "cg_pickups.h"
 
 
 
@@ -30,6 +31,11 @@ void ClientEntity::resetEntity()
 
 	VectorCopy (this->currentState.origin, this->lerpOrigin);
 	VectorCopy (this->currentState.angles, this->lerpAngles);
+
+	if ( this->currentState.eType == ET_ITEM )
+	{
+		this->pickupYaw = Pickups::yawTowards( this->currentState, Vec3( cg.snap->ps.origin ) );
+	}
 
 	if ( this->currentState.eType == ET_PLAYER )
 	{

@@ -235,13 +235,13 @@ public:
 	void trailItem( qhandle_t hModel );
 	void touchItem();
 	void resetEntity();
+	static int foldingPartFrame( int& anim, int& frame, int& startTime, int downFrame, int moveTime, bool down );
 	void transitionEntity();
 	int loadoutVehicle();
 	completeLoadout_t* entityLoadout();
 	void setDrawLoadout( BasicDrawInfo_t* info );
 	void vehicle();
 	void fireMachinegun( bool main );
-	void ejectCasings( bool main, int weaponIndex );
 	void fireWeapon();
 
 	entityState_t	currentState;	// from cg.frame
@@ -254,7 +254,7 @@ public:
 
 	int				trailTime;		// so missile trails can handle dropped initial packets
 	int				miscTime;
-	int				TimeSinceLastTrail;	// Time since last trail was drawn
+	float			pickupYaw;		// degrees, heading of a pickup, set when it comes into view
 
 
 	int				snapShotTime;	// last time this entity was found in a snapshot
@@ -491,7 +491,8 @@ using weaponInfo_t = weaponInfo_s;
 // item and its effects
 struct itemInfo_t {
 	bool		registered;
-	qhandle_t		models[MAX_ITEM_MODELS];
+	qhandle_t		model;
+	qhandle_t		shade;			// model of the shadow on the ground under the item
 	qhandle_t		icon;
 };
 
@@ -514,8 +515,6 @@ struct reticle_t {
 
 inline constexpr int MAX_REWARDSTACK = 10;
 inline constexpr int MAX_SOUNDBUFFER = 20;
-
-//======================================================================
 
 // occurs, and they will have visible effects for #define STEP_TIME or whatever msec after
 

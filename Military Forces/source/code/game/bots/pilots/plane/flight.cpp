@@ -129,6 +129,26 @@ behavior::Status PlaneTasks::keepEnergy( Mind& c )
 	return Status::Success;
 }
 
+behavior::Status PlaneTasks::flyOutOfHover( Mind& c )
+{
+	constexpr float climbSteps = 3.0f;
+	if( !(c.ps.ONOFF & OO_HOVER) )
+		return Status::Success;
+	c.cmd.forwardmove = moveFull;
+	c.cmd.rightmove = moveNone;
+	c.cmd.buttons &= ~(BUTTON_GEAR | BUTTON_BRAKE | BUTTON_INCREASE | BUTTON_DECREASE);
+	if( c.ps.ONOFF & OO_GEAR )
+		c.cmd.buttons |= BUTTON_GEAR;
+	if( c.ps.ONOFF & OO_SPEEDBRAKE )
+		c.cmd.buttons |= BUTTON_BRAKE;
+	const float steps = signedThrottle( c.ps, c.client->vehicle_ ), wanted = c.sense.height < c.minHeight ? climbSteps : 0.0f;
+	if( steps < wanted )
+		c.cmd.buttons |= BUTTON_INCREASE;
+	else if( steps > wanted )
+		c.cmd.buttons |= BUTTON_DECREASE;
+	return Status::Success;
+}
+
 // shoot when attacking or when the enemy crosses the nose; a step that needs one particular weapon keeps it selected
 behavior::Status PlaneTasks::fire( Mind& c )
 {

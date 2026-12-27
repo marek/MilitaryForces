@@ -118,45 +118,14 @@ void ClientEntity::helo( clientInfo_t *ci )
 
 	// gear
 	if( availableVehicles[ci->vehicle].caps & HC_GEAR ) {
-		int timediff = cg.time - this->gearAnimStartTime;
-		int geardown = availableVehicles[ci->vehicle].maxGearFrame;
-		if( this->gearAnim == GEAR_ANIM_UP ) {
-			this->gearAnimFrame = geardown - timediff/25;
-			if( this->gearAnimFrame < GEAR_UP ) {
-				this->gearAnimFrame = GEAR_UP;
-				this->gearAnim = GEAR_ANIM_STOP;
-			}
-		} else if( this->gearAnim == GEAR_ANIM_DOWN ) {
-			this->gearAnimFrame = GEAR_UP + timediff/25;
-			if( this->gearAnimFrame > geardown ) {
-				this->gearAnimFrame = geardown;
-				this->gearAnim = GEAR_ANIM_STOP;
-			}
-		} else if( this->gearAnimStartTime == 0 ) {
-			// nothing animating: draw what the state says, in case the gear event never arrived
-			this->gearAnimFrame = (this->currentState.ONOFF & OO_GEAR) ? geardown : GEAR_UP;
-		}
-		drawInfo.gearFrame = this->gearAnimFrame;
+		drawInfo.gearFrame = ClientEntity::foldingPartFrame( this->gearAnim, this->gearAnimFrame, this->gearAnimStartTime,
+			availableVehicles[ci->vehicle].maxGearFrame, availableVehicles[ci->vehicle].gearTime, (this->currentState.ONOFF & OO_GEAR) != 0 );
 	}
 
 	// bay
 	if( availableVehicles[ci->vehicle].caps & HC_WEAPONBAY ) {
-		int timediff = cg.time - this->bayAnimStartTime;
-		int baydown = availableVehicles[ci->vehicle].maxBayFrame;
-		if( this->bayAnim == BAY_ANIM_UP ) {
-			this->bayAnimFrame = baydown - timediff/25;
-			if( this->bayAnimFrame < BAY_UP ) {
-				this->bayAnimFrame = BAY_UP;
-				this->bayAnim = BAY_ANIM_STOP;
-			}
-		} else if( this->bayAnim == BAY_ANIM_DOWN ) {
-			this->bayAnimFrame = BAY_UP + timediff/25;
-			if( this->bayAnimFrame > baydown ) {
-				this->bayAnimFrame = baydown;
-				this->bayAnim = BAY_ANIM_STOP;
-			}
-		}
-		drawInfo.bayFrame = this->bayAnimFrame;
+		drawInfo.bayFrame = ClientEntity::foldingPartFrame( this->bayAnim, this->bayAnimFrame, this->bayAnimStartTime,
+			availableVehicles[ci->vehicle].maxBayFrame, availableVehicles[ci->vehicle].bayTime, (this->currentState.ONOFF & OO_WEAPONBAY) != 0 );
 	}
 
     // turrets
@@ -677,6 +646,9 @@ refEntity_t	    part[BP_HELO_MAX_PARTS];
 		CGame::positionRotatedEntityOnTag( &part[i], &part[BP_HELO_BODY], veh->handle[BP_HELO_BODY], helo_tags[i] );
 		part[i].shadowPlane = shadowPlane;
 		part[i].renderfx = renderfx;
+		// too close in the cockpit, skip
+		if( i == BP_HELO_MAINROTOR && drawInfo->basicInfo.entityNum == cg.snap->ps.clientNum && !cg.renderingThirdPerson )
+			part[i].renderfx |= RF_THIRD_PERSON;
 		CGame::addVehiclePart( &part[i] );
 	}
 
@@ -698,7 +670,9 @@ refEntity_t	    part[BP_HELO_MAX_PARTS];
 	}
 
 	// vwep
-	if( (veh->renderFlags & MFR_VWEP) && drawInfo->basicInfo.usedLoadout ) 
+	// do not fit in the closed bay
+	const bool	storesHidden = drawInfo->basicInfo.usedLoadout && drawInfo->basicInfo.usedLoadout->mountsOnBay && drawInfo->bayFrame == BAY_UP;
+	if( (veh->renderFlags & MFR_VWEP) && drawInfo->basicInfo.usedLoadout && !storesHidden ) 
 	{
 		refEntity_t			vwep;
 		int					parent = drawInfo->basicInfo.usedLoadout->mountsOnBay ? BP_HELO_BAY : BP_HELO_BODY;

@@ -9,6 +9,12 @@
 #include "cg_local.h"
 
 
+void CGame::hangFromCanopy( float yaw, vec3_t axis[3], float share ) {
+	const float sway = 7.0f * share;		// swing under the parachute, in degrees
+	const vec3_t angles = { sway * sinf( cg.time * 0.0021f ), yaw, sway * cosf( cg.time * 0.0017f ) };
+	AnglesToAxis( angles, axis );
+}
+
 /*
 ======================
 CGame::positionEntityOnTag
@@ -240,22 +246,21 @@ void ClientEntity::item() {
 		return;
 	}
 
-	// items bob up and down continuously
+	if ( item->giType != IT_TEAM ) {
+		Pickups::addToScene( *es, this->lerpOrigin, this->pickupYaw, cg.time - this->miscTime );
+		return;
+	}
+
 	scale = 0.005 + this->currentState.number * 0.00001;
 	this->lerpOrigin[2] += 4 + cos( ( cg.time + 1000 ) *  scale ) * 4;
 
 	ent = {};
 
-	// autorotate at one of two speeds
-	if ( item->giType == IT_HEALTH ) {
-		this->lerpAngles = cg.autoAnglesFast;
-		AxisCopy( cg.autoAxisFast, ent.axis );
-	} else {
-		this->lerpAngles = cg.autoAngles;
-		AxisCopy( cg.autoAxis, ent.axis );
-	}
+	this->lerpAngles = cg.autoAngles;
+	AxisCopy( cg.autoAxis, ent.axis );
 
-	ent.hModel = cg_items[es->modelindex].models[0];
+	ent.hModel = cg_items[es->modelindex].model;
+	ent.shaderRGBA[0] = ent.shaderRGBA[1] = ent.shaderRGBA[2] = ent.shaderRGBA[3] = 255;
 
 	VectorCopy( this->lerpOrigin, ent.origin);
 	VectorCopy( this->lerpOrigin, ent.oldorigin);
@@ -378,7 +383,7 @@ void ClientEntity::missile() {
 	if ( availableWeapons[this->currentState.weaponIndex].type == WT_AMMOCRATE || 
 		availableWeapons[this->currentState.weaponIndex].type == WT_HEALTHCRATE ||  
 		availableWeapons[this->currentState.weaponIndex].type == WT_FUELCRATE) {
-		RotateAroundDirection( ent.axis, 0 );
+		CGame::hangFromCanopy( 0, ent.axis );
 	} else if ( s1->pos.trType != TR_STATIONARY && 
 		availableWeapons[this->currentState.weaponIndex].type != WT_IRONBOMB &&
 		availableWeapons[this->currentState.weaponIndex].type != WT_GUIDEDBOMB &&

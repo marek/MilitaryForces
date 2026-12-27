@@ -59,6 +59,31 @@ void ClientEntity::planeFlags() {
 }
 
 
+// The mark on what lies ahead of the plane along the given angles, seen from the camera
+static void CG_PlaneAimMark( const Vec3& origin, const vec3_t angles, int mark, float mindist )
+{
+	constexpr float range = 2000.0f, inFrontOfHit = 5.0f;
+	refEntity_t	reticle = {};
+	Vec3	forward, end;
+	trace_t	tr;
+
+	reticle.customShader = mark;
+	AngleVectors( angles, forward, nullptr, nullptr );
+	end = origin + forward * range;
+	CGame::trace( &tr, origin, nullptr, nullptr, end, cg.snap->ps.clientNum, MASK_SOLID ); 
+	if( tr.entityNum > ENTITYNUM_WORLD && tr.entityNum < MAX_CLIENTS )
+	{
+		cg.crosshairClientNum = tr.entityNum;
+		cg.crosshairClientTime = cg.time;
+	}
+	VectorCopy( tr.endpos, end );
+	CGame::trace( &tr, cg.refdef.vieworg, nullptr, nullptr, end, cg.snap->ps.clientNum, MASK_SOLID ); 
+	VectorSubtract( tr.endpos, cg.refdef.vieworg, forward );
+	const float len = VectorNormalize( forward );
+	VectorMA( cg.refdef.vieworg, len > mindist ? mindist : len - inFrontOfHit, forward, reticle.origin );
+	CGame::addReticleEntityToScene( &reticle, nullptr );
+}
+
 /*
 ===============
 CG_Plane
@@ -67,7 +92,6 @@ CG_Plane
 void ClientEntity::plane( clientInfo_t *ci ) 
 {
 	Vec3			velocity;	
-	Vec3			smokePosition, forward;
 	DrawInfo_Plane_t drawInfo;
 	int				ONOFF = this->currentState.ONOFF;
 
@@ -100,48 +124,17 @@ void ClientEntity::plane( clientInfo_t *ci )
 	
 	// gear
 	if( availableVehicles[ci->vehicle].caps & HC_GEAR ) {
-		int timediff = cg.time - this->gearAnimStartTime;
-		int geardown = availableVehicles[ci->vehicle].maxGearFrame;
 		if( ONOFF & OO_GEAR ) {
 			drawInfo.controlFrame += 9;
 		}
-		if( this->gearAnim == GEAR_ANIM_UP ) {
-			this->gearAnimFrame = geardown - timediff/25;
-			if( this->gearAnimFrame < GEAR_UP ) {
-				this->gearAnimFrame = GEAR_UP;
-				this->gearAnim = GEAR_ANIM_STOP;
-			}
-		} else if( this->gearAnim == GEAR_ANIM_DOWN ) {
-			this->gearAnimFrame = GEAR_UP + timediff/25;
-			if( this->gearAnimFrame > geardown ) {
-				this->gearAnimFrame = geardown;
-				this->gearAnim = GEAR_ANIM_STOP;
-			}
-		} else if( this->gearAnimStartTime == 0 ) {
-			// nothing animating: draw what the state says, in case the gear event never arrived
-			this->gearAnimFrame = (ONOFF & OO_GEAR) ? geardown : GEAR_UP;
-		}
-		drawInfo.gearFrame = this->gearAnimFrame;
+		drawInfo.gearFrame = ClientEntity::foldingPartFrame( this->gearAnim, this->gearAnimFrame, this->gearAnimStartTime,
+			availableVehicles[ci->vehicle].maxGearFrame, availableVehicles[ci->vehicle].gearTime, (ONOFF & OO_GEAR) != 0 );
 	}
 	
 	// bay
 	if( availableVehicles[ci->vehicle].caps & HC_WEAPONBAY ) {
-		int timediff = cg.time - this->bayAnimStartTime;
-		int baydown = availableVehicles[ci->vehicle].maxBayFrame;
-		if( this->bayAnim == BAY_ANIM_UP ) {
-			this->bayAnimFrame = baydown - timediff/25;
-			if( this->bayAnimFrame < BAY_UP ) {
-				this->bayAnimFrame = BAY_UP;
-				this->bayAnim = BAY_ANIM_STOP;
-			}
-		} else if( this->bayAnim == BAY_ANIM_DOWN ) {
-			this->bayAnimFrame = BAY_UP + timediff/25;
-			if( this->bayAnimFrame > baydown ) {
-				this->bayAnimFrame = baydown;
-				this->bayAnim = BAY_ANIM_STOP;
-			}
-		}
-		drawInfo.bayFrame = this->bayAnimFrame;
+		drawInfo.bayFrame = ClientEntity::foldingPartFrame( this->bayAnim, this->bayAnimFrame, this->bayAnimStartTime,
+			availableVehicles[ci->vehicle].maxBayFrame, availableVehicles[ci->vehicle].bayTime, (ONOFF & OO_WEAPONBAY) != 0 );
 	}
 
 	// speedbrakes
@@ -155,7 +148,7 @@ void ClientEntity::plane( clientInfo_t *ci )
 	}
 
 	// cockpit
-	if( drawInfo.basicInfo.speed < 1 ) {
+	if( drawInfo.basicInfo.speed < 1 && !( ONOFF & OO_HOVER ) ) {
 		drawInfo.cockpitFrame = 1;
 	} 
 
@@ -178,15 +171,7 @@ void ClientEntity::plane( clientInfo_t *ci )
 	// loadout
 	this->setDrawLoadout( &drawInfo.basicInfo );
 
-	// smoke
-	if( this->currentState.generic1 ) 
-	{
-		AngleVectors( this->lerpAngles, forward, nullptr, nullptr );
-		smokePosition = this->lerpOrigin + forward * ( availableVehicles[ci->vehicle].mins[0] );
-		this->generic_Smoke( smokePosition, 10 );
-	}
-
-	// where the gun positions aim: the crew's own client knows its look, everyone else is told
+	// aim of the gun positions: computed here for the player's own vehicle, sent by the server for all others
 	if( availableVehicles[ci->vehicle].flags & VF_GUNSTATIONS )
 	{
 		drawInfo.stationsKnown = true;
@@ -332,35 +317,15 @@ void ClientEntity::plane( clientInfo_t *ci )
 		}
 		else
 		{
-			reticle.customShader = CGame::reticleOf( ci->vehicle, this->currentState.weaponNum );
-			reticle.hModel = cgs.media.reticle[reticle.customShader];
-			ang = Vec3( this->currentState.angles[0], this->currentState.angles[1], 0 );
-			AnglesToAxis( ang, reticle.axis );
-			VectorScale( reticle.axis[0], 2.0f, reticle.axis[0] );
-			VectorScale( reticle.axis[1], 2.0f, reticle.axis[1] );
-			VectorScale( reticle.axis[2], 2.0f, reticle.axis[2] );
-			reticle.nonNormalizedAxes = true;
-			AngleVectors(this->currentState.angles, forward, nullptr, nullptr);
-			end = this->lerpOrigin + forward * ( 2000 );
-			CGame::trace( &tr, this->lerpOrigin, nullptr, nullptr, end, cg.snap->ps.clientNum, MASK_SOLID ); 
-			if ( tr.entityNum > ENTITYNUM_WORLD && tr.entityNum < MAX_CLIENTS ) {
-				cg.crosshairClientNum = tr.entityNum;
-				cg.crosshairClientTime = cg.time;
-			}
-			VectorCopy( tr.endpos, end );
-			CGame::trace( &tr, cg.refdef.vieworg, nullptr, nullptr, end, cg.snap->ps.clientNum, MASK_SOLID ); 
-			VectorSubtract( tr.endpos, cg.refdef.vieworg, forward );
-			len = VectorNormalize(forward);
-			if( len > mindist ) {
-				VectorMA( cg.refdef.vieworg, mindist, forward, reticle.origin );
-			} else {
-				VectorMA( cg.refdef.vieworg, len - 5, forward, reticle.origin );
-			}
-			VectorCopy( reticle.origin, reticle.lightingOrigin );
-			reticle.renderfx = RF_LIGHTING_ORIGIN|RF_SHADOW_PLANE;
-
-			CGame::addReticleEntityToScene( &reticle, nullptr );
+			const bool gunnersSelected = (availableVehicles[ci->vehicle].flags & VF_GUNSTATIONS) && this->currentState.weaponNum == WP_MACHINEGUN;
+			if( !gunnersSelected )
+				CG_PlaneAimMark( this->lerpOrigin, this->currentState.angles, CGame::reticleOf( ci->vehicle, this->currentState.weaponNum ), mindist );
 		}
+
+		// the gunners shoot where the crew looks, whatever weapon the pilot has selected
+		if( (availableVehicles[ci->vehicle].flags & VF_GUNSTATIONS) && ps->ammo[WP_MACHINEGUN] > 0 &&
+			VehicleData::gunStationsBearing( ci->vehicle, this->lerpAngles, cg.predictedPlayerState.viewangles ) )
+			CG_PlaneAimMark( this->lerpOrigin, cg.predictedPlayerState.viewangles, CH_GUNMODE, mindist );
 	}
 }
 

@@ -20,6 +20,7 @@ struct Entity_Plane : public VehicleBase
 	};
 
 	void				checkForTakeoffOrLanding();
+	void				setDownFromHover();
 };
 
 

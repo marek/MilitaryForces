@@ -166,20 +166,21 @@ completeWeaponData_t availableWeapons[] =
 		.fitsPylon = PF_NA,
 	},
 
-	// machinegun: any set,  4x14.5mm, 1 barrel
+	// the ZSU-23's: full damage to aircraft, less to anything on the ground
 	{
 		.type = WT_MACHINEGUN,
 		.gameset = MF_GAMESET_ANY,
-		.descriptiveName = "Quad 14.5mm MG",
-		.shortName = "MG",
+		.descriptiveName = "Quad 23mm AA gun",
+		.shortName = "GUN",
 		.shortName2 = "MG",
 		.modelName = "",
 		.vwepName = "",
 		.iconName = "hud/iconw_mg.tga",
-		.category = CAT_ANY,
+		.category = CAT_PLANE | CAT_HELO,
+		.noncatmod = 0.4f,
 		.muzzleVelocity = 3000,
 		.fireInterval = 100,
-		.damage = 7,
+		.damage = 25,
 		.spread = 14,
 		.barrels = 4,
 		.crosshair = CH_GUNMODE,

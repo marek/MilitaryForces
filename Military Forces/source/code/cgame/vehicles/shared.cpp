@@ -432,3 +432,23 @@ void CGame::addVehiclePart( refEntity_t *re )
 		re->customSkin = CGame::teamSkin( re->hModel, cg_drawTeam );
 	refExport.AddRefEntityToScene( re );
 }
+
+// the event that ends the animation can get lost, so the end is computed from the time
+int ClientEntity::foldingPartFrame( int& anim, int& frame, int& startTime, int downFrame, int moveTime, bool down )
+{
+	constexpr int frameTime = 25;		// msec per animation frame
+	constexpr int stateLateBy = 300;	// msec, the new state from the server can arrive this late
+	static_assert( GEAR_UP == BAY_UP && GEAR_ANIM_UP == BAY_ANIM_UP && GEAR_ANIM_DOWN == BAY_ANIM_DOWN );
+
+	const int since = cg.time - startTime;
+	const bool moves = startTime && since >= 0 && (anim == GEAR_ANIM_UP || anim == GEAR_ANIM_DOWN);
+	if( !moves || since > std::max( downFrame * frameTime, moveTime + stateLateBy ) ) {
+		anim = GEAR_ANIM_STOP;
+		startTime = 0;
+		frame = down ? downFrame : GEAR_UP;
+	} else {
+		const int step = std::min( since / frameTime, downFrame );
+		frame = anim == GEAR_ANIM_UP ? downFrame - step : GEAR_UP + step;
+	}
+	return frame;
+}

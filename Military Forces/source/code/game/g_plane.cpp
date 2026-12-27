@@ -4,9 +4,27 @@
 #include "g_level.h"
 
 
+// a plane that hovers on its nozzles lands like a helicopter, on any ground a helicopter can use
+void
+Entity_Plane::setDownFromHover()
+{
+	checkForVerticalLanding();
+	if( !(client_->ps_.ONOFF & OO_LANDED) )
+		return;
+	client_->ps_.ONOFF &= ~(OO_HOVER|OO_SPEEDBRAKE);
+	client_->ps_.ONOFF |= OO_STALLED;
+	client_->ps_.speed = 0;
+}
+
 void
 Entity_Plane::checkForTakeoffOrLanding()
 {
+	if( client_->ps_.ONOFF & OO_HOVER )
+	{
+		setDownFromHover();
+		return;
+	}
+
 	trace_t	trace;
 	Vec3	startpos;
 	Vec3	endpos;
@@ -30,10 +48,12 @@ Entity_Plane::checkForTakeoffOrLanding()
 		if( !taxiing && ( trace.fraction == 1.0 || ( trace.entityNum != ENTITYNUM_NONE &&
 			!canLandOnIt(theLevel.getEntity(trace.entityNum)) ) ) ) 
 		{
-			client_->ps_.ONOFF &= ~OO_LANDED;
+			client_->ps_.ONOFF &= ~(OO_LANDED|OO_LANDEDTERRAIN);
 		} 
 		else 
 		{
+			if( trace.fraction < 1.0 && canLandOnIt(theLevel.getEntity(trace.entityNum)) )
+				client_->ps_.ONOFF &= ~OO_LANDEDTERRAIN;
 			Vec3 angles;
 			vectoangles( trace.plane.normal, angles );
 //			Common::printf( "maxs = %.1f, trace = %.1f\n", g_entities[trace.entityNum].r.maxs[2], trace.endpos[2]); 

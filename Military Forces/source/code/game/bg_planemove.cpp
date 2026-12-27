@@ -209,7 +209,8 @@ void PlayerMove::planeAccelerate()
     acceleration = accel - decel;
 
     // accel depens on angle
-    acceleration += pm->ps->vehicleAngles[0]/90;
+	if( !(pm->ps->ONOFF & OO_LANDEDTERRAIN) )
+	    acceleration += pm->ps->vehicleAngles[0]/90;
 
     currspeed += acceleration;
     if( currspeed < 0 )
@@ -217,8 +218,10 @@ void PlayerMove::planeAccelerate()
 
 	if( (pm->ps->ONOFF & OO_LANDED) && currspeed > stallspeed * 1.5f ) 
 		currspeed = stallspeed *1.5f;
+	if( pm->ps->ONOFF & OO_LANDEDTERRAIN )
+		currspeed = std::min( currspeed, TERRAIN_ROLL_SPEED );
 
-    if( currspeed <= stallspeed ) {
+    if( currspeed <= stallspeed && !beginHover() ) {
 		pm->ps->ONOFF |= OO_STALLED;
     }
 
@@ -229,30 +232,8 @@ void PlayerMove::planeAccelerate()
 
 }
 
-/*
-===================
-PlayerMove::planeMove
-
-===================
-*/
-
-void PlayerMove::planeMove( ) 
+void PlayerMove::gearAndBay( bool dead )
 {
-    vec3_t	viewdir;
-    vec3_t	vehdir;
-    vec3_t	diff;
-    vec3_t	turnspeed;
-    float	targroll;
-    bool	dead = (pm->ps->stats[STAT_HEALTH] <= 0);
-	bool	verydead = (pm->ps->stats[STAT_HEALTH] <= GIB_HEALTH);
-    int		i;
-	int		anim = 0;
-
-	if( verydead ) return;
-
-	// clear FX
-	pm->ps->ONOFF &= ~OO_VAPOR;
-
 	// gear
 	if( !dead && togglePressed( BUTTON_GEAR, PMF_GEAR_HELD ) && toggle_PlaneGear() ) {
 		pm->ps->pm_flags |= PMF_GEAR_HELD;
@@ -314,6 +295,35 @@ void PlayerMove::planeMove( )
 		}
 		pm->updateBay = false;
 	}
+}
+
+/*
+===================
+PlayerMove::planeMove
+
+===================
+*/
+
+void PlayerMove::planeMove( ) 
+{
+    vec3_t	viewdir;
+    vec3_t	vehdir;
+    vec3_t	diff;
+    vec3_t	turnspeed;
+    float	targroll;
+    bool	dead = (pm->ps->stats[STAT_HEALTH] <= 0);
+	bool	verydead = (pm->ps->stats[STAT_HEALTH] <= GIB_HEALTH);
+    int		i;
+	int		anim = 0;
+	const Vec3	velocityWas( pm->ps->velocity );
+	const float	pitchWas = pm->ps->vehicleAngles[PITCH], rollWas = pm->ps->vehicleAngles[ROLL];
+
+	if( verydead ) return;
+
+	// clear FX
+	pm->ps->ONOFF &= ~OO_VAPOR;
+
+	gearAndBay( dead );
 
 	// brake
 	if( !dead && (pm->cmd.buttons & BUTTON_BRAKE) ) {
@@ -506,13 +516,17 @@ void PlayerMove::planeMove( )
     }
 	// return angles
 	VectorCopy( vehdir, pm->ps->vehicleAngles );
+	if( pm->ps->ONOFF & OO_LANDEDTERRAIN )
+		lieOnGround( vehdir[YAW], pitchWas, rollWas, vehdir[PITCH] );
 
 	// speed
 	if( pm->ps->ONOFF & OO_LANDED ) vehdir[0] = 0;
 	AngleVectors( vehdir, pm->ps->velocity, nullptr, nullptr );
 	VectorScale( pm->ps->velocity, (float)pm->ps->speed/10, pm->ps->velocity );
+	settleOnWing( velocityWas );
 
-	slideMove_Plane();
+	if( !(pm->ps->ONOFF & OO_LANDEDTERRAIN) || rollOnTerrain() )
+		slideMove_Plane();
 }
 
 void PlayerMove::planeMoveAdvanced( ) 
@@ -527,73 +541,15 @@ void PlayerMove::planeMoveAdvanced( )
     int		i;
 //	int		anim = 0;
 	float	ratepitch, rateroll, rateyaw;
+	const Vec3	velocityWas( pm->ps->velocity );
+	const float	pitchWas = pm->ps->vehicleAngles[PITCH], rollWas = pm->ps->vehicleAngles[ROLL];
 
 	if( verydead ) return;
 
 	// clear FX
 	pm->ps->ONOFF &= ~OO_VAPOR;
 
-	// gear
-	if( !dead && togglePressed( BUTTON_GEAR, PMF_GEAR_HELD ) && toggle_PlaneGear() ) {
-		pm->ps->pm_flags |= PMF_GEAR_HELD;
-	}
-
-	// gearanim
-	if( !dead && pm->ps->timers[TIMER_GEARANIM] &&
-		pm->cmd.serverTime >= pm->ps->timers[TIMER_GEARANIM] ) {
-		pm->ps->timers[TIMER_GEARANIM] = 0;
-		if( pm->ps->ONOFF & OO_GEAR ) {
-			pm->ps->ONOFF &= ~OO_GEAR;
-		} else {
-			pm->ps->ONOFF |= OO_GEAR;
-		}
-	}
-	// update gear
-	if( pm->updateGear ) {
-		// sync anim
-		if( pm->ps->ONOFF & OO_GEAR ) {
-			PlayerMove::addEvent( EV_GEAR_DOWN_FULL );
-		} else {
-			PlayerMove::addEvent( EV_GEAR_UP_FULL );
-		}
-		pm->updateGear = false;
-	}
-
-	// bay
-	if( !dead && togglePressed( BUTTON_WEAPONBAY, PMF_BAY_HELD ) && toggle_Bay() ) {
-		pm->ps->pm_flags |= PMF_BAY_HELD;
-	}
-
-	// bayanim
-	if( !dead ) {
-		if( pm->ps->timers[TIMER_BAYANIM] ) {
-			if( pm->cmd.serverTime >= pm->ps->timers[TIMER_BAYANIM] ) {
-				pm->ps->timers[TIMER_BAYANIM] = 0;
-				if( pm->ps->ONOFF & OO_WEAPONBAY ) {
-					pm->ps->ONOFF &= ~OO_WEAPONBAY;
-				} else {
-					pm->ps->ONOFF |= OO_WEAPONBAY;
-					pm->ps->timers[TIMER_BAYCLOSE] = pm->cmd.serverTime + 10000;
-				}
-			}
-		} else {
-			if( pm->ps->timers[TIMER_BAYCLOSE] && 
-				pm->cmd.serverTime >= pm->ps->timers[TIMER_BAYCLOSE] ) {
-				PlayerMove::toggle_Bay();
-			}
-		}
-	}
-
-	// update bay
-	if( pm->updateBay ) {
-		// sync anim
-		if( pm->ps->ONOFF & OO_WEAPONBAY ) {
-			PlayerMove::addEvent( EV_BAY_DOWN_FULL );
-		} else {
-			PlayerMove::addEvent( EV_BAY_UP_FULL );
-		}
-		pm->updateBay = false;
-	}
+	gearAndBay( dead );
 
 	// brake
 	if( !dead && (pm->cmd.buttons & BUTTON_BRAKE) ) {
@@ -775,13 +731,17 @@ void PlayerMove::planeMoveAdvanced( )
     }
 	// return angles
 	VectorCopy( vehdir, pm->ps->vehicleAngles );
+	if( pm->ps->ONOFF & OO_LANDEDTERRAIN )
+		lieOnGround( vehdir[YAW], pitchWas, rollWas, vehdir[PITCH] );
 
 	// speed
 	if( pm->ps->ONOFF & OO_LANDED ) vehdir[0] = 0;
 	AngleVectors( vehdir, pm->ps->velocity, nullptr, nullptr );
 	VectorScale( pm->ps->velocity, (float)pm->ps->speed/10, pm->ps->velocity );
+	settleOnWing( velocityWas );
 
-	slideMove_Plane();
+	if( !(pm->ps->ONOFF & OO_LANDEDTERRAIN) || rollOnTerrain() )
+		slideMove_Plane();
 }
 
 

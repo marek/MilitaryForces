@@ -7,6 +7,13 @@
 void
 Entity_Helicopter::checkForTakeoffOrLanding()
 {
+	checkForVerticalLanding();
+}
+
+
+void
+VehicleBase::checkForVerticalLanding()
+{
 	trace_t	trace;
 	Vec3	startpos;
 	Vec3	endpos;

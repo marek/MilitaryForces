@@ -840,7 +840,8 @@ void PlayerMove::throttle_Down()
 		pm->ps->fixed_throttle  = -(pm->ps->fixed_throttle - availableVehicles[pm->vehicle].maxthrottle);
 	}
 
-    if( pm->ps->fixed_throttle > availableVehicles[pm->vehicle].minthrottle ) {
+	const int least = pm->ps->ONOFF & OO_HOVER ? -HOVER_SINK_STEPS : availableVehicles[pm->vehicle].minthrottle;
+    if( pm->ps->fixed_throttle > least ) {
 		pm->ps->fixed_throttle--;
     }
 	// cant handle negative -> workaround
@@ -861,6 +862,8 @@ void PlayerMove::vehicleMove( )
 {
 	if( availableVehicles[pm->vehicle].cat & CAT_PLANE ) 
 	{
+		if( flyOnNozzles() )
+			return;
 		if( pm->advancedControls )
 			PlayerMove::planeMoveAdvanced();
 		else
@@ -1015,7 +1018,9 @@ void PlayerMove::single(pmove_t *pmove) {
 	PlayerMove::waterEvents();
 
 	// snap some parts of playerstate to save network bandwidth
-	Q_SnapVector( pm->ps->velocity );
+	// snapping loses slow changes
+	if( nozzleShare() <= 0.0f )
+		Q_SnapVector( pm->ps->velocity );
 }
 
 

@@ -1829,7 +1829,8 @@ void CGame::drawStatusBar_MFQ3_new( ) {
 		}
 
 		// stall related
-		if( speed <= stallspeed || (cent->currentState.ONOFF & OO_STALLED) ) stallcolor = HUD_RED;
+		if( cent->currentState.ONOFF & OO_HOVER ) stallcolor = HUD_GREEN;
+		else if( speed <= stallspeed || (cent->currentState.ONOFF & OO_STALLED) ) stallcolor = HUD_RED;
 		else if( speed <= stallspeed * 1.25 ) stallcolor = HUD_YELLOW;
 		else stallcolor = HUD_GREEN;
 
@@ -1868,7 +1869,7 @@ void CGame::drawStatusBar_MFQ3_new( ) {
 		
 		// stallwarning
 		if( (ps->speed/10 <= availableVehicles[vehicle].stallspeed*1.5 || (cent->currentState.ONOFF & OO_STALLED)) &&
-			!(cent->currentState.ONOFF & OO_LANDED) && ps->stats[STAT_HEALTH] > 0 && 
+			!(cent->currentState.ONOFF & (OO_LANDED|OO_HOVER)) && ps->stats[STAT_HEALTH] > 0 && 
 			// only an aeroplane stalls: a ground vehicle uses the same flag for going backwards, and is "not
 			// landed" whenever its wheels leave the ground
 			(availableVehicles[vehicle].cat & CAT_PLANE) ) {

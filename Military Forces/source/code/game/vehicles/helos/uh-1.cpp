@@ -42,7 +42,7 @@ static const VehicleEntry entries[] =
 	{ 64,
 	{
 		.descriptiveName = "UH-1 \"Huey\" (Gunship)",
-		.tinyName = "UH-1G",
+		.tinyName = "UH-1",
 		.modelName = "UH-1",
 		.shadowShader = SHADOW_DEFAULT,
 		.gameset = MF_GAMESET_MODERN,

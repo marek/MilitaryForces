@@ -160,6 +160,12 @@ private:
 
 static FollowCamera followCamera;
 
+// air defence on the ground, whose guns point up most of the time
+static bool aimsAtTheSky( int vehicle )
+{
+	return ( availableVehicles[vehicle].cat & CAT_GROUND ) && availableVehicles[vehicle].cls == CLASS_GROUND_SAM;
+}
+
 /*
 ===============
 CGame::offsetVehicleView
@@ -241,7 +247,12 @@ void CGame::offsetVehicleView( bool spectator )
 	}
     VectorCopy( cg.refdef.vieworg, view );
 
-	if( !spectator ) {
+	if( !spectator && aimsAtTheSky( viewedVehicle() ) && forward[2] > 0 ) {
+		// stay above the ground and keep the turret below the line of sight, however high it looks
+		dist = std::min( dist, height * up[2] / forward[2] );
+		VectorMA( view, height, up, view );
+		VectorMA( view, -dist, forward, view );
+	} else if( !spectator ) {
 		VectorMA( view, /*-(availableVehicles[viewedVehicle()].cam_dist[ CAMERA_V_DEFAULT ]*/ - dist/*)*/, forward, view );
 		view[2] += /*(availableVehicles[viewedVehicle()].cam_height[ CAMERA_V_DEFAULT ]*/ + height /*)*/;
 	}

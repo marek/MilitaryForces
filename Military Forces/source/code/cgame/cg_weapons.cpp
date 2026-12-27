@@ -152,68 +152,6 @@ void CGame::flareTrail( ClientEntity * cent, const weaponInfo_t *wi )
 }
 
 
-void CGame::missileTrail2( ClientEntity * cent, const weaponInfo_t *wi ) {
-	Vec3  start, end;
-	LocalEntity *le;
-	refEntity_t   *re;
-
-	start = cent->lastDrawnTrailPos;
-	end = cent->lerpOrigin;
-
-
-	// Only draw every so often dispite how often a trail is said to be updated
-	// Or you may get a SHADER_MAX_VERTEXES error eith RT_RAIL_CORE draw method
-
-	if(cent->TimeSinceLastTrail <= cg.time - 100)
-	{
-
-		// If the trail seems a bit to old, give it a starting origin, and skip this round
-		if(cent->TimeSinceLastTrail <= cg.time - 200)
-		{
-			cent->TimeSinceLastTrail = cg.time;
-			cent->lastDrawnTrailPos = cent->lerpOrigin;
-			return;
-		}
-	
-		le = CGame::allocLocalEntity();
-		le->leFlags = LEF_PUFF_DONT_SCALE;
-		re = &le->refEntity;
-
-		le->leType = LE_FADE_RGB;
-		le->startTime = cg.time;
-		le->endTime = cg.time + 5000;
-		le->fadeInTime = 2000;
-		le->lifeRate = 1.0 / (le->endTime - le->startTime);
- 
-		re->shaderTime = cg.time / 1000.0f;
-		re->reType = RT_LIGHTNING;
-		re->customShader = cgs.media.railCoreShader;
-	//	re->customShader = cgs.media.missileTrail2Shader;
-
-		VectorCopy(start, re->origin);
-		VectorCopy(start, le->pos.trBase);
-		VectorClear(le->pos.trDelta);
-		VectorCopy(end, re->oldorigin);
-
-		re->shaderRGBA[0] = 0.3f * 255;
-		re->shaderRGBA[1] = 0.3f * 255;
-		re->shaderRGBA[2] = 0.3f * 255;
-		re->shaderRGBA[3] = 0.3f * 255;
-
-		le->color[0] = 1.0f;
-		le->color[1] = 1.0f;
-		le->color[2] = 1.0f;
-		le->color[3] = 1.0f;
-
-		// Update last time & Pos
-		cent->TimeSinceLastTrail = cg.time;
-		cent->lastDrawnTrailPos = cent->lerpOrigin;
-	}
-
-
-}
-
-
 /*
 ==========================
 CG_NukeTrail
@@ -280,8 +218,8 @@ void CGame::registerWeapons() {
 				break;
 			}
 		}
-		if ( ammo->classname && ammo->world_model[0] ) {
-			weaponInfo->ammoModel = refExport.RegisterModel( ammo->world_model[0] );
+		if ( ammo->classname && ammo->world_model ) {
+			weaponInfo->ammoModel = refExport.RegisterModel( ammo->world_model );
 		}
 
 		// switch on weapon type
@@ -368,17 +306,16 @@ void CGame::registerWeapons() {
 			case WI_MG_20MM:
 			case WI_MG_M4A1:
 			default:
-				// modern sound (silenced)
+				// modern machine guns, quieter
 				weaponInfo->flashSound[0] = SoundSystem::registerSound( "sound/weapons/machinegun/machineGun1.wav", false );
 				break;
 			}
 
-			// don't bother with multiple bullet noises for now
+			// the same sound for all four variants
 			weaponInfo->flashSound[1] = weaponInfo->flashSound[0];
 			weaponInfo->flashSound[2] = weaponInfo->flashSound[0];
 			weaponInfo->flashSound[3] = weaponInfo->flashSound[0];
 
-			// MFQ3: old quake3 sounds (backup)
 
 			cgs.media.bulletExplosionShader = refExport.RegisterShader( "bulletExplosion" );
 			break;
@@ -485,18 +422,11 @@ void CGame::registerItemVisuals( int itemNum ) {
 	memset( itemInfo, 0, sizeof( &itemInfo ) );
 	itemInfo->registered = true;
 
-	itemInfo->models[0] = refExport.RegisterModel( item->world_model[0] );
+	itemInfo->model = refExport.RegisterModel( item->world_model );
+	if ( item->giType != IT_TEAM )
+		itemInfo->shade = Pickups::registerShade( item->world_model );
 
 	itemInfo->icon = refExport.RegisterShader( item->icon );
-
-	//
-	// powerups have an accompanying ring or sphere
-	//
-	if ( item->giType == IT_HEALTH ) {
-		if ( item->world_model[1] ) {
-			itemInfo->models[1] = refExport.RegisterModel( item->world_model[1] );
-		}
-	}
 }
 
 /*
@@ -521,7 +451,7 @@ void CGame::nextWeapon_f( ) {
 		return;
 	}
 	
-	// round the main weapons only: the machine gun is not a selection
+	// only the main weapons, the machine gun cannot be selected
 	for( int tries = WP_WEAPON1; tries <= WP_WEAPON6; tries++ ) {
 		cg.weaponSelect++;
 		if( cg.weaponSelect > WP_WEAPON6 || cg.weaponSelect < WP_WEAPON1 ) cg.weaponSelect = WP_WEAPON1;
@@ -875,7 +805,7 @@ void CGame::missileHitWall( int weaponIndex, int clientNum, vec3_t origin, vec3_
 	case WI_MG_12_7MM:
 	case WI_MG_14_5MM:
 	case WI_MG_M4A1:
-	case WI_MG_4X14_5MM:
+	case WI_MG_4X23MM:
 	case WI_MG_20MM:
 	case WI_MG_2X20MM:
 	case WI_MGT_7_62MM:
@@ -898,6 +828,7 @@ void CGame::missileHitWall( int weaponIndex, int clientNum, vec3_t origin, vec3_
 		duration = 300;
 		break;
 
+	case WI_100MM_GUN:
 	case WI_125MM_GUN:
 		mod = cgs.media.dishFlashModel;
 		shader = cgs.media.rocketExplosionShader[0];

@@ -295,6 +295,89 @@ void PlayerMove::heloAccelerate()
 
 }
 
+void PlayerMove::leanByKeys( vec3_t vehdir, const vec3_t viewdir, const vec3_t turnspeed, const Lean& most )
+{
+	vec3_t	diff;
+	float	targroll;
+
+	// yaw
+	diff[YAW] = viewdir[YAW] - vehdir[YAW];
+	if( diff[YAW] > 180 ) diff[YAW] -= 360;
+	else if( diff[YAW] < -180 ) diff[YAW] += 360;
+	if( diff[YAW] < -turnspeed[YAW] ) vehdir[YAW] -= turnspeed[YAW];
+	else if( diff[YAW] > turnspeed[YAW]) vehdir[YAW] += turnspeed[YAW];
+	else vehdir[YAW] = viewdir[YAW];
+
+	if( pm->ps->ONOFF & OO_SPEEDBRAKE ) {
+		// pitch
+		if(pm->cmd.forwardmove > 0)
+			vehdir[PITCH] += turnspeed[PITCH]*1.25;
+		else if(pm->cmd.forwardmove < 0)
+			vehdir[PITCH] -= turnspeed[PITCH]*1.25;
+		if( pm->ps->ONOFF & OO_SPEEDBRAKE && pm->cmd.forwardmove == 0) {
+			if(vehdir[PITCH] > 0)
+				vehdir[PITCH] -= std::min(vehdir[PITCH], turnspeed[PITCH]*1.05f);
+			else if(vehdir[PITCH] < 0)
+				vehdir[PITCH] += std::min(-vehdir[PITCH], turnspeed[PITCH]*1.05f);
+		}
+
+		// roll
+		if(pm->cmd.rightmove > 0)
+			vehdir[ROLL] += turnspeed[ROLL]*2;
+		else if(pm->cmd.rightmove < 0)
+			vehdir[ROLL] -= turnspeed[ROLL]*2;
+		
+		// handle roll dependended on yaw otherwise return the vehicle ROLL to normal
+		if( diff[YAW] > 1 ) targroll = -most.turning;
+		else if( diff[YAW] < -1 ) targroll = most.turning;
+		else targroll = 0;
+		diff[ROLL] = targroll - vehdir[ROLL];
+		if( diff[ROLL] < -turnspeed[ROLL] ) vehdir[ROLL] -= turnspeed[ROLL];
+		else if( diff[ROLL] > turnspeed[ROLL] ) vehdir[ROLL] += turnspeed[ROLL];
+		else vehdir[ROLL] = targroll;
+	} else {
+		// pitch
+		if(pm->cmd.forwardmove > 0)
+			vehdir[PITCH] += turnspeed[PITCH];
+		else if(pm->cmd.forwardmove < 0)
+			vehdir[PITCH] -= turnspeed[PITCH];
+
+		// roll
+		if(pm->cmd.rightmove > 0)
+			vehdir[ROLL] += turnspeed[ROLL];
+		else if(pm->cmd.rightmove < 0)
+			vehdir[ROLL] -= turnspeed[ROLL];
+	}
+
+	// limit roll and pitch
+	vehdir[PITCH] = vehdir[PITCH] < 0 ? std::max(-most.pitch, vehdir[PITCH]) : std::min (most.pitch, vehdir[PITCH]);
+	vehdir[ROLL] = vehdir[ROLL] < 0 ? std::max(-most.roll, vehdir[ROLL]) : std::min (most.roll, vehdir[ROLL]);
+}
+
+// On the ground the hull lies the way the ground does, not level with the horizon: nose and one side as far
+// down as the surface under it slopes, eased so that touching down does not snap it over
+void PlayerMove::lieOnGround( float yaw, float pitchWas, float rollWas, float standingPitch )
+{
+	constexpr float groundBelow = 96.0f, settleRate = 60.0f, steepest = 30.0f;
+	vec3_t below;
+	trace_t ground;
+	VectorCopy( pm->ps->origin, below );
+	below[2] -= groundBelow - pm->mins[2];
+	pm->trace( &ground, pm->ps->origin, nullptr, nullptr, below, pm->ps->clientNum, pm->tracemask, false );
+	float wantPitch = 0.0f, wantRoll = 0.0f;
+	if( ground.fraction < 1.0f && ground.plane.normal[2] > 0.1f )
+	{
+		vec3_t ahead, right;
+		const vec3_t heading = { 0, yaw, 0 };
+		AngleVectors( heading, ahead, right, nullptr );
+		wantPitch = std::clamp( RAD2DEG( atan2( DotProduct( ground.plane.normal, ahead ), ground.plane.normal[2] ) ), -steepest, steepest );
+		wantRoll = std::clamp( RAD2DEG( atan2( DotProduct( ground.plane.normal, right ), ground.plane.normal[2] ) ), -steepest, steepest );
+	}
+	const float step = settleRate * pml.frametime;
+	pm->ps->vehicleAngles[PITCH] = pitchWas + std::clamp( AngleSubtract( wantPitch + standingPitch, pitchWas ), -step, step );
+	pm->ps->vehicleAngles[ROLL] = rollWas + std::clamp( AngleSubtract( wantRoll, rollWas ), -step, step );
+}
+
 /*
 ===================
 PlayerMove::heloMove
@@ -308,7 +391,6 @@ void PlayerMove::heloMove( )
     vec3_t	vehdir;
     vec3_t	diff;
     vec3_t	turnspeed;
-    float	targroll;
     bool	dead = (pm->ps->stats[STAT_HEALTH] <= 0);
 	bool	verydead = (pm->ps->stats[STAT_HEALTH] <= GIB_HEALTH);
     int		i;
@@ -528,59 +610,7 @@ void PlayerMove::heloMove( )
 		}
 	// air movement
 	} else {
-		// yaw
-		diff[YAW] = viewdir[YAW] - vehdir[YAW];
-		if( diff[YAW] > 180 ) diff[YAW] -= 360;
-		else if( diff[YAW] < -180 ) diff[YAW] += 360;
-		if( diff[YAW] < -turnspeed[YAW] ) vehdir[YAW] -= turnspeed[YAW];
-		else if( diff[YAW] > turnspeed[YAW]) vehdir[YAW] += turnspeed[YAW];
-		else vehdir[YAW] = viewdir[YAW];
-
-		if( pm->ps->ONOFF & OO_SPEEDBRAKE ) {
-			// pitch
-			if(pm->cmd.forwardmove > 0)
-				vehdir[PITCH] += turnspeed[PITCH]*1.25;
-			else if(pm->cmd.forwardmove < 0)
-				vehdir[PITCH] -= turnspeed[PITCH]*1.25;
-			if( pm->ps->ONOFF & OO_SPEEDBRAKE && pm->cmd.forwardmove == 0) {
-				if(vehdir[PITCH] > 0)
-					vehdir[PITCH] -= std::min(vehdir[PITCH], turnspeed[PITCH]*1.05f);
-				else if(vehdir[PITCH] < 0)
-					vehdir[PITCH] += std::min(-vehdir[PITCH], turnspeed[PITCH]*1.05f);
-			}
-
-			// roll
-			if(pm->cmd.rightmove > 0)
-				vehdir[ROLL] += turnspeed[ROLL]*2;
-			else if(pm->cmd.rightmove < 0)
-				vehdir[ROLL] -= turnspeed[ROLL]*2;
-			
-			// handle roll dependended on yaw otherwise return the vehicle ROLL to normal
-			if( diff[YAW] > 1 ) targroll = -MAX_HELO_TARGROLL;
-			else if( diff[YAW] < -1 ) targroll = MAX_HELO_TARGROLL;
-			else targroll = 0;
-			diff[ROLL] = targroll - vehdir[ROLL];
-			if( diff[ROLL] < -turnspeed[ROLL] ) vehdir[ROLL] -= turnspeed[ROLL];
-			else if( diff[ROLL] > turnspeed[ROLL] ) vehdir[ROLL] += turnspeed[ROLL];
-			else vehdir[ROLL] = targroll;
-		} else {
-			// pitch
-			if(pm->cmd.forwardmove > 0)
-				vehdir[PITCH] += turnspeed[PITCH];
-			else if(pm->cmd.forwardmove < 0)
-				vehdir[PITCH] -= turnspeed[PITCH];
-
-			// roll
-			if(pm->cmd.rightmove > 0)
-				vehdir[ROLL] += turnspeed[ROLL];
-			else if(pm->cmd.rightmove < 0)
-				vehdir[ROLL] -= turnspeed[ROLL];
-		}
-
-
-		// limit roll and pitch
-		vehdir[PITCH] = vehdir[PITCH] < 0 ? std::max(-MAX_HELO_PITCH, vehdir[PITCH]) : std::min (MAX_HELO_PITCH, vehdir[PITCH]);
-		vehdir[ROLL] = vehdir[ROLL] < 0 ? std::max(-MAX_HELO_ROLL, vehdir[ROLL]) : std::min (MAX_HELO_ROLL, vehdir[ROLL]);
+		leanByKeys( vehdir, viewdir, turnspeed, { MAX_HELO_PITCH, MAX_HELO_ROLL, MAX_HELO_TARGROLL } );
     }
 
 	// Show turrets
@@ -629,29 +659,8 @@ void PlayerMove::heloMove( )
 	// return angles
 	const float pitchWas = pm->ps->vehicleAngles[PITCH], rollWas = pm->ps->vehicleAngles[ROLL];
 	VectorCopy( vehdir, pm->ps->vehicleAngles );
-	// On the ground the hull lies the way the ground does, not level with the horizon: nose and one side as far
-	// down as the surface under it slopes, eased so that touching down does not snap it over
 	if( pm->ps->ONOFF & OO_LANDED )
-	{
-		constexpr float groundBelow = 96.0f, settleRate = 60.0f, steepest = 30.0f;
-		vec3_t below;
-		trace_t ground;
-		VectorCopy( pm->ps->origin, below );
-		below[2] -= groundBelow - pm->mins[2];
-		pm->trace( &ground, pm->ps->origin, nullptr, nullptr, below, pm->ps->clientNum, pm->tracemask, false );
-		float wantPitch = 0.0f, wantRoll = 0.0f;
-		if( ground.fraction < 1.0f && ground.plane.normal[2] > 0.1f )
-		{
-			vec3_t ahead, right;
-			const vec3_t heading = { 0, vehdir[YAW], 0 };
-			AngleVectors( heading, ahead, right, nullptr );
-			wantPitch = std::clamp( RAD2DEG( atan2( DotProduct( ground.plane.normal, ahead ), ground.plane.normal[2] ) ), -steepest, steepest );
-			wantRoll = std::clamp( RAD2DEG( atan2( DotProduct( ground.plane.normal, right ), ground.plane.normal[2] ) ), -steepest, steepest );
-		}
-		const float step = settleRate * pml.frametime;
-		pm->ps->vehicleAngles[PITCH] = pitchWas + std::clamp( AngleSubtract( wantPitch, pitchWas ), -step, step );
-		pm->ps->vehicleAngles[ROLL] = rollWas + std::clamp( AngleSubtract( wantRoll, rollWas ), -step, step );
-	}
+		lieOnGround( vehdir[YAW], pitchWas, rollWas, 0.0f );
 	pm->ps->turretAngle = turret_yaw;
 	pm->ps->gunAngle = gun_pitch;
 

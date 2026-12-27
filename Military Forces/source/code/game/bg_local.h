@@ -10,6 +10,7 @@
 #define __BG_LOCAL_H__
 
 inline constexpr float OVERCLIP = 1.001f;
+inline constexpr int HOVER_SINK_STEPS = 5;	// throttle steps below zero that let a hovering plane sink
 
 // all of the locals will be zeroed before each
 // pmove, just to make damn sure we don't have
@@ -25,7 +26,7 @@ struct pml_t {
 	trace_t		groundTrace;
 
 	float		impactSpeed;
-	bool		afloat;			// ground vehicles: an amphibious one riding on the water this frame
+	bool		afloat;			// ground vehicles: an amphibious vehicle floats on water this frame
 	float		groundRise;		// ground vehicles: added to the upward speed for this frame's move only
 
 	vec3_t		previous_origin;
@@ -84,7 +85,25 @@ public:
 	void vehicleBoundingBox();
 	void vehicleMove();
 
-	// one move of one player: the entry point is Pmove(), which runs single() for each time slice
+	// degrees
+	struct Lean { float pitch, roll, turning; };
+	void leanByKeys( vec3_t vehdir, const vec3_t viewdir, const vec3_t turnspeed, const Lean& most );
+	void lieOnGround( float yaw, float pitchWas, float rollWas, float standingPitch );
+	void gearAndBay( bool dead );
+
+	bool flyOnNozzles();
+	bool beginHover();
+	void endHover();
+	bool liftsOff() const;
+	void hoverMove();
+	void hoverVelocity( const vec3_t angles );
+	void hover_FuelFlow();
+	void swingNozzles( float share );
+	float nozzleShare() const;
+	void settleOnWing( const vec3_t velocityWas );
+	bool rollOnTerrain();
+
+	// moves one player: the entry point is Pmove(), which runs single() for each time slice
 	void single( pmove_t *pmove );
 
 	void groundVehicle_Brakes();

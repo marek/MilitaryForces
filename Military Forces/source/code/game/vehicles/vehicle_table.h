@@ -52,6 +52,11 @@ namespace VehicleFamilies
 	VehicleFamily sarge();
 	VehicleFamily major();
 	VehicleFamily pbr31mk2();
+	VehicleFamily f_22();
+	VehicleFamily yf_23();
+	VehicleFamily gr7();
+	VehicleFamily su_27();
+	VehicleFamily bmp_3();
 }
 
 #endif

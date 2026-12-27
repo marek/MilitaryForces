@@ -498,7 +498,7 @@ void CGame::cacheBoat(int index)
 			break;
 		}
 		if( i == BP_BOAT_BODY ) {
-			availableVehicles[index].handle[i] = refExport.RegisterModel(name);
+			availableVehicles[index].handle[i] = CGame::registerVehiclePart( name, true );
 		} else if( i & 1 ) {
 			static const char *turretTags[] = { "tag_turret", "tag_turret2", "tag_turret3", "tag_turret4" };
 			Com_sprintf( body, sizeof(body), "%s.md3", basename );

@@ -188,9 +188,9 @@ struct pmove_t {
 	bool	updateGear;
 	bool	updateBay;
 	float		*gunnerAngles;
-	unsigned	stationsLagging;	// gun positions still swinging round to the aim: they do not fire yet
+	unsigned	stationsLagging;	// bit mask of the gun positions that are still turning to the aim and cannot fire yet
 
-	// what a ground vehicle's footing found this frame, for the server's trace of it (out)
+	// ground contact of a ground vehicle in this frame, for the server's debug output (out)
 	struct GroundReport
 	{
 		bool	valid;
@@ -200,13 +200,13 @@ struct pmove_t {
 		bool	hit;
 		int		hitEntity;
 		float	hitNormalZ;
-		int		hitBy;			// what found it: 1 a wheel's path, 2 the core box, 3 another vehicle, 4 a hull probe
+		int		hitBy;			// which check hit something: 1 = path of a wheel, 2 = core box, 3 = another vehicle, 4 = hull probe
 	} ground;
 
-	// a ground vehicle that came down on the ground this frame: how hard, past what its springs absorb (out)
+	// speed at which a ground vehicle hit the ground in this frame, minus what its springs absorb (out)
 	float		landingSpeed;
 
-	// a ground vehicle that ran into another: which, how fast and which way, for the game to shove it (out)
+	// vehicle that a ground vehicle ran into, with speed and direction, the game then pushes it (out)
 	int			pushEntity;
 	float		pushSpeed;
 	vec3_t		pushDir;
@@ -217,7 +217,7 @@ struct pmove_t {
 	// these will be different functions during game and cgame
 	void		(*trace)( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentMask, bool capsule );
 	int			(*pointcontents)( const vec3_t point, int passEntityNum );
-	// the weight in tonnes of a vehicle that can be shoved, 0 for anything else; may be null
+	// returns the weight in tonnes of a vehicle that can be pushed, 0 for anything else. May be null
 	float		(*entityMass)( int entityNum );
 };
 
@@ -537,12 +537,10 @@ enum itemType_t {
 	IT_TEAM
 };
 
-inline constexpr int MAX_ITEM_MODELS = 4;
-
 struct gitem_s {
 	const char		*classname;	// spawning name
 	const char		*pickup_sound;
-	char		*world_model[MAX_ITEM_MODELS];
+	char		*world_model;
 
 	const char		*icon;
 	const char		*pickup_name;	// for printing on pickup
@@ -638,7 +636,6 @@ inline constexpr int MAX_MISSION_TEXT = 32000;
 // (everything below)
 
 // number of sounds for things
-inline constexpr int NUM_TANKSOUNDS = 9;
 inline constexpr int NUM_HELOSOUNDS = 1;
 inline constexpr int NUM_EXPLOSION_SOUNDS = 4;
 
@@ -699,8 +696,8 @@ inline constexpr int CLASS_GROUND_MBT = 0x0001;
 inline constexpr int CLASS_GROUND_RECON = 0x0002;
 inline constexpr int CLASS_GROUND_APC = 0x0004;
 inline constexpr int CLASS_GROUND_SAM = 0x0008;
-inline constexpr int CLASS_GROUND_ARTY = 0x0016;
-inline constexpr int CLASS_GROUND_MAX = 0x0016;
+inline constexpr int CLASS_GROUND_ARTY = 0x0010;
+inline constexpr int CLASS_GROUND_MAX = 0x0010;
 
 // LQM classes					
 inline constexpr int CLASS_LQM_SPECIAL = 0x0001;
@@ -725,18 +722,18 @@ inline constexpr int VF_NOTSELECTABLE = 1; // cannot be selected (turrets, etc)
 inline constexpr int VF_STEALTH = 2;
 inline constexpr int VF_COOKOFF = 4;
 inline constexpr int VF_TESTONLY = 16;	// offered only when the server sets g_testVehicles
-inline constexpr int VF_GUNSTATIONS = 32;	// several gun positions share the machine gun: each that bears on the aim fires
-inline constexpr int VF_DOORGUNS = 8;	// one gun in each door, sharing one weapon: each covers its own side
+inline constexpr int VF_GUNSTATIONS = 32;	// several gun positions share the machine gun. Each one that can reach the aim fires
+inline constexpr int VF_DOORGUNS = 8;	// one gun in each door, both use the same weapon. Each covers its own side
 
-// door guns stop short of the fuselage line; both fire only when the aim is this close to straight ahead or behind
-inline constexpr float DOORGUN_STOP = 2.0f;
-inline constexpr float DOORGUN_BOTH = 8.0f;	// both door guns bear this far either side of the fuselage line, past where each stops: a cone of 10 degrees ahead and astern
-// where the Huey's door mounts are, from the model's turret tags
+// Door guns cannot turn all the way forward or back. Both fire only if the aim is close to one of these
+inline constexpr float DOORGUN_STOP = 2.0f;	// degrees from straight ahead or behind where a door gun stops
+inline constexpr float DOORGUN_BOTH = 8.0f;	// degrees past its stop at which a door gun still fires. Both fire within 10 degrees of ahead or behind
+// position of the Huey's door guns in units, from the turret tags of its model
 inline constexpr float DOORGUN_FORWARD = 4.1f;
 inline constexpr float DOORGUN_SIDE = 6.6f;
 inline constexpr float DOORGUN_UP = -1.7f;
 
-// the yaw a door gun takes for a wanted aim yaw (-180..180, positive left): its own side, held at the nearer stop otherwise
+// Yaw of a door gun for a wanted aim yaw (-180 to 180, left is positive). The gun stays on its own side
 inline float doorGunYaw( bool leftGun, float aim )
 {
 	const float side = leftGun ? aim : -aim;
@@ -746,7 +743,7 @@ inline float doorGunYaw( bool leftGun, float aim )
 	return leftGun ? stop : -stop;
 }
 
-// whether that gun bears on the aim closely enough to fire
+// true if the door gun points close enough to the aim to fire
 inline bool doorGunBears( bool leftGun, float aim )
 {
 	float off = doorGunYaw( leftGun, aim ) - aim;
@@ -755,13 +752,13 @@ inline bool doorGunBears( bool leftGun, float aim )
 	return off <= DOORGUN_BOTH + DOORGUN_STOP && off >= -(DOORGUN_BOTH + DOORGUN_STOP);
 }
 
-// how many of the Huey's door guns bear on an aim yaw: one, or both along the fuselage
+// how many of the Huey's two door guns can fire at an aim yaw
 inline int doorGunsBearing( float aim )
 {
 	return ( doorGunBears( false, aim ) ? 1 : 0 ) + ( doorGunBears( true, aim ) ? 1 : 0 );
 }
 
-// one solid box of a vehicle that people can stand on or walk into: its middle and half its size, in the hull's axes
+// One solid box of a vehicle that LQMs can stand on or walk into: centre and half size, in the hull's axes
 inline constexpr int MAX_CLIP_BOXES = 12;
 struct ClipBox
 {
@@ -769,15 +766,15 @@ struct ClipBox
 	vec3_t	half;
 };
 
-// a gun position that shares the vehicle's machine gun with the others, in the hull's own axes:
-// where it sits, the middle of its field of fire, and how many degrees off that line it can aim
+// One of several gun positions that share the vehicle's machine gun, in the hull's axes: its position,
+// the direction of the middle of its field of fire, and how many degrees it can aim away from that direction
 struct GunStation
 {
 	float	forward, right, up;
 	float	axisForward, axisRight, axisUp;
 	float	arc;
-	float	barrelSpacing;	// its two barrels sit this far either side of the mount
-	float	traverse;		// degrees a second it can swing
+	float	barrelSpacing;	// distance of each of its two barrels from the middle of the gun, in units
+	float	traverse;		// max turn speed in degrees per second
 };
 
 inline constexpr int SEATMASK_PILOT = 0x0001;
@@ -789,7 +786,7 @@ inline constexpr float STEALTH_RANGE_FACTOR = 0.25f;
 // border speeds
 inline constexpr float SPEED_YELLOW_ARC = 1.3f;
 inline constexpr float SPEED_GREEN_ARC = 2.0f;
-// gear in the airflow, for vehicles whose gear retracts: share of top speed and of turn rate that is left
+// for vehicles with retractable gear: fraction of top speed and of turn rate that is left with the gear down
 inline constexpr float GEAR_DOWN_SPEED = 0.8f;
 inline constexpr float GEAR_DOWN_TURN = 0.75f;
 
@@ -806,7 +803,7 @@ inline constexpr int BP_PLANE_WINGRIGHT = 7;
 inline constexpr int BP_PLANE_SPECIAL = 8;
 inline constexpr int BP_PLANE_PROP = 9;
 inline constexpr int BP_PLANE_MAX_PARTS = 10;
-// gun positions that turn: for position n the part that only turns, then the part that turns and elevates
+// gun positions that turn. Each has two parts: one that only turns, and one that turns and elevates
 inline constexpr int BP_PLANE_TURRETS = 10;
 
 
@@ -959,10 +956,12 @@ struct completeVehicleData_t
     int			    minthrottle;    // can be less than 0 for ground vehicles
     int			    maxthrottle;    // if > 10 means afterburner
 	int				engines;		// how many engines does it actually have
+	EngineKind		engineKind;		// type of the engines
 	int				wheels;			// how many wheels does it have 
 	float			wheelCF;		// circumference
 	vec3_t			wheelPos[6];	// where the body model mounts each wheel (forward, left, up), read from the model
 	float			wheelRadius;	// of the wheel model
+	float			trackLink;		// tracked vehicles: length of one track link in metres
     unsigned int    accel;			// vehicle dependent acceleration
     unsigned int    maxhealth;	    // health
 	vec3_t			gunoffset;		// guntag
@@ -995,7 +994,7 @@ struct completeVehicleData_t
 	float			liftRate;		// helicopters: how fast it climbs and sinks against the usual (0 means the usual, 1)
 };
 
-// room in the vehicle table; the index of an entry is what the network and saved missions carry
+// max entries in the vehicle table. Network messages and saved missions use the index of an entry
 inline constexpr int MAX_VEHICLE_TYPES = 128;
 extern completeVehicleData_t availableVehicles[];
 
@@ -1121,7 +1120,7 @@ enum weaponIndex_t
 	WI_MG_6XCAL50,
 	WI_MG_12_7MM,
 	WI_MG_14_5MM,
-	WI_MG_4X14_5MM,
+	WI_MG_4X23MM,
 	WI_MG_20MM,
 	WI_MG_30MM,
 	WI_MG_2X20MM,
@@ -1203,8 +1202,8 @@ inline constexpr char MISSION_LIST_SEPARATOR = '|';
 
 enum class MissionState { None, Running, Complete, Failed };
 
-// A placed vehicle or installation that a mission objective names tells clients its health in otherEntityNum2, as a
-// percentage plus one; nothing else placed says anything, and reads as this
+// Health of a placed vehicle or installation that belongs to a mission objective is sent in otherEntityNum2,
+// as a percentage plus one. All other placed entities send this value
 inline constexpr int OBJECTIVE_HEALTH_UNTOLD = 0;
 enum class ObjectiveState { Open, Done, Failed };
 enum class ObjectiveType { Destroy, Checkpoints, Survive, Protect };
@@ -1416,6 +1415,9 @@ inline constexpr int OO_RADAR_AIR = 64;
 inline constexpr int OO_RADAR_GROUND = 128;
 inline constexpr int OO_RADAR = 192; // OO_RADAR_GROUND|OO_RADAR_AIR
 inline constexpr int OO_LANDEDTERRAIN = 256;
+inline constexpr int OO_HOVER = 512; // the plane hovers on its nozzles
+
+inline constexpr float NOZZLES_DOWN = 90.0f; // nozzle angle in degrees when fully down, the current angle is in gunAngle
 
 // afterburners
 inline constexpr int AB_BALL = 0;
@@ -1451,6 +1453,7 @@ inline constexpr int LI_TRACKING = 1;
 inline constexpr int LI_LOCKING = 2;
 inline constexpr int LI_BEING_LOCKED = 4;
 inline constexpr int LI_BEING_LAUNCHED = 8;
+inline constexpr int LI_BEING_TRACKED = 16;	// an enemy radar sees this vehicle, with or without a lock
 
 // gear anim frames
 inline constexpr int GEAR_UP = 0;

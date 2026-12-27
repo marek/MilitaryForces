@@ -322,6 +322,7 @@ struct PlaneTasks
 
 	// too slow: nose down for speed where there is height to spend, no steep climbs, and out of a stall before anything else
 	static Status keepEnergy( Mind& c );
+	static Status flyOutOfHover( Mind& c );
 
 	// the enemy this plane is after has its team's flag, or is close to a team mate who carries the other one
 	static bool flagEmergency( const Mind& c );

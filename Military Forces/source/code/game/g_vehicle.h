@@ -15,6 +15,8 @@ struct VehicleBase : public GameEntity
 	{
 		void	execute( GameEntity* inflictor, GameEntity* attacker, int damage, int mod ) override;
 	};
+
+	void				checkForVerticalLanding();
 };
 
 

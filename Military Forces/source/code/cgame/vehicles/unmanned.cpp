@@ -50,48 +50,17 @@ void ClientEntity::misc_Plane()
 	
 	// gear
 	if( availableVehicles[this->currentState.modelindex].caps & HC_GEAR ) {
-		int timediff = cg.time - this->gearAnimStartTime;
-		int geardown = availableVehicles[this->currentState.modelindex].maxGearFrame;
 		if( ONOFF & OO_GEAR ) {
 			drawInfo.controlFrame += 9;
 		}
-		if( this->gearAnim == GEAR_ANIM_UP ) {
-			this->gearAnimFrame = geardown - timediff/25;
-			if( this->gearAnimFrame < GEAR_UP ) {
-				this->gearAnimFrame = GEAR_UP;
-				this->gearAnim = GEAR_ANIM_STOP;
-			}
-		} else if( this->gearAnim == GEAR_ANIM_DOWN ) {
-			this->gearAnimFrame = GEAR_UP + timediff/25;
-			if( this->gearAnimFrame > geardown ) {
-				this->gearAnimFrame = geardown;
-				this->gearAnim = GEAR_ANIM_STOP;
-			}
-		} else if( this->gearAnimStartTime == 0 ) {
-			// nothing animating: draw what the state says, in case the gear event never arrived
-			this->gearAnimFrame = (ONOFF & OO_GEAR) ? geardown : GEAR_UP;
-		}
-		drawInfo.gearFrame = this->gearAnimFrame;
+		drawInfo.gearFrame = ClientEntity::foldingPartFrame( this->gearAnim, this->gearAnimFrame, this->gearAnimStartTime,
+			availableVehicles[this->currentState.modelindex].maxGearFrame, availableVehicles[this->currentState.modelindex].gearTime, (ONOFF & OO_GEAR) != 0 );
 	}
 	
 	// bay
 	if( availableVehicles[this->currentState.modelindex].caps & HC_WEAPONBAY ) {
-		int timediff = cg.time - this->bayAnimStartTime;
-		int baydown = availableVehicles[this->currentState.modelindex].maxBayFrame;
-		if( this->bayAnim == BAY_ANIM_UP ) {
-			this->bayAnimFrame = baydown - timediff/25;
-			if( this->bayAnimFrame < BAY_UP ) {
-				this->bayAnimFrame = BAY_UP;
-				this->bayAnim = BAY_ANIM_STOP;
-			}
-		} else if( this->bayAnim == BAY_ANIM_DOWN ) {
-			this->bayAnimFrame = BAY_UP + timediff/25;
-			if( this->bayAnimFrame > baydown ) {
-				this->bayAnimFrame = baydown;
-				this->bayAnim = BAY_ANIM_STOP;
-			}
-		}
-		drawInfo.bayFrame = this->bayAnimFrame;
+		drawInfo.bayFrame = ClientEntity::foldingPartFrame( this->bayAnim, this->bayAnimFrame, this->bayAnimStartTime,
+			availableVehicles[this->currentState.modelindex].maxBayFrame, availableVehicles[this->currentState.modelindex].bayTime, (ONOFF & OO_WEAPONBAY) != 0 );
 	}
 
 	// speedbrakes
