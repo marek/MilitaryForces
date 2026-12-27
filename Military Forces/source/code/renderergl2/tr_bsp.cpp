@@ -604,15 +604,13 @@ static shader_t *ShaderForShaderNum( int shaderNum, int lightmapNum ) {
 	}
 	dsh = &s_worldData.shaders[ _shaderNum ];
 
-	if ( r_vertexLight->asInt() || glConfig.hardwareType == GLHW_PERMEDIA2 ) {
-		lightmapNum = LIGHTMAP_BY_VERTEX;
-	}
-
 	if ( r_fullbright->asInt() ) {
 		lightmapNum = LIGHTMAP_WHITEIMAGE;
 	}
 
+	tr.loadingWorldShader = true;
 	shader = R_FindShaderEx( dsh->shader, FatLightmap( lightmapNum ), true, lightmapNum );
+	tr.loadingWorldShader = false;
 
 	// if the shader had errors, just use default shader
 	if ( shader->defaultShader ) {
@@ -2309,20 +2307,6 @@ void R_LoadEntities( lump_t *l ) {
 		}
 		Q_strncpyz(value, token, sizeof(value));
 
-		// check for remapping of shaders for vertex lighting
-		s = "vertexremapshader";
-		if (!Q_strncmp(keyname, s, strlen(s)) ) {
-			s = strchr(value, ';');
-			if (!s) {
-				ri.Printf( PRINT_WARNING, "WARNING: no semi colon in vertexshaderremap '%s'\n", value );
-				break;
-			}
-			*s++ = 0;
-			if (r_vertexLight->asInt()) {
-				R_RemapShader(value, s, "0");
-			}
-			continue;
-		}
 		// check for remapping of shaders
 		s = "remapshader";
 		if (!Q_strncmp(keyname, s, strlen(s)) ) {
@@ -2346,6 +2330,9 @@ void R_LoadEntities( lump_t *l ) {
 			sscanf(value, "%f %f", &tr.autoExposureMinMax[0], &tr.autoExposureMinMax[1]);
 			continue;
 		}
+
+		if (tr.mapLight.readKey(keyname, value))
+			continue;
 	}
 }
 
@@ -2690,6 +2677,34 @@ void R_CalcVertexLightDirs( )
 }
 
 
+// use the sun from the sky shader if the map has none
+static void R_SettleMapLight() {
+	MapLight &light = tr.mapLight;
+
+	if (light.given)
+	{
+		VectorCopy(light.sunDirection, tr.sunDirection);
+		tr.sunShadows = r_sunShadows->asInt() != 0;
+	}
+	else if (tr.sunShadows)
+	{
+		const float brightest = std::max({ tr.sunLight[0], tr.sunLight[1], tr.sunLight[2], 1.0f });
+
+		VectorCopy(tr.sunDirection, light.sunDirection);
+		VectorScale(tr.sunLight, (1.0f - tr.sunShadowScale) / brightest, light.sun);
+		VectorSet(light.sky, tr.sunShadowScale, tr.sunShadowScale, tr.sunShadowScale);
+		VectorCopy(light.sky, light.ground);
+		light.given = true;
+	}
+
+	tr.modelLight = light.forPaint();
+
+	// read by the cgame
+	ri.Cvar_Get("r_sunShadowsDrawn", "0", CVAR_ROM);
+	ri.Cvar_Set("r_sunShadowsDrawn", tr.sunShadows && r_sunlightMode->asInt() && r_depthPrepass->asInt() ? "1" : "0");
+}
+
+
 /*
 =================
 RE_LoadWorldMap
@@ -2722,14 +2737,17 @@ void RE_LoadWorldMap( const char *name ) {
 
 	VectorNormalize( tr.sunDirection );
 
-	// set default autoexposure settings
-	tr.autoExposureMinMax[0] = -2.0f;
-	tr.autoExposureMinMax[1] = 2.0f;
+	// stays close to the fixed exposure
+	tr.autoExposureMinMax[0] = 0.7f;
+	tr.autoExposureMinMax[1] = 1.3f;
 
 	// set default tone mapping settings
-	tr.toneMinAvgMaxLevel[0] = -8.0f;
+	tr.toneMinAvgMaxLevel[0] = -16.0f;		// keeps the darkest tones
 	tr.toneMinAvgMaxLevel[1] = -2.0f;
 	tr.toneMinAvgMaxLevel[2] = 0.0f;
+
+	tr.mapLight = MapLight{};
+	tr.sunShadows = false;
 
 	// reset last cascade sun direction so last shadow cascade is rerendered
 	VectorClear(tr.lastCascadeSunDirection);
@@ -2772,6 +2790,8 @@ void RE_LoadWorldMap( const char *name ) {
 	// load into heap
 	R_LoadEntities( &header->lumps[LUMP_ENTITIES] );
 	R_LoadShaders( &header->lumps[LUMP_SHADERS] );
+	tr.worldBaked = header->lumps[LUMP_LIGHTMAPS].filelen || header->lumps[LUMP_LIGHTGRID].filelen;
+	tr.worldUnlit = tr.mapLight.given && r_sunlightMode->asInt() && !tr.worldBaked;
 	R_LoadLightmaps( &header->lumps[LUMP_LIGHTMAPS], &header->lumps[LUMP_SURFACES] );
 	R_LoadPlanes (&header->lumps[LUMP_PLANES]);
 	R_LoadFogs( &header->lumps[LUMP_FOGS], &header->lumps[LUMP_BRUSHES], &header->lumps[LUMP_BRUSHSIDES] );
@@ -2781,6 +2801,8 @@ void RE_LoadWorldMap( const char *name ) {
 	R_LoadSubmodels (&header->lumps[LUMP_MODELS]);
 	R_LoadVisibility( &header->lumps[LUMP_VISIBILITY] );
 	R_LoadLightGrid( &header->lumps[LUMP_LIGHTGRID] );
+
+	R_SettleMapLight();
 
 	// determine vertex light directions
 	R_CalcVertexLightDirs();

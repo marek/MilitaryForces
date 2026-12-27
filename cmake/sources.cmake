@@ -49,7 +49,8 @@ list(TRANSFORM UI_SOURCES PREPEND "${SOURCE_DIR}/ui/")
 
 set(RENDERER_COMMON_SOURCES
     tr_font.cpp tr_image_bmp.cpp tr_image_jpg.cpp tr_image_pcx.cpp tr_image_png.cpp
-    tr_image_pvr.cpp tr_image_tga.cpp tr_noise.cpp puff.cpp)
+    tr_image_pvr.cpp tr_image_tga.cpp tr_image_dds.cpp tr_image_late.cpp tr_image_colour.cpp tr_noise.cpp tr_detail.cpp tr_image_file.cpp
+    tr_maplight.cpp)
 list(TRANSFORM RENDERER_COMMON_SOURCES PREPEND "${SOURCE_DIR}/renderercommon/")
 
 set(QCOMMON_SOURCES

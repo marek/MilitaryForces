@@ -848,35 +848,291 @@ static int CG_GetVehicleShadowShader( int vehicle )
 	return shaderHandle;
 }
 
+// Shadow of a vehicle: a grid of cells laid on the ground below. A cell over uneven ground is split into four,
+// several times if needed, so the shadow follows edges and ledges instead of stretching down them
+constexpr int	SHADOW_CELLS = 4;			// cells along each side of the grid
+constexpr int	SHADOW_SPLITS = 3;			// how many times a cell can be split
+constexpr float	SHADOW_UNEVEN = 4.0f;		// a cell that bends more than this is split, in units
+constexpr float	SHADOW_DROP = 1024.0f;		// how far below the vehicle ground is searched, in units
+constexpr float	SHADOW_LIFT = 32.0f;		// if a point starts inside a wall, it is tried again this many units higher
+constexpr float	SHADOW_STEEP = 4.0f;		// a smallest cell steeper than this (height / width) hangs over a drop and is cut at the edge
+constexpr float	SHADOW_FLOOR = 0.5f;		// a surface with a normal z above this counts as ground, others as walls
+constexpr int	SHADOW_HALVINGS = 5;		// halving steps to find the edge of a drop along the side of a cell
+constexpr float	SHADOW_FACE = 1.0f;			// points this close to a surface count as lying on it, in units
+
+struct shadowPoint_t
+{
+	vec3_t		over;		// point at the height of the vehicle, the shadow falls straight down from here
+	vec3_t		normal;		// normal of the ground below
+	polyVert_t	vert;
+	bool		buried;		// the point is inside a wall
+};
+
+static void CG_DropShadowPoint( shadowPoint_t *p, int traceMask )
+{
+	const vec3_t mins = {-1, -1, 0}, maxs = {1, 1, 0};
+	trace_t trace;
+	vec3_t start, end;
+
+	VectorCopy( p->over, start );
+	VectorCopy( p->over, end );
+	end[2] -= SHADOW_DROP;
+	// only the map is traced, tracing against vehicles is too slow
+	CollisionModel::boxTrace( &trace, start, end, mins, maxs, 0, traceMask, false );
+	if( trace.startsolid )
+	{
+		start[2] += SHADOW_LIFT;
+		CollisionModel::boxTrace( &trace, start, end, mins, maxs, 0, traceMask, false );
+	}
+	p->buried = trace.startsolid;
+	VectorCopy( trace.plane.normal, p->normal );
+	VectorCopy( p->over, p->vert.xyz );
+	if( !p->buried )
+	{
+		p->vert.xyz[2] = trace.endpos[2];
+	}
+
+	float dark = 1.0f - trace.fraction;
+	VehicleData::limitFloat( &dark, 0.0f, 1.0f );
+	if( CGame::pointContents( p->vert.xyz, -1 ) & CONTENTS_WATER )
+	{
+		dark *= 0.5f;
+	}
+	memset( p->vert.modulate, static_cast<int>( dark * 255 ), sizeof( p->vert.modulate ) );
+}
+
+static shadowPoint_t CG_ShadowPointBetween( const shadowPoint_t &a, const shadowPoint_t &b, int traceMask )
+{
+	shadowPoint_t p;
+
+	for( int i = 0; i < 3; i++ )
+	{
+		p.over[i] = ( a.over[i] + b.over[i] ) * 0.5f;
+	}
+	for( int i = 0; i < 2; i++ )
+	{
+		p.vert.st[i] = ( a.vert.st[i] + b.vert.st[i] ) * 0.5f;
+	}
+	CG_DropShadowPoint( &p, traceMask );
+	return p;
+}
+
+static float CG_ShadowCellBend( const shadowPoint_t *const corner[4] )
+{
+	float bend = 0;
+
+	for( int i = 0; i < 4; i++ )
+	{
+		for( int j = 0; j < 4; j++ )
+		{
+			vec3_t apart;
+			VectorSubtract( corner[j]->vert.xyz, corner[i]->vert.xyz, apart );
+			bend = std::max( bend, static_cast<float>( fabs( DotProduct( apart, corner[i]->normal ) ) ) );
+		}
+	}
+	return bend;
+}
+
+static float CG_ShadowFaceHeight( const shadowPoint_t &face, const vec3_t at )
+{
+	return face.vert.xyz[2] - ( face.normal[0] * ( at[0] - face.vert.xyz[0] ) + face.normal[1] * ( at[1] - face.vert.xyz[1] ) ) / face.normal[2];
+}
+
+static void CG_AddShadowFace( qhandle_t shader, const shadowPoint_t *const corner[4], const shadowPoint_t &a, const shadowPoint_t &b, float side )
+{
+	polyVert_t out[8];
+	int count = 0;
+
+	for( int i = 0; i < 4; i++ )
+	{
+		const polyVert_t &from = corner[i]->vert, &to = corner[( i + 1 ) % 4]->vert;
+		const float here = side * ( CG_ShadowFaceHeight( b, from.xyz ) - CG_ShadowFaceHeight( a, from.xyz ) );
+		const float there = side * ( CG_ShadowFaceHeight( b, to.xyz ) - CG_ShadowFaceHeight( a, to.xyz ) );
+		if( here >= 0 )
+		{
+			out[count++] = from;
+		}
+		if( ( here > 0 && there < 0 ) || ( here < 0 && there > 0 ) )
+		{
+			const float t = here / ( here - there );
+			polyVert_t &cut = out[count++];
+			for( int k = 0; k < 3; k++ )
+			{
+				cut.xyz[k] = from.xyz[k] + ( to.xyz[k] - from.xyz[k] ) * t;
+			}
+			for( int k = 0; k < 2; k++ )
+			{
+				cut.st[k] = from.st[k] + ( to.st[k] - from.st[k] ) * t;
+			}
+			for( int k = 0; k < 4; k++ )
+			{
+				cut.modulate[k] = static_cast<byte>( from.modulate[k] + ( to.modulate[k] - from.modulate[k] ) * t );
+			}
+		}
+	}
+	for( int i = 0; i < count; i++ )
+	{
+		out[i].xyz[2] = CG_ShadowFaceHeight( a, out[i].xyz );
+	}
+	if( count >= 3 )
+	{
+		refExport.AddPolyToScene( shader, count, out, 1 );
+	}
+}
+
+static bool CG_AddShadowOverEdge( qhandle_t shader, const shadowPoint_t *const corner[4] )
+{
+	const shadowPoint_t &a = *corner[0];
+	const shadowPoint_t *b = nullptr;
+
+	for( int i = 0; i < 4; i++ )
+	{
+		if( corner[i]->normal[2] <= 0 )
+		{
+			return false;
+		}
+		if( !b && fabs( corner[i]->vert.xyz[2] - CG_ShadowFaceHeight( a, corner[i]->vert.xyz ) ) > SHADOW_FACE )
+		{
+			b = corner[i];
+		}
+	}
+	if( !b )
+	{
+		return false;
+	}
+	for( const float side : { 1.0f, -1.0f } )
+	{
+		bool fits = true;
+		for( int i = 0; i < 4; i++ )
+		{
+			const float onA = side * CG_ShadowFaceHeight( a, corner[i]->vert.xyz ), onB = side * CG_ShadowFaceHeight( *b, corner[i]->vert.xyz );
+			fits = fits && fabs( side * corner[i]->vert.xyz[2] - std::min( onA, onB ) ) <= SHADOW_FACE;
+		}
+		if( fits )
+		{
+			CG_AddShadowFace( shader, corner, a, *b, side );
+			CG_AddShadowFace( shader, corner, *b, a, side );
+			return true;
+		}
+	}
+	return false;
+}
+
+static void CG_AddShadowAboveDrop( qhandle_t shader, const shadowPoint_t *const corner[4], float middle, int traceMask )
+{
+	polyVert_t out[8];
+	int count = 0;
+
+	for( int i = 0; i < 4; i++ )
+	{
+		const shadowPoint_t &from = *corner[i], &to = *corner[( i + 1 ) % 4];
+		const bool fromAbove = from.vert.xyz[2] > middle;
+		if( fromAbove )
+		{
+			out[count++] = from.vert;
+		}
+		if( fromAbove != ( to.vert.xyz[2] > middle ) )
+		{
+			shadowPoint_t above = fromAbove ? from : to, below = fromAbove ? to : from;
+			for( int k = 0; k < SHADOW_HALVINGS; k++ )
+			{
+				const shadowPoint_t between = CG_ShadowPointBetween( above, below, traceMask );
+				( !between.buried && between.vert.xyz[2] > middle ? above : below ) = between;
+			}
+			out[count++] = above.vert;
+		}
+	}
+	if( count >= 3 )
+	{
+		refExport.AddPolyToScene( shader, count, out, 1 );
+	}
+}
+
+// corners in order around the cell
+static void CG_AddShadowCell( qhandle_t shader, const shadowPoint_t &a, const shadowPoint_t &b, const shadowPoint_t &c,
+							  const shadowPoint_t &d, int splits, int traceMask )
+{
+	const shadowPoint_t *const corner[4] = { &a, &b, &c, &d };
+	const bool buried = a.buried || b.buried || c.buried || d.buried;
+
+	if( buried || CG_ShadowCellBend( corner ) > SHADOW_UNEVEN / ( 1 << ( SHADOW_SPLITS - splits ) ) )
+	{
+		if( !buried && CG_AddShadowOverEdge( shader, corner ) )
+		{
+			return;
+		}
+		if( splits > 0 )
+		{
+			const shadowPoint_t ab = CG_ShadowPointBetween( a, b, traceMask );
+			const shadowPoint_t bc = CG_ShadowPointBetween( b, c, traceMask );
+			const shadowPoint_t cd = CG_ShadowPointBetween( c, d, traceMask );
+			const shadowPoint_t da = CG_ShadowPointBetween( d, a, traceMask );
+			const shadowPoint_t mid = CG_ShadowPointBetween( ab, cd, traceMask );
+			CG_AddShadowCell( shader, a, ab, mid, da, splits - 1, traceMask );
+			CG_AddShadowCell( shader, ab, b, bc, mid, splits - 1, traceMask );
+			CG_AddShadowCell( shader, mid, bc, c, cd, splits - 1, traceMask );
+			CG_AddShadowCell( shader, da, mid, cd, d, splits - 1, traceMask );
+			return;
+		}
+		if( buried )
+		{
+			return;
+		}
+
+		const shadowPoint_t *low = corner[0], *high = corner[0];
+		for( const shadowPoint_t *p : corner )
+		{
+			low = p->vert.xyz[2] < low->vert.xyz[2] ? p : low;
+			high = p->vert.xyz[2] > high->vert.xyz[2] ? p : high;
+		}
+		if( high->vert.xyz[2] - low->vert.xyz[2] > SHADOW_STEEP * Distance( a.over, b.over ) )
+		{
+			CG_AddShadowAboveDrop( shader, corner, ( high->vert.xyz[2] + low->vert.xyz[2] ) * 0.5f, traceMask );
+			if( low->normal[2] > SHADOW_FLOOR )
+			{
+				polyVert_t foot[4];
+				for( int i = 0; i < 4; i++ )
+				{
+					foot[i] = corner[i]->vert;
+					foot[i].xyz[2] = CG_ShadowFaceHeight( *low, foot[i].xyz );
+					memcpy( foot[i].modulate, low->vert.modulate, sizeof( foot[i].modulate ) );
+				}
+				refExport.AddPolyToScene( shader, 4, foot, 1 );
+			}
+			return;
+		}
+	}
+
+	polyVert_t verts[4];
+	for( int i = 0; i < 4; i++ )
+	{
+		verts[i] = corner[i]->vert;
+	}
+	refExport.AddPolyToScene( shader, 4, verts, 1 );
+}
+
 /*
 ===============
 CGame::polyMeshGeneratedShadow
 
-Uses a X/Y axis of a polygon-mesh to draw shadows
+Lays a vehicle's shadow on the ground below it
 ===============
 */
 
 bool CGame::polyMeshGeneratedShadow( BasicDrawInfo_t *drawInfo, float *shadowPlane )
 {
-	int x = 0, y = 0, iMod = 0;
+	int x = 0, y = 0;
 	float xRad = 0, yRad = 0;
 	float xOffset = 0, yOffset = 0;
 	float xAlter = 0, yAlter = 0;
 	float pitchMax = 0, rollMax = 0;
 	float pitchMod = 0, rollMod = 0;
-	float u = 0, v = 0, mod = 0;
-//	int midPoint = 3;
+	float u = 0, v = 0;
 	int traceMask = 0;
-	polyVert_t verts[5][5];
-	polyVert_t vertBuff[4];
+	shadowPoint_t points[SHADOW_CELLS + 1][SHADOW_CELLS + 1];
 	qhandle_t shaderHandle = -1;
-	Vec3 start, end, mins = {-1, -1, 0}, maxs = {1, 1, 0};
-	trace_t	trace;
 	bool drawMesh = false;
-	bool vertInWater = false;
 	bool dontRotatePR = false;
-
-#pragma message ("CG_PolyMeshGeneratedShadow() - fix problem when projecting over high buildings")
 
 	// apply vehicle shadow size/offset adjusters
 	xRad = availableVehicles[ drawInfo->vehicleIndex ].shadowCoords[ SHC_XADJUST ];
@@ -934,60 +1190,47 @@ bool CGame::polyMeshGeneratedShadow( BasicDrawInfo_t *drawInfo, float *shadowPla
 		}
 	}
 
-	// A shadow is twenty-five traces. Past this distance from the eye it is a few pixels of a dark smudge, and on a
-	// full server most vehicles are that far away
+	// A shadow costs 25 traces. Beyond this distance, in units, it is only a few dark pixels, and on a full server
+	// most vehicles are that far away
 	constexpr float shadowDrawnWithin = 3500.0f;
 	if( Distance( drawInfo->origin, cg.refdef.vieworg ) > shadowDrawnWithin )
 		return true;
 
-	// create the mesh
-	memset( verts, 0, sizeof( verts ) );
-
-	// setup the default trace mask
 	traceMask = (MASK_WATER | MASK_SOLID);
 
-	// create the verts
-	for( y = 0; y<5; y++ )
+	for( y = 0; y <= SHADOW_CELLS; y++ )
 	{
-		for( x = 0; x<5; x++ )
+		for( x = 0; x <= SHADOW_CELLS; x++ )
 		{
-			u = static_cast<float>(x)/4;
-			v = static_cast<float>(y)/4;
+			shadowPoint_t &p = points[y][x];
+			u = static_cast<float>(x) / SHADOW_CELLS;
+			v = static_cast<float>(y) / SHADOW_CELLS;
 
-			// coords
-
-			// calc the x/y first
-			verts[y][x].xyz[ 0 ] = ((xRad * 2.0f * u) - xRad) - xOffset;
-			verts[y][x].xyz[ 1 ] = ((yRad * 2.0f * v) - yRad) - yOffset;
-			verts[y][x].xyz[ 2 ] = 0;
+			p.over[ 0 ] = ((xRad * 2.0f * u) - xRad) - xOffset;
+			p.over[ 1 ] = ((yRad * 2.0f * v) - yRad) - yOffset;
+			p.over[ 2 ] = 0;
 
 			// rotate point using entity angles
 			if( dontRotatePR )
 			{
 				// only rotate in yaw (for planes, helicopters, ...)
-				RotatePointAroundAngles( verts[y][x].xyz, verts[y][x].xyz,
-											drawInfo->angles[YAW]-180, 0, 0 );
+				RotatePointAroundAngles( p.over, p.over, drawInfo->angles[YAW]-180, 0, 0 );
 			}
 			else
 			{
 				// rotate in all
-				RotatePointAroundAngles( verts[y][x].xyz, verts[y][x].xyz,
-											drawInfo->angles[YAW]-180,
+				RotatePointAroundAngles( p.over, p.over, drawInfo->angles[YAW]-180,
 											drawInfo->angles[PITCH],
 											drawInfo->angles[ROLL] );
 			}
-
-			// convert to global origin
-			verts[y][x].xyz[ 0 ] += (drawInfo->origin[ 0 ]);
-			verts[y][x].xyz[ 1 ] += (drawInfo->origin[ 1 ]);
-			verts[y][x].xyz[ 2 ] += (drawInfo->origin[ 2 ]);
+			VectorAdd( p.over, drawInfo->origin, p.over );
 
 			// texture (NOTE: u & v flipped, because that's how it works fine with)
-			verts[y][x].st[ 0 ] = v;
-			verts[y][x].st[ 1 ] = u;
+			p.vert.st[ 0 ] = v;
+			p.vert.st[ 1 ] = u;
 
 			// is the start point in the water?
-			if( CGame::pointContents( verts[y][x].xyz, -1 ) & CONTENTS_WATER )
+			if( CGame::pointContents( p.over, -1 ) & CONTENTS_WATER )
 			{ 
 				// don't collide rays with water (cause we have at least one vert already in the water)
 				traceMask = MASK_SOLID;
@@ -995,58 +1238,12 @@ bool CGame::polyMeshGeneratedShadow( BasicDrawInfo_t *drawInfo, float *shadowPla
 		}
 	}
 
-	// fit each verts onto the landscape
-	for( y = 0; y<5; y++ )
+	for( auto &row : points )
 	{
-		for( x = 0; x<5; x++ )
+		for( shadowPoint_t &p : row )
 		{
-			// trace a ray down from the x/y to get the z
-			VectorCopy( verts[y][x].xyz, start );
-			VectorCopy( verts[y][x].xyz, end );
-			end[2] -= 1024;
-			// against the map alone: a shadow that also looked for every other vehicle under each of its points
-			// cost more, with sixty vehicles about, than drawing the vehicles did
-			CollisionModel::boxTrace( &trace, start, end, mins, maxs, 0, traceMask, false );
-			
-			// if we didn't starting our trace in the ground, set z
-			if( !trace.startsolid )
-			{
-				// fix z to trace end-point
-				verts[y][x].xyz[ 2 ] = trace.endpos[ 2 ];
-			}
-
-			// in the water?
-			vertInWater = false;
-			if( CGame::pointContents( verts[y][x].xyz, -1 ) & CONTENTS_WATER )
-			{
-				vertInWater = true;
-			}
-
-			// calc mod
-			mod = 1.0f - trace.fraction;
-			VehicleData::limitFloat( &mod, 0.0f, 1.0f );
-
-			// apply surface modifiers
-			if( vertInWater )
-			{
-				// lighten shadow when on projected onto or through non-solids by 50% (e.g. water)
-				mod *= 0.5f;
-			}
-
-			// convert mod to char
-			iMod = mod * 255;
-
-			// modulate (black <-> white)
-			verts[y][x].modulate[0] = iMod;
-			verts[y][x].modulate[1] = iMod;
-			verts[y][x].modulate[2] = iMod;
-			verts[y][x].modulate[3] = iMod;
-
-			// draw mesh? (if at least one vertex alpha was >0)
-			if( iMod )
-			{
-				drawMesh = true;
-			}
+			CG_DropShadowPoint( &p, traceMask );
+			drawMesh = drawMesh || p.vert.modulate[0];
 		}
 	}
 
@@ -1056,22 +1253,11 @@ bool CGame::polyMeshGeneratedShadow( BasicDrawInfo_t *drawInfo, float *shadowPla
 		return false;
 	}
 
-	// adjust the verts X/Y position here
-	// ...
-
-	// add the polys
-	for( y = 0; y<4; y++ )
+	for( y = 0; y < SHADOW_CELLS; y++ )
 	{
-		for( x = 0; x<4; x++ )
+		for( x = 0; x < SHADOW_CELLS; x++ )
 		{
-			// copy vertex data into our temporary verts buffer
-			vertBuff[3] = verts[y][x];
-			memcpy( &vertBuff[2], &verts[y][x+1], sizeof( polyVert_t ) );
-			memcpy( &vertBuff[1], &verts[y+1][x+1], sizeof( polyVert_t ) );
-			memcpy( &vertBuff[0], &verts[y+1][x], sizeof( polyVert_t ) );
-	
-			// add the current temporary verts as a polygon
-			refExport.AddPolyToScene( shaderHandle, 4, vertBuff, 1 );
+			CG_AddShadowCell( shaderHandle, points[y+1][x], points[y+1][x+1], points[y][x+1], points[y][x], SHADOW_SPLITS, traceMask );
 		}
 	}
 
@@ -1091,6 +1277,8 @@ Uses polygons to alpha blend a shadow texture onto the terrain
 
 bool CGame::genericShadow( BasicDrawInfo_t *drawInfo, float *shadowPlane )
 {
+	if( CvarSystem::variableIntegerValue( "r_sunShadowsDrawn" ) )
+		return false;
 //#ifndef _POLYMESH_SHADOW
 //	return CG_MarkGeneratedShadow( drawInfo, shadowPlane );
 //#else

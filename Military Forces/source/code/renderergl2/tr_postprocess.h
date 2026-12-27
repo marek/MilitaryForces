@@ -25,6 +25,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "tr_fbo.h"
 
+// levels image byte, about log2 of a half
+constexpr byte FIXED_LEVEL_BYTE = 114;
+
 void RB_ToneMap(Framebuffer *hdrFbo, ivec4_t hdrBox, Framebuffer *ldrFbo, ivec4_t ldrBox, int autoExposure);
 void RB_BokehBlur(Framebuffer *src, ivec4_t srcBox, Framebuffer *dst, ivec4_t dstBox, float blur);
 void RB_SunRays(Framebuffer *srcFbo, ivec4_t srcBox, Framebuffer *dstFbo, ivec4_t dstBox);

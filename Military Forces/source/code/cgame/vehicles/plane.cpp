@@ -852,24 +852,22 @@ void CGame::drawPlane(DrawInfo_Plane_t* drawInfo)
 	// throttle/afterburner
 	if( drawInfo->basicInfo.throttle > 10 ) 
 	{
-		burner.hModel = cgs.media.afterburner[veh->effectModel];
 		VectorCopy( drawInfo->basicInfo.origin, burner.lightingOrigin );
 		AxisCopy( axisDefault, burner.axis );
 		CGame::positionEntityOnTag( &burner, &part[BP_PLANE_BODY], veh->handle[BP_PLANE_BODY], "tag_ab1" );
 		burner.shadowPlane = shadowPlane;
 		burner.renderfx = renderfx;
 		burner.frame = drawInfo->bodyFrame;
-		CGame::addVehiclePart( &burner );
+		Burner::show( burner, veh->effectModel, drawInfo->basicInfo.entityNum );
 		if( veh->engines > 1 ) 
 		{
-			burner2.hModel = cgs.media.afterburner[veh->effectModel];
 			VectorCopy( drawInfo->basicInfo.origin, burner2.lightingOrigin );
 			AxisCopy( axisDefault, burner2.axis );
 			CGame::positionRotatedEntityOnTag( &burner2, &part[BP_PLANE_BODY], veh->handle[BP_PLANE_BODY], "tag_ab2" );
 			burner2.shadowPlane = shadowPlane;
 			burner2.renderfx = renderfx;
 			burner2.frame = drawInfo->bodyFrame;
-			CGame::addVehiclePart( &burner2 );
+			Burner::show( burner2, veh->effectModel, drawInfo->basicInfo.entityNum );
 		}
 	}
 

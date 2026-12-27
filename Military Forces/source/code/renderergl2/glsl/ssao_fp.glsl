@@ -1,55 +1,45 @@
 uniform sampler2D u_ScreenDepthMap;
 
-uniform vec4   u_ViewInfo; // zfar / znear, zfar, 1/width, 1/height
+uniform vec4   u_ViewInfo; // zfar / znear, zfar, 1 / screen size at depth 1
 
 varying vec2   var_ScreenTex;
 
-#if 0
-vec2 poissonDisc[9] = vec2[9](
-vec2(-0.7055767, 0.196515),    vec2(0.3524343, -0.7791386),
-vec2(0.2391056, 0.9189604),    vec2(-0.07580382, -0.09224417),
-vec2(0.5784913, -0.002528916), vec2(0.192888, 0.4064181),
-vec2(-0.6335801, -0.5247476),  vec2(-0.5579782, 0.7491854),
-vec2(0.7320465, 0.6317794)
-);
-#endif
+#define NUM_SAMPLES 9
 
-#define NUM_SAMPLES 3
+// world units, 4.35 to the metre
+#define RADIUS 8.0
+#define REACH 3.0            // in radii
+#define FADE_NEAR 500.0
+#define FADE_FAR 1300.0      // the shade would darken fog in front of distant things
 
-// Input: It uses texture coords as the random number seed.
-// Output: Random number: [0,1), that is between 0.0 and 0.999999... inclusive.
-// Author: Michael Pohoreski
-// Copyright: Copyleft 2012 :-)
-// Source: http://stackoverflow.com/questions/5149544/can-i-generate-a-random-number-inside-a-pixel-shader
+// sines, shallow terrain folds must not be shaded
+#define RISE_NONE 0.65
+#define RISE_FULL 0.95
 
 float random( const vec2 p )
 {
-  // We need irrationals for pseudo randomness.
-  // Most (all?) known transcendental numbers will (generally) work.
-  const vec2 r = vec2(
-    23.1406926327792690,  // e^pi (Gelfond's constant)
-     2.6651441426902251); // 2^sqrt(2) (Gelfond-Schneider constant)
-  //return fract( cos( mod( 123456789., 1e-7 + 256. * dot(p,r) ) ) );
-  return mod( 123456789., 1e-7 + 256. * dot(p,r) );  
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
-mat2 randomRotation( const vec2 p )
+// world units
+vec3 viewPos( const vec2 tex )
 {
-	float r = random(p);
-	float sinr = sin(r);
-	float cosr = cos(r);
-	return mat2(cosr, sinr, -sinr, cosr);
+	float sampleZDivW = texture2D(u_ScreenDepthMap, tex).r;
+	float z = u_ViewInfo.y / mix(u_ViewInfo.x, 1.0, sampleZDivW);
+	return vec3((tex - 0.5) / u_ViewInfo.zw * z, z);
 }
 
-float getLinearDepth(sampler2D depthMap, const vec2 tex, const float zFarDivZNear)
+// the side with the smaller depth change is the same surface
+vec3 along( const vec3 pos, const vec2 tex, const vec2 texel )
 {
-	float sampleZDivW = texture2D(depthMap, tex).r;
-	return 1.0 / mix(zFarDivZNear, 1.0, sampleZDivW);
+	vec3 ahead = viewPos(tex + texel) - pos;
+	vec3 behind = pos - viewPos(tex - texel);
+	return abs(ahead.z) < abs(behind.z) ? ahead : behind;
 }
 
-float ambientOcclusion(sampler2D depthMap, const vec2 tex, const float zFarDivZNear, const float zFar, const vec2 scale)
+float ambientOcclusion( const vec2 tex )
 {
-	vec2 poissonDisc[9];
+	vec2 poissonDisc[NUM_SAMPLES];
 
 	poissonDisc[0] = vec2(-0.7055767, 0.196515);
 	poissonDisc[1] = vec2(0.3524343, -0.7791386);
@@ -61,40 +51,31 @@ float ambientOcclusion(sampler2D depthMap, const vec2 tex, const float zFarDivZN
 	poissonDisc[7] = vec2(-0.5579782, 0.7491854);
 	poissonDisc[8] = vec2(0.7320465, 0.6317794);
 
-	float result = 0.0;
-
-	float sampleZ = getLinearDepth(depthMap, tex, zFarDivZNear);
-	float scaleZ = zFarDivZNear * sampleZ;
-
-	vec2 slope = vec2(dFdx(sampleZ), dFdy(sampleZ)) / vec2(dFdx(tex.x), dFdy(tex.y));
-
-	if (length(slope) * zFar > 5000.0)
+	vec3 pos = viewPos(tex);
+	if (pos.z > FADE_FAR)
 		return 1.0;
 
-	vec2 offsetScale = vec2(scale * 1024.0 / scaleZ);
+	vec2 texel = vec2(dFdx(tex.x), dFdy(tex.y));
+	vec3 normal = normalize(cross(along(pos, tex, vec2(texel.x, 0.0)), along(pos, tex, vec2(0.0, texel.y))));
+	if (dot(normal, pos) > 0.0)
+		normal = -normal;
 
-	mat2 rmat = randomRotation(tex);
+	float turn = random(tex) * 6.2831853;
+	mat2 rotation = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
+	vec2 radius = RADIUS * u_ViewInfo.zw / pos.z;
 
-	float invZFar = 1.0 / zFar;
-	float zLimit = 20.0 * invZFar;
+	float shade = 0.0;
 	for (int i = 0; i < NUM_SAMPLES; i++)
 	{
-		vec2 offset = rmat * poissonDisc[i] * offsetScale;
-		float sampleDiff = getLinearDepth(depthMap, tex + offset, zFarDivZNear) - sampleZ;
-
-		bool s1 = abs(sampleDiff) > zLimit;
-		bool s2 = sampleDiff + invZFar > dot(slope, offset);
-		result += float(s1 || s2);
+		vec3 to = viewPos(tex + rotation * poissonDisc[i] * radius) - pos;
+		float away = max(length(to), 0.001);
+		shade += smoothstep(RISE_NONE, RISE_FULL, dot(to, normal) / away) * (1.0 - smoothstep(RADIUS, RADIUS * REACH, away));
 	}
 
-	result *= 1.0 / float(NUM_SAMPLES);
-
-	return result;
+	return 1.0 - shade / float(NUM_SAMPLES) * (1.0 - smoothstep(FADE_NEAR, FADE_FAR, pos.z));
 }
 
 void main()
 {
-	float result = ambientOcclusion(u_ScreenDepthMap, var_ScreenTex, u_ViewInfo.x, u_ViewInfo.y, u_ViewInfo.wz);
-
-	gl_FragColor = vec4(vec3(result), 1.0);
+	gl_FragColor = vec4(vec3(ambientOcclusion(var_ScreenTex)), 1.0);
 }

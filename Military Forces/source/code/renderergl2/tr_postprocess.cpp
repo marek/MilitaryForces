@@ -82,13 +82,19 @@ void RB_ToneMap(Framebuffer *hdrFbo, ivec4_t hdrBox, Framebuffer *ldrFbo, ivec4_
 	// tonemap
 	color[0] =
 	color[1] =
-	color[2] = pow(2, r_cameraExposure->asFloat() - autoExposure); //exp2(r_cameraExposure->asFloat());
+	color[2] = pow(2, r_cameraExposure->asFloat()); //exp2(r_cameraExposure->asFloat());
 	color[3] = 1.0f;
 
 	if (autoExposure)
 		GL_BindToTMU(tr.calcLevelsImage,  TB_LEVELSMAP);
 	else
+	{
+		// a byte cannot store log2(0.5) exactly. Without this correction the picture gets slightly too bright
+		constexpr float logHalf = -1.0f;
+		const float fixedLevel = FIXED_LEVEL_BYTE / 255.0f * 20.0f - 10.0f;
+		VectorScale(color, exp2f(fixedLevel - logHalf), color);
 		GL_BindToTMU(tr.fixedLevelsImage, TB_LEVELSMAP);
+	}
 
 	hdrFbo->blit( hdrBox, nullptr, ldrFbo, ldrBox, &tr.tonemapShader, color, 0 );
 }

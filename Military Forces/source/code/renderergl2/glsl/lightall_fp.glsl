@@ -25,13 +25,25 @@ uniform samplerCube u_CubeMap;
 #endif
 
 #if defined(USE_NORMALMAP) || defined(USE_DELUXEMAP) || defined(USE_SPECULARMAP) || defined(USE_CUBEMAP)
-// y = deluxe, w = cube
+// y: deluxe map, w: cube map
 uniform vec4      u_EnableTextures; 
 #endif
 
 #if defined(USE_PRIMARY_LIGHT) || defined(USE_SHADOWMAP)
 uniform vec3  u_PrimaryLightColor;
 uniform vec3  u_PrimaryLightAmbient;
+#endif
+
+#if defined(USE_SUN_AND_SKY)
+uniform vec3  u_SkyLight;    // light from above
+uniform vec3  u_GroundLight; // light from below
+
+// limit for the light on a surface, more makes the paint look washed out
+  #if defined(USE_LIGHT_VECTOR)
+const float LIGHT_MOST = 1.0;
+  #else
+const float LIGHT_MOST = 1.6;
+  #endif
 #endif
 
 #if defined(USE_LIGHT) && !defined(USE_FAST_LIGHT)
@@ -50,7 +62,7 @@ uniform int       u_AlphaTest;
 varying vec4      var_TexCoords;
 
 varying vec4      var_Color;
-#if (defined(USE_LIGHT) && !defined(USE_FAST_LIGHT))
+#if (defined(USE_LIGHT) && !defined(USE_FAST_LIGHT)) || defined(USE_SUN_AND_SKY)
 varying vec4      var_ColorAmbient;
 #endif
 
@@ -341,12 +353,58 @@ void main()
 
 	N = normalize(N);
 
+  #if defined(USE_SUN_AND_SKY)
+	L = normalize(var_LightDir.xyz);
+	vec3 lightSum = lightColor * clamp(dot(N, L), 0.0, 1.0);
+
+	vec3 S = var_PrimaryLightDir.xyz;
+	float sunNL = clamp(dot(N, S), 0.0, 1.0);
+	vec3 surface = var_ColorAmbient.rgb;
+	vec3 sun = u_PrimaryLightColor * (sunNL * texture2D(u_ShadowMap, gl_FragCoord.xy * r_FBufScale).r);
+
+	// already multiplied by the surface's colour
+	vec3 sunAndSky = sun + mix(u_GroundLight, u_SkyLight, 0.5 + 0.5 * N.z);
+	vec3 whole = lightSum + surface * sunAndSky;
+	float cap = min(1.0, LIGHT_MOST / max(max(whole.r, max(whole.g, whole.b)), 0.001));
+
+    #if defined(USE_SPECULARMAP)
+	vec4 specular = texture2D(u_SpecularMap, texCoords) * u_SpecularScale;
+    #else
+	vec4 specular = u_SpecularScale;
+    #endif
+    #if defined(USE_LIGHT_VERTEX) && defined(USE_SPECULARMAP)
+	specular *= u_EnableTextures.z;
+    #elif defined(USE_LIGHT_VERTEX)
+	specular = vec4(0.0);
+    #endif
+	diffuse.rgb *= vec3(1.0) - specular.rgb;
+
+    #if defined(GLOSS_IS_GLOSS)
+	float roughness = exp2(-3.0 * specular.a);
+    #elif defined(GLOSS_IS_SMOOTHNESS)
+	float roughness = 1.0 - specular.a;
+    #elif defined(GLOSS_IS_ROUGHNESS)
+	float roughness = specular.a;
+    #elif defined(GLOSS_IS_SHININESS)
+	float roughness = pow(2.0 / (8190.0 * specular.a + 2.0), 0.25);
+    #endif
+
+	gl_FragColor.rgb = whole * diffuse.rgb;
+    #if defined(r_deluxeSpecular)
+	H = normalize(S + E);
+	gl_FragColor.rgb += surface * sun * CalcSpecular(specular.rgb, clamp(dot(N, H), 0.0, 1.0), clamp(dot(E, H), 0.0, 1.0), roughness) * r_deluxeSpecular;
+    #endif
+	gl_FragColor.rgb *= cap;
+	gl_FragColor.a = alpha;
+	return;
+  #else
+
   #if defined(USE_SHADOWMAP) 
 	vec2 shadowTex = gl_FragCoord.xy * r_FBufScale;
 	float shadowValue = texture2D(u_ShadowMap, shadowTex).r;
 
-	// surfaces not facing the light are always shadowed
-	shadowValue *= clamp(dot(N, var_PrimaryLightDir.xyz), 0.0, 1.0);
+	// surfaces facing away are already dark in the baked light
+	shadowValue = 1.0 - (1.0 - shadowValue) * clamp(4.0 * dot(N, var_PrimaryLightDir.xyz), 0.0, 1.0);
 
     #if defined(SHADOWMAP_MODULATE)
 	lightColor *= shadowValue * (1.0 - u_PrimaryLightAmbient.r) + u_PrimaryLightAmbient.r;
@@ -476,7 +534,7 @@ void main()
 	gl_FragColor.rgb += cubeLightColor * reflectance;
   #endif
 
-  #if defined(USE_PRIMARY_LIGHT) || defined(SHADOWMAP_MODULATE)
+  #if defined(USE_PRIMARY_LIGHT)
 	vec3 L2, H2;
 	float NL2, EH2, NH2;
 
@@ -493,10 +551,7 @@ void main()
 
 	reflectance  = CalcSpecular(specular.rgb, NH2, EH2, roughness);
 
-	// bit of a hack, with modulated shadowmaps, ignore diffuse
-    #if !defined(SHADOWMAP_MODULATE)
 	reflectance += CalcDiffuse(diffuse.rgb, NH2, EH2, roughness);
-    #endif
 
 	lightColor = u_PrimaryLightColor;
 
@@ -519,12 +574,17 @@ void main()
   #if defined(USE_PBR)
 	gl_FragColor.rgb = sqrt(gl_FragColor.rgb);
   #endif
+  #endif
 
 #else
 
+  #if defined(USE_SUN_AND_SKY)
+	lightColor = lightColor * texture2D(u_ShadowMap, gl_FragCoord.xy * r_FBufScale).r + var_ColorAmbient.rgb;
+  #endif
 	gl_FragColor.rgb = diffuse.rgb * lightColor;
 
 #endif
 
+	gl_FragColor.rgb = AddHaze(gl_FragColor.rgb, alpha);
 	gl_FragColor.a = alpha;
 }

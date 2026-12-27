@@ -73,10 +73,16 @@ uniform vec4  u_PrimaryLightOrigin;
 uniform float u_PrimaryLightRadius;
 #endif
 
+#if defined(USE_SUN_AND_SKY) && defined(USE_FAST_LIGHT)
+uniform vec3  u_PrimaryLightColor;
+uniform vec3  u_SkyLight;
+uniform vec3  u_GroundLight;
+#endif
+
 varying vec4   var_TexCoords;
 
 varying vec4   var_Color;
-#if defined(USE_LIGHT_VECTOR) && !defined(USE_FAST_LIGHT)
+#if (defined(USE_LIGHT_VECTOR) && !defined(USE_FAST_LIGHT)) || defined(USE_SUN_AND_SKY)
 varying vec4   var_ColorAmbient;
 #endif
 
@@ -241,7 +247,23 @@ void main()
 
 	var_Color = u_VertColor * attr_Color + u_BaseColor;
 
-#if defined(USE_LIGHT_VECTOR)
+#if defined(USE_SUN_AND_SKY) && !defined(USE_FAST_LIGHT)
+	var_ColorAmbient.rgb = var_Color.rgb;
+  #if defined(USE_LIGHT_VECTOR)
+	var_Color.rgb *= u_DirectedLight;
+  #else
+	var_Color.rgb = vec3(0.0);
+  #endif
+#elif defined(USE_SUN_AND_SKY)
+	vec3 shade = mix(u_GroundLight, u_SkyLight, 0.5 + 0.5 * normalize(normal).z);
+  #if defined(USE_LIGHT_VECTOR)
+	shade += u_DirectedLight * clamp(dot(normalize(normal), normalize(L)), 0.0, 1.0);
+  #endif
+	vec3 whole = shade + u_PrimaryLightColor * clamp(dot(normalize(normal), u_PrimaryLightOrigin.xyz), 0.0, 1.0);
+	float cap = 1.0 / max(1.0, max(whole.r, max(whole.g, whole.b)));
+	var_ColorAmbient.rgb = var_Color.rgb * shade * cap;
+	var_Color.rgb *= (whole - shade) * cap;
+#elif defined(USE_LIGHT_VECTOR)
   #if defined(USE_FAST_LIGHT)
 	float sqrLightDist = dot(L, L);
 	float NL = clamp(dot(normalize(normal), L) / sqrt(sqrLightDist), 0.0, 1.0);

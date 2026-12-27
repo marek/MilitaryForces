@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../qcommon/qcommon.h"
 #include "../renderercommon/tr_public.h"
 #include "../renderercommon/tr_common.h"
+#include "../renderercommon/tr_maplight.h"
 #include "tr_extratypes.h"
 #include "tr_extramath.h"
 #include "tr_fbo.h"
@@ -104,6 +105,8 @@ struct trRefEntity_t {
 	vec3_t		ambientLight;	// color normalized to 0-255
 	int			ambientLightInt;	// 32 bit rgba packed
 	vec3_t		directedLight;
+	vec3_t		dynamicLight;	// 0-255, flashes and flares only
+	vec3_t		dynamicLightDir;
 };
 
 
@@ -362,6 +365,10 @@ struct textureBundle_t {
 	bool		isVideoMap;
 };
 
+// sun shadow maps, finest first, the last one covers the whole map
+inline constexpr int NUM_SUN_SHADOW_MAPS = 5;
+inline constexpr int SHADOW_LEVEL_MAP = NUM_SUN_SHADOW_MAPS - 1;
+
 enum
 {
 	TB_COLORMAP    = 0,
@@ -373,6 +380,7 @@ enum
 	TB_DELUXEMAP   = 3,
 	TB_SHADOWMAP2  = 3,
 	TB_SPECULARMAP = 4,
+	TB_SHADOWMAP5  = 4,
 	TB_SHADOWMAP   = 5,
 	TB_CUBEMAP     = 6,
 	TB_SHADOWMAP4  = 6,
@@ -463,7 +471,10 @@ struct shader_s {
 	int			surfaceFlags;			// if explicitlyDefined, this will have SURF_* flags
 	int			contentFlags;
 
+	bool	litBySun;				// surface of a map without baked light, lit by the sun and sky
+
 	bool	entityMergable;			// merge across entites optimizable (smoke, blood)
+	bool	heatShimmer;			// polygons make the picture behind them wobble
 
 	bool	isSky;
 	skyParms_t	sky;
@@ -476,6 +487,7 @@ struct shader_s {
 	bool	polygonOffset;			// set for decals and other items that must be offset 
 	bool	noMipMaps;				// for console fonts, 2D elements, etc.
 	bool	noPicMip;				// for images that must always be full resolution
+	bool	noCompression;			// for soft edges, where compression would show blocks
 
 	fogPass_t	fogPass;				// draw a blended pass, possibly with depth test equals
 
@@ -635,11 +647,13 @@ enum uniform_t
 	UNIFORM_SHADOWMAP2,
 	UNIFORM_SHADOWMAP3,
 	UNIFORM_SHADOWMAP4,
+	UNIFORM_SHADOWMAP5,
 
 	UNIFORM_SHADOWMVP,
 	UNIFORM_SHADOWMVP2,
 	UNIFORM_SHADOWMVP3,
 	UNIFORM_SHADOWMVP4,
+	UNIFORM_SHADOWMVP5,
 
 	UNIFORM_ENABLETEXTURES,
 
@@ -705,6 +719,8 @@ enum uniform_t
 	UNIFORM_PRIMARYLIGHTCOLOR,
 	UNIFORM_PRIMARYLIGHTAMBIENT,
 	UNIFORM_PRIMARYLIGHTRADIUS,
+	UNIFORM_SKYLIGHT,
+	UNIFORM_GROUNDLIGHT,
 
 	UNIFORM_CUBEMAPINFO,
 
@@ -790,7 +806,7 @@ struct trRefdef_t {
 	int         num_pshadows;
 	struct pshadow_s *pshadows;
 
-	float       sunShadowMvp[4][16];
+	float       sunShadowMvp[NUM_SUN_SHADOW_MAPS][16];
 	float       sunDir[4];
 	float       sunCol[4];
 	float       sunAmbCol[4];
@@ -1602,7 +1618,7 @@ struct trGlobals_t {
 	image_t					*calcLevelsImage;
 	image_t					*targetLevelsImage;
 	image_t					*fixedLevelsImage;
-	image_t					*sunShadowDepthImage[4];
+	image_t					*sunShadowDepthImage[NUM_SUN_SHADOW_MAPS];
 	image_t                 *screenShadowImage;
 	image_t                 *screenSsaoImage;
 	image_t					*hdrDepthImage;
@@ -1620,7 +1636,7 @@ struct trGlobals_t {
 	Framebuffer                   *quarterFbo[2];
 	Framebuffer					*calcLevelsFbo;
 	Framebuffer					*targetLevelsFbo;
-	Framebuffer					*sunShadowFbo[4];
+	Framebuffer					*sunShadowFbo[NUM_SUN_SHADOW_MAPS];
 	Framebuffer					*screenShadowFbo;
 	Framebuffer					*screenSsaoFbo;
 	Framebuffer					*hdrDepthFbo;
@@ -1688,6 +1704,11 @@ struct trGlobals_t {
 	float                   sunShadowScale;
 
 	bool                sunShadows;
+	MapLight				mapLight;
+	MapLight				modelLight;			// mapLight with weaker colours, for models
+	bool					worldUnlit;			// the map being loaded has a sun but no baked light
+	bool					worldBaked;			// the map has baked light, which includes the shadows of the sun
+	bool					loadingWorldShader;
 	vec3_t					sunLight;			// from the sky shader for this level
 	vec3_t					sunDirection;
 	vec3_t                  lastCascadeSunDirection;
@@ -2211,7 +2232,8 @@ SKIES
 void R_BuildCloudData( shaderCommands_t *shader );
 void R_InitSkyTexCoords( float cloudLayerHeight );
 void R_DrawSkyBox( shaderCommands_t *shader );
-void RB_DrawSun( float scale, shader_t *shader );
+// depth 1 = behind everything, 0 = in front of everything
+void RB_DrawSun( const vec3_t direction, float scale, shader_t *shader, vec4_t color, float depth );
 void RB_ClipSkyPolygons( shaderCommands_t *shader );
 
 /*

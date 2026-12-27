@@ -179,9 +179,6 @@ static void R_SetupEntityLightingGrid( trRefEntity_t *ent, world_t *world ) {
 		byte	*data;
 		int		lat, lng;
 		vec3_t	normal;
-		#if idppc
-		float d0, d1, d2, d3, d4, d5;
-		#endif
 		factor = 1.0;
 		data = gridData;
 		for ( j = 0 ; j < 3 ; j++ ) {
@@ -214,18 +211,6 @@ static void R_SetupEntityLightingGrid( trRefEntity_t *ent, world_t *world ) {
 			}
 		}
 		totalFactor += factor;
-		#if idppc
-		d0 = data[0]; d1 = data[1]; d2 = data[2];
-		d3 = data[3]; d4 = data[4]; d5 = data[5];
-
-		ent->ambientLight[0] += factor * d0;
-		ent->ambientLight[1] += factor * d1;
-		ent->ambientLight[2] += factor * d2;
-
-		ent->directedLight[0] += factor * d3;
-		ent->directedLight[1] += factor * d4;
-		ent->directedLight[2] += factor * d5;
-		#else
 		if (world->lightGrid16)
 		{
 			// FIXME: this is hideous
@@ -249,7 +234,6 @@ static void R_SetupEntityLightingGrid( trRefEntity_t *ent, world_t *world ) {
 			ent->directedLight[1] += factor * data[4];
 			ent->directedLight[2] += factor * data[5];
 		}
-		#endif
 		lat = data[7];
 		lng = data[6];
 		lat *= (FUNCTABLE_SIZE/256);
@@ -344,7 +328,14 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	}
 
 	// if NOWORLDMODEL, only use dynamic lights (menu system, etc)
-	if ( !(refdef->rdflags & RDF_NOWORLDMODEL ) 
+	const bool bySun = !(refdef->rdflags & RDF_NOWORLDMODEL) && tr.mapLight.given && !tr.worldBaked && r_sunlightMode->asInt();
+	if ( bySun ) {
+		const vec3_t sideways = { 1, 0, 0 };		// half sky, half ground
+		tr.modelLight.skyAt( sideways, ent->ambientLight );
+		VectorScale( ent->ambientLight, 255.0f, ent->ambientLight );
+		VectorScale( tr.modelLight.sun, 255.0f, ent->directedLight );
+		VectorCopy( tr.mapLight.sunDirection, ent->lightDir );
+	} else if ( !(refdef->rdflags & RDF_NOWORLDMODEL ) 
 		&& tr.world->lightGridData ) {
 		R_SetupEntityLightingGrid( ent, tr.world );
 	} else {
@@ -356,7 +347,7 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	}
 
 	// bonus items and view weapons have a fixed minimum add
-	if ( true /* ent->e.renderfx & RF_MINLIGHT */ ) {
+	if ( !bySun /* ent->e.renderfx & RF_MINLIGHT */ ) {
 		// give everything a minimum light add
 		ent->ambientLight[0] += tr.identityLight * 32;
 		ent->ambientLight[1] += tr.identityLight * 32;
@@ -368,6 +359,8 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	//
 	d = VectorLength( ent->directedLight );
 	VectorScale( ent->lightDir, d, lightDir );
+	VectorClear( ent->dynamicLight );
+	VectorScale( ent->lightDir, 0.01f, ent->dynamicLightDir );
 
 	for ( i = 0 ; i < refdef->num_dlights ; i++ ) {
 		dl = &refdef->dlights[i];
@@ -382,7 +375,10 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 
 		VectorMA( ent->directedLight, d, dl->color, ent->directedLight );
 		VectorMA( lightDir, d, dir, lightDir );
+		VectorMA( ent->dynamicLight, d, dl->color, ent->dynamicLight );
+		VectorMA( ent->dynamicLightDir, d, dir, ent->dynamicLightDir );
 	}
+	VectorNormalize( ent->dynamicLightDir );
 
 	// clamp lights
 	// FIXME: old renderer clamps (ambient + NL * directed) per vertex

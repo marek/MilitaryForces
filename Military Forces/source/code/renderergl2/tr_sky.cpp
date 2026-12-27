@@ -804,7 +804,7 @@ void R_InitSkyTexCoords( float heightCloud )
 /*
 ** RB_DrawSun
 */
-void RB_DrawSun( float scale, shader_t *shader ) {
+void RB_DrawSun( const vec3_t direction, float scale, shader_t *shader, vec4_t color, float depth ) {
 	float		size;
 	float		dist;
 	vec3_t		origin, vec1, vec2;
@@ -813,10 +813,9 @@ void RB_DrawSun( float scale, shader_t *shader ) {
 		return;
 	}
 
-	//qglLoadMatrixf( backEnd.viewParms.world.modelMatrix );
-	//qglTranslatef (backEnd.viewParms.or.origin[0], backEnd.viewParms.or.origin[1], backEnd.viewParms.or.origin[2]);
+	mat4_t oldModelview;
+	Mat4Copy( glState.modelview, oldModelview );
 	{
-		// FIXME: this could be a lot cleaner
 		mat4_t translation, modelview;
 
 		Mat4Translation( backEnd.viewParms.or.origin, translation );
@@ -827,24 +826,24 @@ void RB_DrawSun( float scale, shader_t *shader ) {
 	dist = 	backEnd.viewParms.zFar / 1.75;		// div sqrt(3)
 	size = dist * scale;
 
-	VectorScale( tr.sunDirection, dist, origin );
-	PerpendicularVector( vec1, tr.sunDirection );
-	CrossProduct( tr.sunDirection, vec1, vec2 );
+	VectorScale( direction, dist, origin );
+	PerpendicularVector( vec1, direction );
+	CrossProduct( direction, vec1, vec2 );
 
 	VectorScale( vec1, size, vec1 );
 	VectorScale( vec2, size, vec2 );
 
-	// farthest depth range
-	qglDepthRange( 1.0, 1.0 );
+	qglDepthRange( depth, depth );
 
 	RB_BeginSurface( shader, 0, 0 );
 
-	RB_AddQuadStamp(origin, vec1, vec2, colorWhite);
+	RB_AddQuadStamp(origin, vec1, vec2, color);
 
 	RB_EndSurface();
 
 	// back to normal depth range
 	qglDepthRange( 0.0, 1.0 );
+	GL_SetModelviewMatrix( oldModelview );
 }
 
 

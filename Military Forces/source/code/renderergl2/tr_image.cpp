@@ -2205,7 +2205,7 @@ void R_CreateBuiltinImages( ) {
 			void *p;
 
 			data[0][0][0] = 0;
-			data[0][0][1] = 0.45f * 255;
+			data[0][0][1] = FIXED_LEVEL_BYTE;
 			data[0][0][2] = 255;
 			data[0][0][3] = 255;
 			p = data;
@@ -2238,11 +2238,14 @@ void R_CreateBuiltinImages( ) {
 
 		if (r_sunlightMode->asInt())
 		{
-			for ( x = 0; x < 4; x++)
+			for ( x = 0; x < NUM_SUN_SHADOW_MAPS; x++)
 			{
 				tr.sunShadowDepthImage[x] = R_CreateImage(va("*sunshadowdepth%i", x), nullptr, r_shadowMapSize->asInt(), r_shadowMapSize->asInt(), IMGTYPE_COLORALPHA, IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, GL_DEPTH_COMPONENT24);
 				qglTextureParameterfEXT(tr.sunShadowDepthImage[x]->texnum, GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_R_TO_TEXTURE);
 				qglTextureParameterfEXT(tr.sunShadowDepthImage[x]->texnum, GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+				// averages 4 depth comparisons, needed for soft shadow edges
+				qglTextureParameterfEXT(tr.sunShadowDepthImage[x]->texnum, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				qglTextureParameterfEXT(tr.sunShadowDepthImage[x]->texnum, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 			}
 
 			tr.screenShadowImage = R_CreateImage("*screenShadow", nullptr, width, height, IMGTYPE_COLORALPHA, IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, GL_RGBA8);

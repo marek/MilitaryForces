@@ -2339,6 +2339,8 @@ static void CollapseStagesToLightall(shaderStage_t *diffuse,
 
 static int CollapseStagesToGLSL()
 {
+	shader.litBySun = tr.loadingWorldShader && tr.worldUnlit;
+
 	int i, j, numStages;
 	bool skip = false;
 
@@ -2523,6 +2525,15 @@ static int CollapseStagesToGLSL()
 			if (diffuse->rgbGen == CGEN_VERTEX_LIT || diffuse->rgbGen == CGEN_EXACT_VERTEX_LIT)
 			{
 				vertexlit = true;
+			}
+
+			// only multiplies or adds, the stage below is already lit
+			if (shader.litBySun)
+			{
+				int blendBits = pStage->stateBits & ( GLS_DSTBLEND_BITS | GLS_SRCBLEND_BITS );
+
+				lightmap = nullptr;
+				vertexlit = !shader.isSky && (blendBits == 0 || blendBits == (GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA));
 			}
 
 			CollapseStagesToLightall(diffuse, normal, specular, lightmap, diffuselit, vertexlit, parallax, tcgen);

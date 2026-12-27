@@ -5,7 +5,7 @@ set(RENDERER_GL2_SOURCES
     tr_extramath.cpp tr_extensions.cpp tr_fbo.cpp tr_flares.cpp tr_glsl.cpp tr_image.cpp tr_image_cache.cpp tr_image_pending.cpp tr_image_compress.cpp
     tr_init.cpp tr_light.cpp tr_main.cpp tr_marks.cpp tr_mesh.cpp tr_model.cpp
     tr_model_iqm.cpp tr_postprocess.cpp tr_scene.cpp tr_shade.cpp tr_shade_calc.cpp
-    tr_shader.cpp tr_shadows.cpp tr_sky.cpp tr_surface.cpp tr_vbo.cpp tr_world.cpp)
+    tr_shader.cpp tr_shadows.cpp tr_shimmer.cpp tr_sky.cpp tr_sun.cpp tr_surface.cpp tr_vbo.cpp tr_world.cpp)
 list(TRANSFORM RENDERER_GL2_SOURCES PREPEND "${SOURCE_DIR}/renderergl2/")
 
 file(GLOB RENDERER_GL2_SHADER_SOURCES ${SOURCE_DIR}/renderergl2/glsl/*.glsl)

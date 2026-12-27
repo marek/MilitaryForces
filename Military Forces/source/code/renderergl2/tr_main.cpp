@@ -1580,8 +1580,6 @@ static void R_AddEntitySurface (int entityNum)
 	case RT_SPRITE:
 	case RT_BEAM:
 	case RT_LIGHTNING:
-	case RT_RAIL_CORE:
-	case RT_RAIL_RINGS:
 		// self blood sprites, talk balloons, etc should not be drawn in the primary
 		// view.  We can't just do this check for all entities, because md3
 		// entities may still want to cast shadows from them
@@ -1611,6 +1609,10 @@ static void R_AddEntitySurface (int entityNum)
 				R_AddIQMSurfaces( ent );
 				break;
 			case MOD_BRUSH:
+				// baked light already has these shadows
+				if ( tr.worldBaked && ( tr.viewParms.flags & VPF_DEPTHSHADOW ) && ( tr.viewParms.flags & VPF_ORTHOGRAPHIC ) ) {
+					break;
+				}
 				R_AddBrushModelSurfaces( ent );
 				break;
 			case MOD_BAD:		// null model axis
@@ -2198,9 +2200,41 @@ void R_RenderPshadowMaps(const refdef_t *fd)
 	}
 }
 
-static float CalcSplit(float n, float f, float i, float m)
+// moved in whole texels, otherwise shadow edges crawl
+static float R_ShadowCascade(const refdef_t *fd, int level, const vec3_t axis[3], vec3_t origin)
 {
-	return (n * pow(f / n, i / m) + (f - n) * i / m) / 2.0f;
+	// divides r_shadowCascadeZFar, finest is about 10 m with 1.5 cm texels
+	static const float shorter[SHADOW_LEVEL_MAP] = { 96.0f, 12.0f, 4.0f, 1.0f };
+	float radius;
+	vec3_t center;
+
+	if (level == SHADOW_LEVEL_MAP)
+	{
+		vec3_t half;
+
+		VectorAdd(tr.world->bmodels[0].bounds[0], tr.world->bmodels[0].bounds[1], center);
+		VectorScale(center, 0.5f, center);
+		VectorSubtract(tr.world->bmodels[0].bounds[1], center, half);
+		radius = VectorLength(half);
+	}
+	else
+	{
+		const float reach = r_shadowCascadeZFar->asFloat() / shorter[level];
+		const float x = tan(fd->fov_x * std::numbers::pi_v<float> / 360.0f);
+		const float y = tan(fd->fov_y * std::numbers::pi_v<float> / 360.0f);
+		const float corner = x * x + y * y;
+		const float along = reach * std::min(1.0f, 0.5f * (1.0f + corner));
+
+		VectorMA(fd->vieworg, along, fd->viewaxis[0], center);
+		radius = sqrt((reach - along) * (reach - along) + reach * reach * corner);
+	}
+	radius = ceil(radius / 16.0f) * 16.0f;
+
+	const float texel = 2.0f * radius / tr.sunShadowFbo[level]->width;
+	VectorScale(axis[0], DotProduct(center, axis[0]), origin);
+	for (int i = 1; i < 3; i++)
+		VectorMA(origin, floor(DotProduct(center, axis[i]) / texel) * texel, axis[i], origin);
+	return radius;
 }
 
 
@@ -2210,10 +2244,7 @@ void R_RenderSunShadowMaps(const refdef_t *fd, int level)
 	vec4_t lightDir, lightCol;
 	vec3_t lightViewAxis[3];
 	vec3_t lightOrigin;
-	float splitZNear, splitZFar, splitBias;
-	float viewZNear, viewZFar;
 	vec3_t lightviewBounds[2];
-	bool lightViewIndependentOfCameraView = false;
 
 	if (r_forceSun->asInt() == 2)
 	{
@@ -2248,241 +2279,18 @@ void R_RenderSunShadowMaps(const refdef_t *fd, int level)
 		VectorCopy4(tr.refdef.sunDir, lightDir);
 	}
 
-	viewZNear = r_shadowCascadeZNear->asFloat();
-	viewZFar = r_shadowCascadeZFar->asFloat();
-	splitBias = r_shadowCascadeZBias->asFloat();
-
-	switch(level)
-	{
-		case 0:
-		default:
-			//splitZNear = r_znear->asFloat();
-			//splitZFar  = 256;
-			splitZNear = viewZNear;
-			splitZFar = CalcSplit(viewZNear, viewZFar, 1, 3) + splitBias;
-			break;
-		case 1:
-			splitZNear = CalcSplit(viewZNear, viewZFar, 1, 3) + splitBias;
-			splitZFar = CalcSplit(viewZNear, viewZFar, 2, 3) + splitBias;
-			//splitZNear = 256;
-			//splitZFar  = 896;
-			break;
-		case 2:
-			splitZNear = CalcSplit(viewZNear, viewZFar, 2, 3) + splitBias;
-			splitZFar = viewZFar;
-			//splitZNear = 896;
-			//splitZFar  = 3072;
-			break;
-	}
-	
-	if (level != 3)
-		VectorCopy(fd->vieworg, lightOrigin);
-	else
-		VectorCopy(tr.world->lightGridOrigin, lightOrigin);
-
-	// Make up a projection
 	VectorScale(lightDir, -1.0f, lightViewAxis[0]);
-
-	if (level == 3 || lightViewIndependentOfCameraView)
-	{
-		// Use world up as light view up
-		VectorSet(lightViewAxis[2], 0, 0, 1);
-	}
-	else if (level == 0)
-	{
-		// Level 0 tries to use a diamond texture orientation relative to camera view
-		// Use halfway between camera view forward and left for light view up
-		VectorAdd(fd->viewaxis[0], fd->viewaxis[1], lightViewAxis[2]);
-	}
-	else
-	{
-		// Use camera view up as light view up
-		VectorCopy(fd->viewaxis[2], lightViewAxis[2]);
-	}
-
-	// Check if too close to parallel to light direction
-	if (fabsf(DotProduct(lightViewAxis[2], lightViewAxis[0])) > 0.9f)
-	{
-		if (level == 3 || lightViewIndependentOfCameraView)
-		{
-			// Use world left as light view up
-			VectorSet(lightViewAxis[2], 0, 1, 0);
-		}
-		else if (level == 0)
-		{
-			// Level 0 tries to use a diamond texture orientation relative to camera view
-			// Use halfway between camera view forward and up for light view up
-			VectorAdd(fd->viewaxis[0], fd->viewaxis[2], lightViewAxis[2]);
-		}
-		else
-		{
-			// Use camera view left as light view up
-			VectorCopy(fd->viewaxis[1], lightViewAxis[2]);
-		}
-	}
-
-	// clean axes
+	VectorSet(lightViewAxis[2], 0, 0, 1);
+	if (fabsf(lightViewAxis[0][2]) > 0.9f)
+		VectorSet(lightViewAxis[2], 0, 1, 0);
 	CrossProduct(lightViewAxis[2], lightViewAxis[0], lightViewAxis[1]);
 	VectorNormalize(lightViewAxis[1]);
 	CrossProduct(lightViewAxis[0], lightViewAxis[1], lightViewAxis[2]);
 
-	// Create bounds for light projection using slice of view projection
-	{
-		mat4_t lightViewMatrix;
-		vec4_t point, base, lightViewPoint;
-		float lx, ly;
-
-		base[3] = 1;
-		point[3] = 1;
-		lightViewPoint[3] = 1;
-
-		Mat4View(lightViewAxis, lightOrigin, lightViewMatrix);
-
-		ClearBounds(lightviewBounds[0], lightviewBounds[1]);
-
-		if (level != 3)
-		{
-			// add view near plane
-			lx = splitZNear * tan(fd->fov_x * std::numbers::pi_v<float> / 360.0f);
-			ly = splitZNear * tan(fd->fov_y * std::numbers::pi_v<float> / 360.0f);
-			VectorMA(fd->vieworg, splitZNear, fd->viewaxis[0], base);
-
-			VectorMA(base,   lx, fd->viewaxis[1], point);
-			VectorMA(point,  ly, fd->viewaxis[2], point);
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			VectorMA(base,  -lx, fd->viewaxis[1], point);
-			VectorMA(point,  ly, fd->viewaxis[2], point);
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			VectorMA(base,   lx, fd->viewaxis[1], point);
-			VectorMA(point, -ly, fd->viewaxis[2], point);
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			VectorMA(base,  -lx, fd->viewaxis[1], point);
-			VectorMA(point, -ly, fd->viewaxis[2], point);
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-			
-
-			// add view far plane
-			lx = splitZFar * tan(fd->fov_x * std::numbers::pi_v<float> / 360.0f);
-			ly = splitZFar * tan(fd->fov_y * std::numbers::pi_v<float> / 360.0f);
-			VectorMA(fd->vieworg, splitZFar, fd->viewaxis[0], base);
-
-			VectorMA(base,   lx, fd->viewaxis[1], point);
-			VectorMA(point,  ly, fd->viewaxis[2], point);
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			VectorMA(base,  -lx, fd->viewaxis[1], point);
-			VectorMA(point,  ly, fd->viewaxis[2], point);
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			VectorMA(base,   lx, fd->viewaxis[1], point);
-			VectorMA(point, -ly, fd->viewaxis[2], point);
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			VectorMA(base,  -lx, fd->viewaxis[1], point);
-			VectorMA(point, -ly, fd->viewaxis[2], point);
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-		}
-		else
-		{
-			// use light grid size as level size
-			// FIXME: could be tighter
-			vec3_t bounds;
-
-			bounds[0] = tr.world->lightGridSize[0] * tr.world->lightGridBounds[0];
-			bounds[1] = tr.world->lightGridSize[1] * tr.world->lightGridBounds[1];
-			bounds[2] = tr.world->lightGridSize[2] * tr.world->lightGridBounds[2];
-
-			point[0] = tr.world->lightGridOrigin[0];
-			point[1] = tr.world->lightGridOrigin[1];
-			point[2] = tr.world->lightGridOrigin[2];
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			point[0] = tr.world->lightGridOrigin[0] + bounds[0];
-			point[1] = tr.world->lightGridOrigin[1];
-			point[2] = tr.world->lightGridOrigin[2];
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			point[0] = tr.world->lightGridOrigin[0];
-			point[1] = tr.world->lightGridOrigin[1] + bounds[1];
-			point[2] = tr.world->lightGridOrigin[2];
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			point[0] = tr.world->lightGridOrigin[0] + bounds[0];
-			point[1] = tr.world->lightGridOrigin[1] + bounds[1];
-			point[2] = tr.world->lightGridOrigin[2];
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			point[0] = tr.world->lightGridOrigin[0];
-			point[1] = tr.world->lightGridOrigin[1];
-			point[2] = tr.world->lightGridOrigin[2] + bounds[2];
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			point[0] = tr.world->lightGridOrigin[0] + bounds[0];
-			point[1] = tr.world->lightGridOrigin[1];
-			point[2] = tr.world->lightGridOrigin[2] + bounds[2];
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			point[0] = tr.world->lightGridOrigin[0];
-			point[1] = tr.world->lightGridOrigin[1] + bounds[1];
-			point[2] = tr.world->lightGridOrigin[2] + bounds[2];
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-
-			point[0] = tr.world->lightGridOrigin[0] + bounds[0];
-			point[1] = tr.world->lightGridOrigin[1] + bounds[1];
-			point[2] = tr.world->lightGridOrigin[2] + bounds[2];
-			Mat4Transform(lightViewMatrix, point, lightViewPoint);
-			AddPointToBounds(lightViewPoint, lightviewBounds[0], lightviewBounds[1]);
-		}
-
-		if (!glRefConfig.depthClamp)
-			lightviewBounds[0][0] = lightviewBounds[1][0] - 8192;
-
-		// Moving the Light in Texel-Sized Increments
-		// from http://msdn.microsoft.com/en-us/library/windows/desktop/ee416324%28v=vs.85%29.aspx
-		//
-		if (lightViewIndependentOfCameraView)
-		{
-			float cascadeBound, worldUnitsPerTexel, invWorldUnitsPerTexel;
-
-			cascadeBound = std::max(lightviewBounds[1][0] - lightviewBounds[0][0], lightviewBounds[1][1] - lightviewBounds[0][1]);
-			cascadeBound = std::max(cascadeBound, lightviewBounds[1][2] - lightviewBounds[0][2]);
-			worldUnitsPerTexel = cascadeBound / tr.sunShadowFbo[level]->width;
-			invWorldUnitsPerTexel = 1.0f / worldUnitsPerTexel;
-
-			VectorScale(lightviewBounds[0], invWorldUnitsPerTexel, lightviewBounds[0]);
-			lightviewBounds[0][0] = floor(lightviewBounds[0][0]);
-			lightviewBounds[0][1] = floor(lightviewBounds[0][1]);
-			lightviewBounds[0][2] = floor(lightviewBounds[0][2]);
-			VectorScale(lightviewBounds[0], worldUnitsPerTexel, lightviewBounds[0]);
-
-			VectorScale(lightviewBounds[1], invWorldUnitsPerTexel, lightviewBounds[1]);
-			lightviewBounds[1][0] = floor(lightviewBounds[1][0]);
-			lightviewBounds[1][1] = floor(lightviewBounds[1][1]);
-			lightviewBounds[1][2] = floor(lightviewBounds[1][2]);
-			VectorScale(lightviewBounds[1], worldUnitsPerTexel, lightviewBounds[1]);
-		}
-
-		//ri.Printf(PRINT_ALL, "level %d znear %f zfar %f\n", level, lightviewBounds[0][0], lightviewBounds[1][0]);		
-		//ri.Printf(PRINT_ALL, "xmin %f xmax %f ymin %f ymax %f\n", lightviewBounds[0][1], lightviewBounds[1][1], -lightviewBounds[1][2], -lightviewBounds[0][2]);
-	}
+	// as deep as wide, the shadow mask's bias depends on it
+	const float radius = R_ShadowCascade(fd, level, lightViewAxis, lightOrigin);
+	VectorSet(lightviewBounds[0], glRefConfig.depthClamp ? -radius : -radius - 8192.0f, -radius, -radius);
+	VectorSet(lightviewBounds[1], radius, radius, radius);
 
 	{
 		int firstDrawSurf;
@@ -2537,11 +2345,12 @@ void R_RenderSunShadowMaps(const refdef_t *fd, int level)
 
 			R_SetupProjectionOrtho(&tr.viewParms, lightviewBounds);
 
-			R_AddWorldSurfaces ();
+			if (!tr.worldBaked)
+				R_AddWorldSurfaces ();
 
-			R_AddPolygonSurfaces();
-
-			R_AddEntitySurfaces ();
+			// drawn once, leave out what moves
+			if (level != SHADOW_LEVEL_MAP)
+				R_AddEntitySurfaces ();
 
 			R_SortDrawSurfs( tr.refdef.drawSurfs + firstDrawSurf, tr.refdef.numDrawSurfs - firstDrawSurf );
 		}

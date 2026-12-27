@@ -340,7 +340,7 @@ void FBO_Init()
 
 	if (tr.sunShadowDepthImage[0])
 	{
-		for (i = 0; i < 4; i++)
+		for (i = 0; i < NUM_SUN_SHADOW_MAPS; i++)
 		{
 			tr.sunShadowFbo[i] = FBO_Create("_sunshadowmap", tr.sunShadowDepthImage[i]->width, tr.sunShadowDepthImage[i]->height);
 			// FIXME: this next line wastes 16mb with 4x1024x1024 sun shadow maps, skip if OpenGL 4.3+ or ARB_framebuffer_no_attachments

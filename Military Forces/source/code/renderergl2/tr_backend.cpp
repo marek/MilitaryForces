@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "tr_local.h"
 #include "tr_fbo.h"
 #include "tr_dsa.h"
+#include "tr_sun.h"
 
 backEndData_t	*backEndData;
 backEndState_t	backEnd;
@@ -487,6 +488,10 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 			if (oldShader != nullptr) {
 				RB_EndSurface();
 			}
+			if (sunDue && shader->sort > SS_ENVIRONMENT) {
+				visibleSun.draw();
+				sunDue = false;
+			}
 			RB_BeginSurface( shader, fogNum, cubemapIndex );
 			backEnd.pc.c_surfBatches++;
 			oldShader = shader;
@@ -601,6 +606,8 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	if (oldShader != nullptr) {
 		RB_EndSurface();
 	}
+	if (sunDue)
+		visibleSun.draw();
 
 	if (glRefConfig.framebufferObject)
 		FBO_Bind(fbo);
@@ -964,7 +971,7 @@ const void	*RB_DrawSurfs( const void *data ) {
 				tr.hdrDepthFbo->blitFromTexture( tr.renderDepthImage, srcTexCoords, nullptr, nullptr, nullptr, nullptr, 0 );
 			}
 
-			if (r_sunlightMode->asInt() && backEnd.viewParms.flags & VPF_USESUNLIGHT)
+			if (r_sunlightMode->asInt() && tr.sunShadows && backEnd.viewParms.flags & VPF_USESUNLIGHT)
 			{
 				vec4_t quadVerts[4];
 				vec2_t texCoords[4];
@@ -1012,16 +1019,18 @@ const void	*RB_DrawSurfs( const void *data ) {
 					GL_BindToTMU(tr.sunShadowDepthImage[1], TB_SHADOWMAP2);
 					GL_BindToTMU(tr.sunShadowDepthImage[2], TB_SHADOWMAP3);
 					GL_BindToTMU(tr.sunShadowDepthImage[3], TB_SHADOWMAP4);
+					GL_BindToTMU(tr.sunShadowDepthImage[4], TB_SHADOWMAP5);
 
 					tr.shadowmaskShader.setUniformMat4( UNIFORM_SHADOWMVP, backEnd.refdef.sunShadowMvp[0] );
 					tr.shadowmaskShader.setUniformMat4( UNIFORM_SHADOWMVP2, backEnd.refdef.sunShadowMvp[1] );
 					tr.shadowmaskShader.setUniformMat4( UNIFORM_SHADOWMVP3, backEnd.refdef.sunShadowMvp[2] );
 					tr.shadowmaskShader.setUniformMat4( UNIFORM_SHADOWMVP4, backEnd.refdef.sunShadowMvp[3] );
+					tr.shadowmaskShader.setUniformMat4( UNIFORM_SHADOWMVP5, backEnd.refdef.sunShadowMvp[4] );
 				}
 				else
 				{
-					GL_BindToTMU(tr.sunShadowDepthImage[3], TB_SHADOWMAP);
-					tr.shadowmaskShader.setUniformMat4( UNIFORM_SHADOWMVP, backEnd.refdef.sunShadowMvp[3] );
+					GL_BindToTMU(tr.sunShadowDepthImage[SHADOW_LEVEL_MAP], TB_SHADOWMAP);
+					tr.shadowmaskShader.setUniformMat4( UNIFORM_SHADOWMVP, backEnd.refdef.sunShadowMvp[SHADOW_LEVEL_MAP] );
 				}
 
 				tr.shadowmaskShader.setUniformVec3( UNIFORM_VIEWORIGIN, backEnd.refdef.vieworg );
@@ -1078,9 +1087,8 @@ const void	*RB_DrawSurfs( const void *data ) {
 				vec4_t quadVerts[4];
 				vec2_t texCoords[4];
 
-				viewInfo[2] = 1.0f / (static_cast<float>(tr.quarterImage[0]->width)  * tan(backEnd.viewParms.fovX * std::numbers::pi_v<float> / 360.0f) * 2.0f);
-				viewInfo[3] = 1.0f / (static_cast<float>(tr.quarterImage[0]->height) * tan(backEnd.viewParms.fovY * std::numbers::pi_v<float> / 360.0f) * 2.0f);
-				viewInfo[3] *= static_cast<float>(backEnd.viewParms.viewportHeight) / static_cast<float>(backEnd.viewParms.viewportWidth);
+				viewInfo[2] = 1.0f / (tan(backEnd.viewParms.fovX * std::numbers::pi_v<float> / 360.0f) * 2.0f);
+				viewInfo[3] = 1.0f / (tan(backEnd.viewParms.fovY * std::numbers::pi_v<float> / 360.0f) * 2.0f);
 
 				FBO_Bind(tr.quarterFbo[0]);
 
@@ -1157,10 +1165,7 @@ const void	*RB_DrawSurfs( const void *data ) {
 	{
 		RB_RenderDrawSurfList( cmd->drawSurfs, cmd->numDrawSurfs );
 
-		if (r_drawSun->asInt())
-		{
-			RB_DrawSun(0.1f, tr.sunShader);
-		}
+		visibleSun.measure();
 
 		if (glRefConfig.framebufferObject && r_drawSunRays->asInt())
 		{
@@ -1176,7 +1181,8 @@ const void	*RB_DrawSurfs( const void *data ) {
 				qglBeginQuery(glRefConfig.occlusionQueryTarget, tr.sunFlareQuery[tr.sunFlareQueryIndex]);
 			}
 
-			RB_DrawSun(0.3f, tr.sunFlareShader);
+			vec4_t white = { 1, 1, 1, 1 };
+			RB_DrawSun(tr.sunDirection, 0.3f, tr.sunFlareShader, white, 1.0f);
 
 			if (glRefConfig.occlusionQuery)
 			{
@@ -1761,9 +1767,6 @@ const void *RB_PostProcess(const void *data)
 
 	return reinterpret_cast<const void *>(cmd + 1);
 }
-
-// FIXME: put this function declaration elsewhere
-void R_SaveDDS(const char *filename, byte *pic, int width, int height, int depth);
 
 /*
 =============

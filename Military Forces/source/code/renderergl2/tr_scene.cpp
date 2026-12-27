@@ -32,6 +32,7 @@ int			r_firstSceneEntity;
 
 int			r_numpolys;
 int			r_firstScenePoly;
+int			r_polyRun;			// first poly the next one may join
 
 int			r_numpolyverts;
 
@@ -256,10 +257,6 @@ void RE_AddDynamicLightToScene( const vec3_t org, float intensity, float r, floa
 	if ( intensity <= 0 ) {
 		return;
 	}
-	// these cards don't have the correct blend mode
-	if ( glConfig.hardwareType == GLHW_RIVA128 || glConfig.hardwareType == GLHW_PERMEDIA2 ) {
-		return;
-	}
 	dl = &backEndData->dlights[r_numdlights++];
 	VectorCopy (org, dl->origin);
 	dl->radius = intensity;
@@ -334,7 +331,18 @@ void RE_BeginScene(const refdef_t *fd)
 	tr.refdef.sunAmbCol[3] = 1.0f;
 
 	VectorCopy(tr.sunDirection, tr.refdef.sunDir);
-	if ( (tr.refdef.rdflags & RDF_NOWORLDMODEL) || !(r_depthPrepass->asFloat()) ){
+	if ( tr.mapLight.given && !(tr.refdef.rdflags & RDF_NOWORLDMODEL) && !r_forceSun->asInt() ) {
+		// matches level ground without sun
+		vec3_t	whole;
+		const vec3_t up = { 0, 0, 1 };
+
+		VectorCopy(tr.mapLight.sun, tr.refdef.sunCol);
+		tr.mapLight.at(up, whole);
+		tr.refdef.sunAmbCol[0] =
+		tr.refdef.sunAmbCol[1] =
+		tr.refdef.sunAmbCol[2] = (tr.mapLight.sky[0] + tr.mapLight.sky[1] + tr.mapLight.sky[2]) / std::max(whole[0] + whole[1] + whole[2], 0.01f);
+	}
+	else if ( (tr.refdef.rdflags & RDF_NOWORLDMODEL) || !(r_depthPrepass->asFloat()) ){
 		VectorSet(tr.refdef.sunCol, 0, 0, 0);
 		VectorSet(tr.refdef.sunAmbCol, 0, 0, 0);
 	}
@@ -494,31 +502,29 @@ void RE_RenderScene( const refdef_t *fd ) {
 	}
 
 	// playing with even more shadows
-	if(glRefConfig.framebufferObject && r_sunlightMode->asInt() && !( fd->rdflags & RDF_NOWORLDMODEL ) && (r_forceSun->asInt() || tr.sunShadows))
+	if(glRefConfig.framebufferObject && r_sunlightMode->asInt() && r_depthPrepass->asInt() && !( fd->rdflags & RDF_NOWORLDMODEL ) && (r_forceSun->asInt() || tr.sunShadows))
 	{
 		if (r_shadowCascadeZFar->asInt() != 0)
 		{
-			R_RenderSunShadowMaps(fd, 0);
-			R_RenderSunShadowMaps(fd, 1);
-			R_RenderSunShadowMaps(fd, 2);
+			for (int level = 0; level < SHADOW_LEVEL_MAP; level++)
+				R_RenderSunShadowMaps(fd, level);
 		}
 		else
 		{
-			Mat4Zero(tr.refdef.sunShadowMvp[0]);
-			Mat4Zero(tr.refdef.sunShadowMvp[1]);
-			Mat4Zero(tr.refdef.sunShadowMvp[2]);
+			for (int level = 0; level < SHADOW_LEVEL_MAP; level++)
+				Mat4Zero(tr.refdef.sunShadowMvp[level]);
 		}
 
 		// only rerender last cascade if sun has changed position
 		if (r_forceSun->asInt() == 2 || !VectorCompare(tr.refdef.sunDir, tr.lastCascadeSunDirection))
 		{
 			VectorCopy(tr.refdef.sunDir, tr.lastCascadeSunDirection);
-			R_RenderSunShadowMaps(fd, 3);
-			Mat4Copy(tr.refdef.sunShadowMvp[3], tr.lastCascadeSunMvp);
+			R_RenderSunShadowMaps(fd, SHADOW_LEVEL_MAP);
+			Mat4Copy(tr.refdef.sunShadowMvp[SHADOW_LEVEL_MAP], tr.lastCascadeSunMvp);
 		}
 		else
 		{
-			Mat4Copy(tr.lastCascadeSunMvp, tr.refdef.sunShadowMvp[3]);
+			Mat4Copy(tr.lastCascadeSunMvp, tr.refdef.sunShadowMvp[SHADOW_LEVEL_MAP]);
 		}
 	}
 
@@ -562,7 +568,7 @@ void RE_RenderScene( const refdef_t *fd ) {
 
 	VectorCopy( fd->vieworg, parms.pvsOrigin );
 
-	if(!( fd->rdflags & RDF_NOWORLDMODEL ) && r_depthPrepass->asFloat() && ((r_forceSun->asInt()) || tr.sunShadows))
+	if(!( fd->rdflags & RDF_NOWORLDMODEL ) && ((r_depthPrepass->asFloat() && r_forceSun->asInt()) || tr.mapLight.given))
 	{
 		parms.flags = VPF_USESUNLIGHT;
 	}

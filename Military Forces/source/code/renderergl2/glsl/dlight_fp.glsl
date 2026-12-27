@@ -27,6 +27,6 @@ void main()
 			discard;
 	}
 	
-	gl_FragColor.rgb = color.rgb * var_Color.rgb;
+	gl_FragColor.rgb = AddHaze(color.rgb * var_Color.rgb, 1.0);
 	gl_FragColor.a = alpha;
 }

@@ -1137,6 +1137,14 @@ static unsigned int RB_CalcShaderVertexAttribs( shaderCommands_t *input )
 	return vertexAttribs;
 }
 
+// models only on maps without baked light
+static bool RB_SunLights( int lightallIndex ) {
+	const int lightType = lightallIndex & LIGHTDEF_LIGHTTYPE_MASK;
+	return r_sunlightMode->asInt() && ( backEnd.viewParms.flags & VPF_USESUNLIGHT ) && lightType
+		&& !( tr.worldBaked && lightType == LIGHTDEF_USE_LIGHT_VECTOR );
+}
+
+
 static void RB_IterateStagesGeneric( shaderCommands_t *input )
 {
 	int stage;
@@ -1231,9 +1239,13 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 				}
 			}
 
-			if (r_sunlightMode->asInt() && (backEnd.viewParms.flags & VPF_USESUNLIGHT) && (index & LIGHTDEF_LIGHTTYPE_MASK))
+			if (RB_SunLights(index))
 			{
 				index |= LIGHTDEF_USE_SHADOWMAP;
+			}
+			else if (input->shader->litBySun)
+			{
+				index &= ~LIGHTDEF_LIGHTTYPE_MASK;
 			}
 
 			if (r_lightmap->asInt() && ((index & LIGHTDEF_LIGHTTYPE_MASK) == LIGHTDEF_USE_LIGHTMAP))
@@ -1311,13 +1323,16 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 		{
 			vec4_t vec;
 
-			VectorScale(backEnd.currentEntity->ambientLight, 1.0f / 255.0f, vec);
+			// sun and sky are lit per pixel
+			const bool perPixel = pStage->glslShaderGroup == tr.lightallShader && RB_SunLights(pStage->glslShaderIndex);
+
+			VectorScale(backEnd.currentEntity->ambientLight, perPixel ? 0.0f : 1.0f / 255.0f, vec);
 			sp->setUniformVec3( UNIFORM_AMBIENTLIGHT, vec );
 
-			VectorScale(backEnd.currentEntity->directedLight, 1.0f / 255.0f, vec);
+			VectorScale(perPixel ? backEnd.currentEntity->dynamicLight : backEnd.currentEntity->directedLight, 1.0f / 255.0f, vec);
 			sp->setUniformVec3( UNIFORM_DIRECTEDLIGHT, vec );
 			
-			VectorCopy(backEnd.currentEntity->lightDir, vec);
+			VectorCopy(perPixel ? backEnd.currentEntity->dynamicLightDir : backEnd.currentEntity->lightDir, vec);
 			vec[3] = 0.0f;
 			sp->setUniformVec4( UNIFORM_LIGHTORIGIN, vec );
 			sp->setUniformVec3( UNIFORM_MODELLIGHTDIR, backEnd.currentEntity->modelLightDir );
@@ -1417,24 +1432,29 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 			int i;
 			vec4_t enableTextures;
 
-			if (r_sunlightMode->asInt() && (backEnd.viewParms.flags & VPF_USESUNLIGHT) && (pStage->glslShaderIndex & LIGHTDEF_LIGHTTYPE_MASK))
+			if (RB_SunLights(pStage->glslShaderIndex))
 			{
-				// FIXME: screenShadowImage is NULL if no framebuffers
-				if (tr.screenShadowImage)
-					GL_BindToTMU(tr.screenShadowImage, TB_SHADOWMAP);
+				// custom depth range, does not match the screen shadow mask
+				const bool ownDepth = backEnd.currentEntity && (backEnd.currentEntity->e.renderfx & RF_DEPTHHACK);
+				GL_BindToTMU(tr.sunShadows && r_depthPrepass->asInt() && tr.screenShadowImage && !ownDepth ? tr.screenShadowImage : tr.whiteImage, TB_SHADOWMAP);
+				const bool model = tr.mapLight.given && (pStage->glslShaderIndex & LIGHTDEF_LIGHTTYPE_MASK) == LIGHTDEF_USE_LIGHT_VECTOR;
+				const MapLight &light = model ? tr.modelLight : tr.mapLight;
+				const float *sunColor = model ? tr.modelLight.sun : backEnd.refdef.sunCol;
+				sp->setUniformVec3( UNIFORM_SKYLIGHT, light.sky );
+				sp->setUniformVec3( UNIFORM_GROUNDLIGHT, light.ground );
 				sp->setUniformVec3( UNIFORM_PRIMARYLIGHTAMBIENT, backEnd.refdef.sunAmbCol );
 				if (r_pbr->asInt())
 				{
 					vec3_t color;
 
-					color[0] = backEnd.refdef.sunCol[0] * backEnd.refdef.sunCol[0];
-					color[1] = backEnd.refdef.sunCol[1] * backEnd.refdef.sunCol[1];
-					color[2] = backEnd.refdef.sunCol[2] * backEnd.refdef.sunCol[2];
+					color[0] = sunColor[0] * sunColor[0];
+					color[1] = sunColor[1] * sunColor[1];
+					color[2] = sunColor[2] * sunColor[2];
 					sp->setUniformVec3( UNIFORM_PRIMARYLIGHTCOLOR, color );
 				}
 				else
 				{
-					sp->setUniformVec3( UNIFORM_PRIMARYLIGHTCOLOR, backEnd.refdef.sunCol );
+					sp->setUniformVec3( UNIFORM_PRIMARYLIGHTCOLOR, sunColor );
 				}
 				sp->setUniformVec4( UNIFORM_PRIMARYLIGHTORIGIN, backEnd.refdef.sunDir );
 			}
@@ -1758,7 +1778,8 @@ void RB_StageIteratorGeneric( )
 	//
 	if ( tess.dlightBits && tess.shader->sort <= SS_OPAQUE && r_lightmap->asInt() == 0
 		&& !(tess.shader->surfaceFlags & (SURF_NODLIGHT | SURF_SKY) ) ) {
-		if (tess.shader->numUnfoggedPasses == 1 && tess.xstages[0]->glslShaderGroup == tr.lightallShader
+		// blended ground needs two passes
+		if (tess.shader->numUnfoggedPasses == 1 && !tess.shader->litBySun && tess.xstages[0]->glslShaderGroup == tr.lightallShader
 			&& (tess.xstages[0]->glslShaderIndex & LIGHTDEF_LIGHTTYPE_MASK) && r_dlightMode->asInt())
 		{
 			ForwardDlight();

@@ -922,8 +922,8 @@ void CGame::registerGraphics( ) {
 	cgs.media.vaporShader = refExport.RegisterShader( "models/effects/turbulence" );
 	cgs.media.afterburner[AB_BALL] = refExport.RegisterModel( "models/effects/burner_ball.md3" );
 	cgs.media.afterburner[AB_BLUE] = refExport.RegisterModel( "models/effects/burner_blue.md3" );
-	cgs.media.afterburner[AB_RED] = refExport.RegisterModel( "models/effects/burner_red.md3" );
-	cgs.media.afterburner[AB_RED_SMALL] = refExport.RegisterModel( "models/effects/burner_red_small.md3" );
+	cgs.media.afterburner[AB_RED] = refExport.RegisterModel( "models/effects/burner_ball.md3" );
+	cgs.media.afterburner[AB_RED_SMALL] = refExport.RegisterModel( "models/effects/burner_ball.md3" );
 	cgs.media.vehicleMuzzleFlashModel = refExport.RegisterModel( "models/effects/muzzleflash_md.md3");
 	cgs.media.bulletTracer = refExport.RegisterModel("models/effects/tracer_yellow.md3");
 	cgs.media.pilot = refExport.RegisterModel( "models/effects/pilot_body.md3" );

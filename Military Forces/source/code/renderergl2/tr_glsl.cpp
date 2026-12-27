@@ -82,11 +82,13 @@ static uniformInfo_t uniformsInfo[] =
 	{ "u_ShadowMap2", GLSL_INT },
 	{ "u_ShadowMap3", GLSL_INT },
 	{ "u_ShadowMap4", GLSL_INT },
+	{ "u_ShadowMap5", GLSL_INT },
 
 	{ "u_ShadowMvp",  GLSL_MAT16 },
 	{ "u_ShadowMvp2", GLSL_MAT16 },
 	{ "u_ShadowMvp3", GLSL_MAT16 },
 	{ "u_ShadowMvp4", GLSL_MAT16 },
+	{ "u_ShadowMvp5", GLSL_MAT16 },
 
 	{ "u_EnableTextures", GLSL_VEC4 },
 
@@ -152,6 +154,8 @@ static uniformInfo_t uniformsInfo[] =
 	{ "u_PrimaryLightColor",   GLSL_VEC3  },
 	{ "u_PrimaryLightAmbient", GLSL_VEC3  },
 	{ "u_PrimaryLightRadius",  GLSL_FLOAT },
+	{ "u_SkyLight",            GLSL_VEC3  },
+	{ "u_GroundLight",         GLSL_VEC3  },
 
 	{ "u_CubeMapInfo", GLSL_VEC4 },
 
@@ -718,6 +722,7 @@ void ShaderProgram::initUniforms()
 	}
 
 	this->uniformBuffer = static_cast<char *>(ri.Malloc(size));
+	Com_Memset(this->uniformBuffer, 0, size);		// uniforms start at zero in a new program
 }
 
 void ShaderProgram::finishGPUShader()
@@ -1226,6 +1231,9 @@ void GLSL_InitGPUShaders()
 				Q_strcat(extradefines, 1024, "#define SHADOWMAP_MODULATE\n");
 			else if (r_sunlightMode->asInt() == 2)
 				Q_strcat(extradefines, 1024, "#define USE_PRIMARY_LIGHT\n");
+
+			if (lightType != LIGHTDEF_USE_LIGHTMAP)
+				Q_strcat(extradefines, 1024, "#define USE_SUN_AND_SKY\n");
 		}
 
 		if (i & LIGHTDEF_USE_TCGEN_AND_TCMOD)
@@ -1444,6 +1452,7 @@ void GLSL_InitGPUShaders()
 		tr.shadowmaskShader.setUniformInt( UNIFORM_SHADOWMAP2, TB_SHADOWMAP2 );
 		tr.shadowmaskShader.setUniformInt( UNIFORM_SHADOWMAP3, TB_SHADOWMAP3 );
 		tr.shadowmaskShader.setUniformInt( UNIFORM_SHADOWMAP4, TB_SHADOWMAP4 );
+		tr.shadowmaskShader.setUniformInt( UNIFORM_SHADOWMAP5, TB_SHADOWMAP5 );
 
 		tr.shadowmaskShader.finishGPUShader();
 

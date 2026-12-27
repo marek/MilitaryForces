@@ -73,6 +73,6 @@ void main()
 	intensity *= part;
 #endif
 
-	gl_FragColor.rgb = vec3(0);
+	gl_FragColor.rgb = AddHaze(vec3(0), 1.0);
 	gl_FragColor.a = clamp(intensity, 0.0, 0.75);
 }
