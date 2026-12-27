@@ -208,7 +208,7 @@ static int ClientNumberFromString( GameEntity *to, char *s )
 		}
 
 		cl = theLevel.getClient(idnum);//&level.clients[idnum];
-		if( cl->pers_.connected_ != GameClient::ClientPersistant::CON_CONNECTED ) 
+		if( !cl || cl->pers_.connected_ != GameClient::ClientPersistant::CON_CONNECTED ) 
 		{
 			GameHost::sendServerCommand( to->s.number,//to-g_entities, 
 									  va("print \"Client %i is not active\n\"", 
@@ -870,6 +870,21 @@ static void Cmd_Team_f( GameEntity *ent )
 }
 
 
+// only a spectator can follow. SetTeam( "spectator" ) leaves a player without a vehicle in the match
+static void startFollowing( int clientNum, int target )
+{
+	if( theLevel.getClient( clientNum )->sess_.sessionTeam_ != ClientBase::TEAM_SPECTATOR )
+	{
+		char side[] = "spectator";
+		SetTeam( theLevel.getEntity( clientNum ), side );
+		theLevel.getClient( clientNum )->sess_.sessionTeam_ = ClientBase::TEAM_SPECTATOR;
+		MF_ClientBegin( clientNum );
+	}
+	GameClient* client = theLevel.getClient( clientNum );
+	client->sess_.spectatorState_ = GameClient::ClientSession::SPECTATOR_FOLLOW;
+	client->sess_.spectatorClient_ = target;
+}
+
 /*
 =================
 Cmd_Follow_f
@@ -907,12 +922,7 @@ static void Cmd_Follow_f( GameEntity *ent )
 		ent->client_->sess_.losses_++;
 	}
 
-	// first set them to spectator
-	if( ent->client_->sess_.sessionTeam_ != ClientBase::TEAM_SPECTATOR ) 
-		SetTeam( ent, "spectator" );
-
-	ent->client_->sess_.spectatorState_ = GameClient::ClientSession::SPECTATOR_FOLLOW;
-	ent->client_->sess_.spectatorClient_ = i;
+	startFollowing( ent->s.number, i );
 }
 
 /*
@@ -928,10 +938,6 @@ void Cmd_FollowCycle_f( GameEntity *ent, int dir )
 	{
 		ent->client_->sess_.losses_++;
 	}
-	// first set them to spectator
-	if( ent->client_->sess_.spectatorState_ == GameClient::ClientSession::SPECTATOR_NOT ) 
-		SetTeam( ent, "spectator" );
-
 	if( dir != 1 && dir != -1 ) 
 		Common::error( ERR_DROP, "Cmd_FollowCycle_f: bad dir %i", dir );
 
@@ -956,9 +962,10 @@ void Cmd_FollowCycle_f( GameEntity *ent, int dir )
 		if( currCl->sess_.sessionTeam_ == ClientBase::TEAM_SPECTATOR ) 
 			continue;
 
-		// this is good, we can use it
-		ent->client_->sess_.spectatorClient_ = clientnum;
-		ent->client_->sess_.spectatorState_ = GameClient::ClientSession::SPECTATOR_FOLLOW;
+		if( currCl == ent->client_ )
+			continue;
+
+		startFollowing( ent->s.number, clientnum );
 		return;
 	}
 
