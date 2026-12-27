@@ -1,5 +1,3 @@
 #pragma once
 
 #define PRODUCT_VERSION	"@MF_VERSION@"
-// a client and a server with the same numbers can play together
-#define PRODUCT_RELEASE	"@MF_VERSION_NUMBER@"

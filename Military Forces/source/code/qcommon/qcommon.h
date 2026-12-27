@@ -258,6 +258,8 @@ PROTOCOL
 ==============================================================
 */
 
+// The only check on who can play together. Raise it when a release changes the network format, the vehicle or
+// weapon lists, or how anything moves
 inline constexpr int PROTOCOL_VERSION = 16;
 // 1.31 - 67
 

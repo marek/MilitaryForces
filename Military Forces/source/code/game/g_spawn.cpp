@@ -8,7 +8,6 @@
 
 #include <random>
 #include "g_local.h"
-#include "mf_version.h"
 #include "g_level.h"
 #include "g_world.h"
 
@@ -688,8 +687,6 @@ static void SP_worldspawn()
 		Common::error( ERR_DROP, "SP_worldspawn: The first entity isn't 'worldspawn'" );
 
 	// make some data visible to connecting client
-	GameHost::setConfigstring( CS_GAME_VERSION, PRODUCT_RELEASE );
-
 	GameHost::setConfigstring( CS_LEVEL_START_TIME, va("%i", theLevel.startTime_ ) );
 
 	Game::spawnString( "music", "", &s );

@@ -62,7 +62,6 @@ inline constexpr int CS_TEAMVOTE_STRING = 14;
 inline constexpr int CS_TEAMVOTE_YES = 16;
 inline constexpr int CS_TEAMVOTE_NO = 18;
 
-inline constexpr int CS_GAME_VERSION = 20;
 inline constexpr int CS_LEVEL_START_TIME = 21; // so the timer only shows the current level
 inline constexpr int CS_INTERMISSION = 22; // when 1, fraglimit/timelimit has been hit and intermission will start in a second or two
 inline constexpr int CS_FLAGSTATUS = 23; // string indicating flag status in CTF
