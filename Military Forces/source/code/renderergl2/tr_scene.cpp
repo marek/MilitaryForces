@@ -424,10 +424,8 @@ void RE_BeginScene(const refdef_t *fd)
 	tr.refdef.pshadows = &backEndData->pshadows[0];
 
 	// turn off dynamic lighting globally by clearing all the
-	// dlights if it needs to be disabled or if vertex lighting is enabled
-	if ( r_dynamiclight->asInt() == 0 ||
-		 r_vertexLight->asInt() == 1 ||
-		 glConfig.hardwareType == GLHW_PERMEDIA2 ) {
+	// dlights if it needs to be disabled
+	if ( r_dynamiclight->asInt() == 0 ) {
 		tr.refdef.num_dlights = 0;
 	}
 
@@ -468,6 +466,7 @@ void RE_RenderScene( const refdef_t *fd ) {
 	if ( !tr.registered ) {
 		return;
 	}
+	R_LoadPendingImages();
 	GLimp_LogComment( "====== RE_RenderScene =====\n" );
 
 	if ( r_norefresh->asInt() ) {

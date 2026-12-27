@@ -40,6 +40,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 QGL_1_1_PROCS;
 QGL_DESKTOP_1_1_PROCS;
 QGL_1_3_PROCS;
+QGL_DESKTOP_1_3_PROCS;
 QGL_1_5_PROCS;
 QGL_2_0_PROCS;
 QGL_3_0_PROCS;
@@ -51,8 +52,7 @@ QGL_EXT_direct_state_access_PROCS;
 
 #define GL_INDEX_TYPE		GL_UNSIGNED_SHORT
 typedef unsigned short glIndex_t;
-
-typedef unsigned int vaoCacheGlIndex_t;
+inline constexpr int MAX_VAO_VERTS = 65536;		// 16-bit index limit
 
 #define BUFFER_OFFSET(i) ((char *)NULL + (i))
 
@@ -926,6 +926,7 @@ struct srfPoly_s {
 	int				fogIndex;
 	int				numVerts;
 	polyVert_t		*verts;
+	int				polysInBatch;		// number of polygons from this one on that are drawn together
 };
 using srfPoly_t = srfPoly_s;
 
@@ -973,6 +974,8 @@ struct srfBspSurface_s
 	// indexes
 	int             numIndexes;
 	glIndex_t      *indexes;
+	int             firstIndex;		// first index in the buffer of vao
+	vao_t          *vao;			// shared with other surfaces of the map, or nullptr
 
 	// vertexes
 	int             numVerts;
@@ -1084,7 +1087,9 @@ struct srfVaoMdvMesh_s
 	int             numVerts;
 
 	// static render data
-	vao_t          *vao;
+	int             firstIndex;		// first index in the buffer of vao
+	int             firstVert;		// first vertex in each frame of the buffer
+	vao_t          *vao;			// shared by all surfaces of the model
 };
 using srfVaoMdvMesh_t = srfVaoMdvMesh_s;
 
@@ -1297,6 +1302,7 @@ struct mdvModel_s
 {
 	int             numFrames;
 	mdvFrame_t     *frames;
+	float           largestRadius;	// over all frames, measured from the model's origin
 
 	int             numTags;
 	mdvTag_t       *tags;
@@ -1334,6 +1340,7 @@ struct model_s {
 	void	*modelData;			// only if type == (MOD_MDR | MOD_IQM)
 
 	int			 numLods;
+	int			 firstLod;		// most detailed level that is loaded, set by r_lodbias
 };
 using model_t = model_s;
 
@@ -1391,7 +1398,6 @@ the bits are allocated as follows:
 #endif
 inline constexpr int QSORT_PSHADOW_SHIFT = 1;
 
-extern	int			gl_filter_min, gl_filter_max;
 
 /*
 ** performanceCounters_t
@@ -1464,6 +1470,7 @@ struct glRefConfig_t {
 	int glslMaxAnimatedBones;
 
 	memInfo_t   memInfo;
+	int			pictureSideMost;		// pixels, largest side of a texture, 0 = no limit
 
 	bool framebufferObject;
 	int maxRenderbufferSize;
@@ -1484,9 +1491,6 @@ struct glRefConfig_t {
 
 	int maxVertexAttribs;
 	bool gpuVertexAnimation;
-
-	GLenum vaoCacheGlIndexType; // GL_UNSIGNED_INT or GL_UNSIGNED_SHORT
-	size_t vaoCacheGlIndexSize; // must be <= sizeof( vaoCacheGlIndex_t )
 
 	// OpenGL ES extensions
 	bool readDepth;
@@ -1543,6 +1547,7 @@ struct backEndState_t {
 	Framebuffer *last2DFBO;
 	bool    colorMask[4];
 	bool    depthFill;
+	bool	behindCopied;	// the solid part of this view is already copied for the heat shimmer
 	float       greyscale;
 };
 
@@ -1671,9 +1676,8 @@ struct trGlobals_t {
 
 	viewParms_t				viewParms;
 
-	float					identityLight;		// 1.0 / ( 1 << overbrightBits )
+	float					identityLight;
 	int						identityLightByte;	// identityLight * 255
-	int						overbrightBits;		// r_overbrightBits->integer, but set to 0 if no hw gamma
 
 	orientationr_t			or;					// for current entity
 
@@ -1744,9 +1748,6 @@ extern cvar_t	*r_flareFade;
 #define FLARE_STDCOEFF "150"
 extern cvar_t	*r_flareCoeff;
 
-extern cvar_t	*r_railWidth;
-extern cvar_t	*r_railCoreWidth;
-extern cvar_t	*r_railSegmentLength;
 
 extern cvar_t	*r_ignore;				// used for debugging anything
 extern cvar_t	*r_verbose;				// used for verbose debug spew
@@ -1762,9 +1763,8 @@ extern cvar_t	*r_lodscale;
 
 extern cvar_t	*r_inGameVideo;				// controls whether in game video should be draw
 extern cvar_t	*r_fastsky;				// controls whether sky should be cleared or drawn
-extern cvar_t	*r_drawSun;				// controls drawing of sun quad
+extern cvar_t	*r_visibleSun;			// draw the sun in the sky, on maps that define one
 extern cvar_t	*r_dynamiclight;		// dynamic lights enabled/disabled
-extern cvar_t	*r_dlightBacks;			// dlight non-facing surfaces for continuity
 
 extern	cvar_t	*r_norefresh;			// bypasses the ref rendering
 extern	cvar_t	*r_drawentities;		// disable/enable entity rendering
@@ -1773,7 +1773,6 @@ extern	cvar_t	*r_speeds;				// various levels of information display
 extern  cvar_t	*r_detailTextures;		// enables/disables detail texturing stages
 extern	cvar_t	*r_novis;				// disable/enable usage of PVS
 extern	cvar_t	*r_nocull;
-extern	cvar_t	*r_facePlaneCull;		// enables culling of planar surfaces with back side test
 extern	cvar_t	*r_nocurves;
 extern	cvar_t	*r_showcluster;
 
@@ -1781,7 +1780,6 @@ extern cvar_t	*r_gamma;
 extern cvar_t	*r_displayRefresh;		// optional display refresh option
 
 extern  cvar_t  *r_ext_framebuffer_object;
-extern  cvar_t  *r_ext_texture_float;
 extern  cvar_t  *r_ext_framebuffer_multisample;
 extern  cvar_t  *r_arb_seamless_cube_map;
 extern  cvar_t  *r_arb_vertex_array_object;
@@ -1789,17 +1787,16 @@ extern  cvar_t  *r_ext_direct_state_access;
 
 extern	cvar_t	*r_nobind;						// turns off binding to appropriate textures
 extern	cvar_t	*r_singleShader;				// make most world faces use default shader
-extern	cvar_t	*r_roundImagesDown;
 extern	cvar_t	*r_colorMipLevels;				// development aid to see texture mip usage
 extern	cvar_t	*r_picmip;						// controls picmip values
+extern	cvar_t	*r_smallestModel;				// pixels, smaller models are not drawn
+extern	cvar_t	*r_maxTextureSize;				// pixels, 0 = chosen by the card's memory
 extern	cvar_t	*r_finish;
-extern	cvar_t	*r_textureMode;
 extern	cvar_t	*r_offsetFactor;
 extern	cvar_t	*r_offsetUnits;
 
 extern	cvar_t	*r_fullbright;					// avoid lightmap pass
 extern	cvar_t	*r_lightmap;					// render lightmaps only
-extern	cvar_t	*r_vertexLight;					// vertex lighting mode for better performance
 extern	cvar_t	*r_uiFullScreen;				// ui is running fullscreen
 
 extern	cvar_t	*r_logFile;						// number of frames to emit GL logs
@@ -1863,9 +1860,6 @@ extern  cvar_t  *r_glossType;
 extern  cvar_t  *r_dlightMode;
 extern  cvar_t  *r_pshadowDist;
 extern  cvar_t  *r_mergeLightmaps;
-extern  cvar_t  *r_imageUpsample;
-extern  cvar_t  *r_imageUpsampleMaxSize;
-extern  cvar_t  *r_imageUpsampleType;
 extern  cvar_t  *r_genNormalMaps;
 extern  cvar_t  *r_forceSun;
 extern  cvar_t  *r_forceSunLightScale;
@@ -1876,20 +1870,16 @@ extern  cvar_t  *r_sunShadows;
 extern  cvar_t  *r_shadowFilter;
 extern  cvar_t  *r_shadowBlur;
 extern  cvar_t  *r_shadowMapSize;
-extern  cvar_t  *r_shadowCascadeZNear;
 extern  cvar_t  *r_shadowCascadeZFar;
-extern  cvar_t  *r_shadowCascadeZBias;
 extern  cvar_t  *r_ignoreDstAlpha;
 
 extern	cvar_t	*r_greyscale;
 
 extern	cvar_t	*r_ignoreGLErrors;
 
-extern	cvar_t	*r_overBrightBits;
 extern	cvar_t	*r_mapOverBrightBits;
 
 extern	cvar_t	*r_debugSurface;
-extern	cvar_t	*r_simpleMipMaps;
 
 extern	cvar_t	*r_showImages;
 extern	cvar_t	*r_debugSort;
@@ -1897,8 +1887,6 @@ extern	cvar_t	*r_debugSort;
 extern	cvar_t	*r_printShaders;
 
 extern cvar_t	*r_marksOnTriangleMeshes;
-
-extern cvar_t *r_vaoCache;
 
 //====================================================================
 
@@ -1974,7 +1962,6 @@ void R_RotateForEntity( const trRefEntity_t *ent, const viewParms_t *viewParms, 
 */
 void	GL_BindToTMU( image_t *image, int tmu );
 void	GL_SetDefaultState ();
-void	GL_TextureMode( const char *string );
 void	GL_CheckErrs( char *file, int line );
 #define GL_CheckErrors(...) GL_CheckErrs(__FILE__, __LINE__)
 void	GL_State( unsigned long stateVector );
@@ -2111,7 +2098,7 @@ struct shaderCommands_s
 	void *attribPointers[ATTR_INDEX_COUNT];
 	vao_t       *vao;
 	bool    useInternalVao;
-	bool    useCacheVao;
+	bool    drawsRanges;
 
 	stageVars_t	svars Q_ALIGN(16);
 
@@ -2282,15 +2269,32 @@ void            R_VaoList_f();
 
 void            RB_UpdateTessVao(unsigned int attribBits);
 
-void VaoCache_Commit();
-void VaoCache_DrawElements(int numIndexes, int firstIndex);
-void VaoCache_Init();
-void VaoCache_BindVao();
-void VaoCache_CheckAdd(bool *endSurface, bool *recycleVertexBuffer, bool *recycleIndexBuffer, int numVerts, int numIndexes);
-void VaoCache_RecycleVertexBuffer();
-void VaoCache_RecycleIndexBuffer();
-void VaoCache_InitQueue();
-void VaoCache_AddSurface(srfVert_t *verts, int numVerts, glIndex_t *indexes, int numIndexes);
+inline constexpr int MAX_BATCH_RANGES = 1024;		// most index ranges that one batch can draw
+
+void R_CreateWorldVaos( world_t *world );
+void RB_ClearRanges();
+bool RB_RangesFull();
+void RB_AddRange( int firstIndex, int numIndexes );
+void RB_DrawRanges();
+
+image_t *R_CreateImage2( const char *name, byte *pic, int width, int height, GLenum picFormat, int numMips, imgType_t type, imgFlags_t flags, int internalFormat, image_t *made = nullptr );
+image_t *R_NewImage( const char *name, imgType_t type, imgFlags_t flags );
+image_t *R_ImageFromPicture( const char *name, byte *pic, int width, int height, GLenum picFormat, int numMips, imgType_t type, imgFlags_t flags, image_t *made );
+bool R_LoadWholeImage( image_t *image );
+bool R_DecodePicture( const char *fileName, byte **pic, int *width, int *height );
+void R_SetImageDetail( image_t *image );
+image_t *R_DelayImage( const char *name, imgType_t type, imgFlags_t flags );
+void R_DelayImages( bool delay );
+void R_LoadPendingImages();
+void R_LoadShaderImages( const struct shader_s *shader );
+void R_ForgetPendingImages();
+bool R_FindPictureFile( const char *name, char *fileName, int size );
+uint32_t R_ImageSettingsKey( imgType_t type, imgFlags_t flags );
+image_t *R_LoadCachedImage( const char *name, imgType_t type, imgFlags_t flags, image_t *made );
+void R_SaveCachedImage( const image_t *image );
+
+byte *R_CompressPicture( const byte *pic, int width, int height, bool mipmap, GLenum format, int *numLevels );
+void R_ShutdownCompressor();
 
 /*
 ============================================================

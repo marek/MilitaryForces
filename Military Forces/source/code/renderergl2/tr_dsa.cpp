@@ -76,6 +76,13 @@ int GL_BindMultiTexture(GLenum texunit, GLenum target, GLuint texture)
 	return 1;
 }
 
+void GL_ReadCompressedLevel(GLuint texture, GLint level, void *out)
+{
+	// the active unit stays 0 with direct state access
+	GL_BindMultiTexture(glRefConfig.directStateAccess ? GL_TEXTURE0 : glDsaState.texunit, GL_TEXTURE_2D, texture);
+	qglGetCompressedTexImage(GL_TEXTURE_2D, level, out);
+}
+
 GLvoid APIENTRY GLDSA_BindMultiTextureEXT(GLenum texunit, GLenum target, GLuint texture)
 {
 	if (glDsaState.texunit != texunit)

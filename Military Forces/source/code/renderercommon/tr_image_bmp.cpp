@@ -69,7 +69,7 @@ void R_LoadBMP( const char *name, byte **pic, int *width, int *height )
 	//
 	// load the file
 	//
-	length = ri.FS_ReadFile( const_cast< char *>(name), &buffer.v);
+	length = R_ReadPicture( const_cast< char *>(name), &buffer.v);
 	if (!buffer.b || length < 0) {
 		return;
 	}
@@ -202,8 +202,8 @@ void R_LoadBMP( const char *name, byte **pic, int *width, int *height )
 				*pixbuf++ = 0xff;
 				break;
 			case 16:
-				shortPixel = * reinterpret_cast< unsigned short *>(pixbuf);
-				pixbuf += 2;
+				shortPixel = buf_p[0] | buf_p[1] << 8;
+				buf_p += 2;
 				*pixbuf++ = ( shortPixel & ( 31 << 10 ) ) >> 7;
 				*pixbuf++ = ( shortPixel & ( 31 << 5 ) ) >> 2;
 				*pixbuf++ = ( shortPixel & ( 31 ) ) << 3;
@@ -233,6 +233,6 @@ void R_LoadBMP( const char *name, byte **pic, int *width, int *height )
 		}
 	}
 
-	ri.FS_FreeFile( buffer.v );
+	R_FreePicture( buffer.v );
 
 }

@@ -39,33 +39,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 /*
 ========================================================================
 
-QVM files
-
-========================================================================
-*/
-
-inline constexpr int VM_MAGIC = 0x12721444;
-inline constexpr int VM_MAGIC_VER2 = 0x12721445;
-struct vmHeader_t {
-	int		vmMagic;
-
-	int		instructionCount;
-
-	int		codeOffset;
-	int		codeLength;
-
-	int		dataOffset;
-	int		dataLength;
-	int		litLength;			// ( dataLength - litLength ) should be byteswapped on load
-	int		bssLength;			// zero filled memory appended to datalength
-
-	//!!! below here is VM_MAGIC_VER2 !!!
-	int		jtrgLength;			// number of jump table targets
-};
-
-/*
-========================================================================
-
 .MD3 triangle model file format
 
 ========================================================================
@@ -75,7 +48,7 @@ struct vmHeader_t {
 #define MD3_VERSION			15
 
 // limits
-#define MD3_MAX_LODS		3
+#define MD3_MAX_LODS		4
 #define	MD3_MAX_TRIANGLES	8192	// per surface
 #define MD3_MAX_VERTS		4096	// per surface
 #define MD3_MAX_SHADERS		256		// per surface

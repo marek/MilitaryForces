@@ -24,11 +24,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "tr_dsa.h"
 
+#include <zlib.h>
+
 static byte			 s_intensitytable[256];
 static unsigned char s_gammatable[256];
 
-int		gl_filter_min = GL_LINEAR_MIPMAP_NEAREST;
-int		gl_filter_max = GL_LINEAR;
+inline constexpr int FILTER_MIPMAPPED = GL_LINEAR_MIPMAP_LINEAR;		// default filter for textures with mip levels
 
 #define FILE_HASH_SIZE		1024
 static	image_t*		hashTable[FILE_HASH_SIZE];
@@ -43,20 +44,6 @@ void R_GammaCorrect( byte *buffer, int bufSize ) {
 		buffer[i] = s_gammatable[buffer[i]];
 	}
 }
-
-struct textureMode_t {
-	char *name;
-	int	minimize, maximize;
-};
-
-textureMode_t modes[] = {
-	{"GL_NEAREST", GL_NEAREST, GL_NEAREST},
-	{"GL_LINEAR", GL_LINEAR, GL_LINEAR},
-	{"GL_NEAREST_MIPMAP_NEAREST", GL_NEAREST_MIPMAP_NEAREST, GL_NEAREST},
-	{"GL_LINEAR_MIPMAP_NEAREST", GL_LINEAR_MIPMAP_NEAREST, GL_LINEAR},
-	{"GL_NEAREST_MIPMAP_LINEAR", GL_NEAREST_MIPMAP_LINEAR, GL_NEAREST},
-	{"GL_LINEAR_MIPMAP_LINEAR", GL_LINEAR_MIPMAP_LINEAR, GL_LINEAR}
-};
 
 /*
 ================
@@ -79,47 +66,6 @@ static long generateHashValue( const char *fname ) {
 	}
 	hash &= (FILE_HASH_SIZE-1);
 	return hash;
-}
-
-/*
-===============
-GL_TextureMode
-===============
-*/
-void GL_TextureMode( const char *string ) {
-	int		i;
-	image_t	*glt;
-
-	for ( i=0 ; i< 6 ; i++ ) {
-		if ( !Q_stricmp( modes[i].name, string ) ) {
-			break;
-		}
-	}
-
-	// hack to prevent trilinear from being set on voodoo,
-	// because their driver freaks...
-	if ( i == 5 && glConfig.hardwareType == GLHW_3DFX_2D3D ) {
-		ri.Printf( PRINT_ALL, "Refusing to set trilinear on a voodoo.\n" );
-		i = 3;
-	}
-
-
-	if ( i == 6 ) {
-		ri.Printf (PRINT_ALL, "bad filter name\n");
-		return;
-	}
-
-	gl_filter_min = modes[i].minimize;
-	gl_filter_max = modes[i].maximize;
-
-	// change all the existing mipmap texture objects
-	for ( i = 0 ; i < tr.numImages ; i++ ) {
-		glt = tr.images[ i ];
-		if ( glt->flags & IMGFLAG_MIPMAP && !(glt->flags & IMGFLAG_CUBEMAP)) {
-			qglTextureParameterfEXT(glt->texnum, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
-			qglTextureParameterfEXT(glt->texnum, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
-		}
-	}
 }
 
 /*
@@ -148,7 +94,7 @@ R_ImageList_f
 */
 void R_ImageList_f( ) {
 	int i;
-	int estTotalSize = 0;
+	int64_t estTotalSize = 0;
 
 	ri.Printf(PRINT_ALL, "\n      -w-- -h-- -type-- -size- --name-------\n");
 
@@ -310,7 +256,7 @@ void R_ImageList_f( ) {
 	}
 
 	ri.Printf (PRINT_ALL, " ---------\n");
-	ri.Printf (PRINT_ALL, " approx %i bytes\n", estTotalSize);
+	ri.Printf (PRINT_ALL, " approx %i MB\n", static_cast<int>( estTotalSize >> 20 ));
 	ri.Printf (PRINT_ALL, " %i total images\n\n", tr.numImages );
 }
 
@@ -533,716 +479,6 @@ static void RGBAtoNormal(const byte *in, byte *out, int width, int height, bool 
 		}
 	}
 }
-
-#define COPYSAMPLE(a,b) *(unsigned int *)(a) = *(unsigned int *)(b)
-
-// based on Fast Curve Based Interpolation
-// from Fast Artifacts-Free Image Interpolation (http://www.andreagiachetti.it/icbi/)
-// assumes data has a 2 pixel thick border of clamped or wrapped data
-// expects data to be a grid with even (0, 0), (2, 0), (0, 2), (2, 2) etc pixels filled
-// only performs FCBI on specified component
-static void DoFCBI(byte *in, byte *out, int width, int height, int component)
-{
-	int x, y;
-	byte *outbyte, *inbyte;
-
-	// copy in to out
-	for (y = 2; y < height - 2; y += 2)
-	{
-		inbyte  = in  + (y * width + 2) * 4 + component;
-		outbyte = out + (y * width + 2) * 4 + component;
-
-		for (x = 2; x < width - 2; x += 2)
-		{
-			*outbyte = *inbyte;
-			outbyte += 8;
-			inbyte += 8;
-		}
-	}
-	
-	for (y = 3; y < height - 3; y += 2)
-	{
-		// diagonals
-		//
-		// NWp  - northwest interpolated pixel
-		// NEp  - northeast interpolated pixel
-		// NWd  - northwest first derivative
-		// NEd  - northeast first derivative
-		// NWdd - northwest second derivative
-		// NEdd - northeast second derivative
-		//
-		// Uses these samples:
-		//
-		//         0
-		//   - - a - b - -
-		//   - - - - - - -
-		//   c - d - e - f
-		// 0 - - - - - - -
-		//   g - h - i - j
-		//   - - - - - - -
-		//   - - k - l - -
-		//
-		// x+2 uses these samples:
-		//
-		//         0
-		//   - - - - a - b - -
-		//   - - - - - - - - -
-		//   - - c - d - e - f
-		// 0 - - - - - - - - -
-		//   - - g - h - i - j
-		//   - - - - - - - - -
-		//   - - - - k - l - -
-		//
-		// so we can reuse 8 of them on next iteration
-		//
-		// a=b, c=d, d=e, e=f, g=h, h=i, i=j, k=l
-		//
-		// only b, f, j, and l need to be sampled on next iteration
-
-		byte sa, sb, sc, sd, se, sf, sg, sh, si, sj, sk, sl;
-		byte *line1, *line2, *line3, *line4;
-
-		x = 3;
-
-		// optimization one
-		//                       SAMPLE2(sa, x-1, y-3);
-		//SAMPLE2(sc, x-3, y-1); SAMPLE2(sd, x-1, y-1); SAMPLE2(se, x+1, y-1);
-		//SAMPLE2(sg, x-3, y+1); SAMPLE2(sh, x-1, y+1); SAMPLE2(si, x+1, y+1);
-		//                       SAMPLE2(sk, x-1, y+3);
-
-		// optimization two
-		line1 = in + ((y - 3) * width + (x - 1)) * 4 + component;
-		line2 = in + ((y - 1) * width + (x - 3)) * 4 + component;
-		line3 = in + ((y + 1) * width + (x - 3)) * 4 + component;
-		line4 = in + ((y + 3) * width + (x - 1)) * 4 + component;
-
-		//                                   COPYSAMPLE(sa, line1); line1 += 8;
-		//COPYSAMPLE(sc, line2); line2 += 8; COPYSAMPLE(sd, line2); line2 += 8; COPYSAMPLE(se, line2); line2 += 8;
-		//COPYSAMPLE(sg, line3); line3 += 8; COPYSAMPLE(sh, line3); line3 += 8; COPYSAMPLE(si, line3); line3 += 8;
-		//                                   COPYSAMPLE(sk, line4); line4 += 8;
-
-		                         sa = *line1; line1 += 8;
-		sc = *line2; line2 += 8; sd = *line2; line2 += 8; se = *line2; line2 += 8;
-		sg = *line3; line3 += 8; sh = *line3; line3 += 8; si = *line3; line3 += 8;
-		                         sk = *line4; line4 += 8;
-
-		outbyte = out + (y * width + x) * 4 + component;
-
-		for ( ; x < width - 3; x += 2)
-		{
-			int NWd, NEd, NWp, NEp;
-
-			// original
-			//                       SAMPLE2(sa, x-1, y-3); SAMPLE2(sb, x+1, y-3);
-			//SAMPLE2(sc, x-3, y-1); SAMPLE2(sd, x-1, y-1); SAMPLE2(se, x+1, y-1); SAMPLE2(sf, x+3, y-1);
-			//SAMPLE2(sg, x-3, y+1); SAMPLE2(sh, x-1, y+1); SAMPLE2(si, x+1, y+1); SAMPLE2(sj, x+3, y+1);
-			//                       SAMPLE2(sk, x-1, y+3); SAMPLE2(sl, x+1, y+3);
-
-			// optimization one
-			//SAMPLE2(sb, x+1, y-3);
-			//SAMPLE2(sf, x+3, y-1);
-			//SAMPLE2(sj, x+3, y+1);
-			//SAMPLE2(sl, x+1, y+3);
-
-			// optimization two
-			//COPYSAMPLE(sb, line1); line1 += 8;
-			//COPYSAMPLE(sf, line2); line2 += 8;
-			//COPYSAMPLE(sj, line3); line3 += 8;
-			//COPYSAMPLE(sl, line4); line4 += 8;
-
-			sb = *line1; line1 += 8;
-			sf = *line2; line2 += 8;
-			sj = *line3; line3 += 8;
-			sl = *line4; line4 += 8;
-
-			NWp = sd + si;
-			NEp = se + sh;
-			NWd = abs(sd - si);
-			NEd = abs(se - sh);
-
-			if (NWd > 100 || NEd > 100 || abs(NWp-NEp) > 200)
-			{
-				if (NWd < NEd)
-					*outbyte = NWp >> 1;
-				else
-					*outbyte = NEp >> 1;
-			}
-			else
-			{
-				int NWdd, NEdd;
-
-				//NEdd = abs(sg + sd + sb - 3 * (se + sh) + sk + si + sf);
-				//NWdd = abs(sa + se + sj - 3 * (sd + si) + sc + sh + sl);
-				NEdd = abs(sg + sb - 3 * NEp + sk + sf + NWp);
-				NWdd = abs(sa + sj - 3 * NWp + sc + sl + NEp);
-
-				if (NWdd > NEdd)
-					*outbyte = NWp >> 1;
-				else
-					*outbyte = NEp >> 1;
-			}
-
-			outbyte += 8;
-
-			//                    COPYSAMPLE(sa, sb);
-			//COPYSAMPLE(sc, sd); COPYSAMPLE(sd, se); COPYSAMPLE(se, sf);
-			//COPYSAMPLE(sg, sh); COPYSAMPLE(sh, si); COPYSAMPLE(si, sj);
-			//                    COPYSAMPLE(sk, sl);
-
-			         sa = sb;
-			sc = sd; sd = se; se = sf;
-			sg = sh; sh = si; si = sj;
-			         sk = sl;
-		}
-	}
-
-	// hack: copy out to in again
-	for (y = 3; y < height - 3; y += 2)
-	{
-		inbyte = out + (y * width + 3) * 4 + component;
-		outbyte = in + (y * width + 3) * 4 + component;
-
-		for (x = 3; x < width - 3; x += 2)
-		{
-			*outbyte = *inbyte;
-			outbyte += 8;
-			inbyte += 8;
-		}
-	}
-	
-	for (y = 2; y < height - 3; y++)
-	{
-		// horizontal & vertical
-		//
-		// hp  - horizontally interpolated pixel
-		// vp  - vertically interpolated pixel
-		// hd  - horizontal first derivative
-		// vd  - vertical first derivative
-		// hdd - horizontal second derivative
-		// vdd - vertical second derivative
-		// Uses these samples:
-		//
-		//       0
-		//   - a - b -
-		//   c - d - e
-		// 0 - f - g -
-		//   h - i - j
-		//   - k - l -
-		//
-		// x+2 uses these samples:
-		//
-		//       0
-		//   - - - a - b -
-		//   - - c - d - e
-		// 0 - - - f - g -
-		//   - - h - i - j
-		//   - - - k - l -
-		//
-		// so we can reuse 7 of them on next iteration
-		//
-		// a=b, c=d, d=e, f=g, h=i, i=j, k=l
-		//
-		// only b, e, g, j, and l need to be sampled on next iteration
-
-		byte sa, sb, sc, sd, se, sf, sg, sh, si, sj, sk, sl;
-		byte *line1, *line2, *line3, *line4, *line5;
-
-		//x = (y + 1) % 2;
-		x = (y + 1) % 2 + 2;
-		
-		// optimization one
-		//            SAMPLE2(sa, x-1, y-2);
-		//SAMPLE2(sc, x-2, y-1); SAMPLE2(sd, x,   y-1);
-		//            SAMPLE2(sf, x-1, y  );
-		//SAMPLE2(sh, x-2, y+1); SAMPLE2(si, x,   y+1);
-		//            SAMPLE2(sk, x-1, y+2);
-
-		line1 = in + ((y - 2) * width + (x - 1)) * 4 + component;
-		line2 = in + ((y - 1) * width + (x - 2)) * 4 + component;
-		line3 = in + ((y    ) * width + (x - 1)) * 4 + component;
-		line4 = in + ((y + 1) * width + (x - 2)) * 4 + component;
-		line5 = in + ((y + 2) * width + (x - 1)) * 4 + component;
-
-		//                 COPYSAMPLE(sa, line1); line1 += 8;
-		//COPYSAMPLE(sc, line2); line2 += 8; COPYSAMPLE(sd, line2); line2 += 8;
-		//                 COPYSAMPLE(sf, line3); line3 += 8;
-		//COPYSAMPLE(sh, line4); line4 += 8; COPYSAMPLE(si, line4); line4 += 8;
-        //                 COPYSAMPLE(sk, line5); line5 += 8;
-
-		             sa = *line1; line1 += 8;
-		sc = *line2; line2 += 8; sd = *line2; line2 += 8;
-		             sf = *line3; line3 += 8;
-		sh = *line4; line4 += 8; si = *line4; line4 += 8;
-		             sk = *line5; line5 += 8;
-
-		outbyte = out + (y * width + x) * 4 + component;
-
-		for ( ; x < width - 3; x+=2)
-		{
-			int hd, vd, hp, vp;
-
-			//            SAMPLE2(sa, x-1, y-2); SAMPLE2(sb, x+1, y-2);
-			//SAMPLE2(sc, x-2, y-1); SAMPLE2(sd, x,   y-1); SAMPLE2(se, x+2, y-1);
-			//            SAMPLE2(sf, x-1, y  ); SAMPLE2(sg, x+1, y  );
-			//SAMPLE2(sh, x-2, y+1); SAMPLE2(si, x,   y+1); SAMPLE2(sj, x+2, y+1);
-			//            SAMPLE2(sk, x-1, y+2); SAMPLE2(sl, x+1, y+2);
-
-			// optimization one
-			//SAMPLE2(sb, x+1, y-2);
-			//SAMPLE2(se, x+2, y-1);
-			//SAMPLE2(sg, x+1, y  );
-			//SAMPLE2(sj, x+2, y+1);
-			//SAMPLE2(sl, x+1, y+2);
-
-			//COPYSAMPLE(sb, line1); line1 += 8;
-			//COPYSAMPLE(se, line2); line2 += 8;
-			//COPYSAMPLE(sg, line3); line3 += 8;
-			//COPYSAMPLE(sj, line4); line4 += 8;
-			//COPYSAMPLE(sl, line5); line5 += 8;
-
-			sb = *line1; line1 += 8;
-			se = *line2; line2 += 8;
-			sg = *line3; line3 += 8;
-			sj = *line4; line4 += 8;
-			sl = *line5; line5 += 8;
-
-			hp = sf + sg; 
-			vp = sd + si;
-			hd = abs(sf - sg);
-			vd = abs(sd - si);
-
-			if (hd > 100 || vd > 100 || abs(hp-vp) > 200)
-			{
-				if (hd < vd)
-					*outbyte = hp >> 1;
-				else
-					*outbyte = vp >> 1;
-			}
-			else
-			{
-				int hdd, vdd;
-
-				//hdd = abs(sc[i] + sd[i] + se[i] - 3 * (sf[i] + sg[i]) + sh[i] + si[i] + sj[i]);
-				//vdd = abs(sa[i] + sf[i] + sk[i] - 3 * (sd[i] + si[i]) + sb[i] + sg[i] + sl[i]);
-
-				hdd = abs(sc + se - 3 * hp + sh + sj + vp);
-				vdd = abs(sa + sk - 3 * vp + sb + sl + hp);
-
-				if (hdd > vdd)
-					*outbyte = hp >> 1;
-				else 
-					*outbyte = vp >> 1;
-			}
-
-			outbyte += 8;
-
-			//          COPYSAMPLE(sa, sb);
-			//COPYSAMPLE(sc, sd); COPYSAMPLE(sd, se);
-			//          COPYSAMPLE(sf, sg);
-			//COPYSAMPLE(sh, si); COPYSAMPLE(si, sj);
-			//          COPYSAMPLE(sk, sl);
-			    sa = sb;
-			sc = sd; sd = se;
-			    sf = sg;
-			sh = si; si = sj;
-			    sk = sl;
-		}
-	}
-}
-
-// Similar to FCBI, but throws out the second order derivatives for speed
-static void DoFCBIQuick(byte *in, byte *out, int width, int height, int component)
-{
-	int x, y;
-	byte *outbyte, *inbyte;
-
-	// copy in to out
-	for (y = 2; y < height - 2; y += 2)
-	{
-		inbyte  = in  + (y * width + 2) * 4 + component;
-		outbyte = out + (y * width + 2) * 4 + component;
-
-		for (x = 2; x < width - 2; x += 2)
-		{
-			*outbyte = *inbyte;
-			outbyte += 8;
-			inbyte += 8;
-		}
-	}
-
-	for (y = 3; y < height - 4; y += 2)
-	{
-		byte sd, se, sh, si;
-		byte *line2, *line3;
-
-		x = 3;
-
-		line2 = in + ((y - 1) * width + (x - 1)) * 4 + component;
-		line3 = in + ((y + 1) * width + (x - 1)) * 4 + component;
-
-		sd = *line2; line2 += 8;
-		sh = *line3; line3 += 8;
-
-		outbyte = out + (y * width + x) * 4 + component;
-
-		for ( ; x < width - 4; x += 2)
-		{
-			int NWd, NEd, NWp, NEp;
-
-			se = *line2; line2 += 8;
-			si = *line3; line3 += 8;
-
-			NWp = sd + si;
-			NEp = se + sh;
-			NWd = abs(sd - si);
-			NEd = abs(se - sh);
-
-			if (NWd < NEd)
-				*outbyte = NWp >> 1;
-			else
-				*outbyte = NEp >> 1;
-
-			outbyte += 8;
-
-			sd = se;
-			sh = si;
-		}
-	}
-
-	// hack: copy out to in again
-	for (y = 3; y < height - 3; y += 2)
-	{
-		inbyte  = out + (y * width + 3) * 4 + component;
-		outbyte = in  + (y * width + 3) * 4 + component;
-
-		for (x = 3; x < width - 3; x += 2)
-		{
-			*outbyte = *inbyte;
-			outbyte += 8;
-			inbyte += 8;
-		}
-	}
-	
-	for (y = 2; y < height - 3; y++)
-	{
-		byte sd, sf, sg, si;
-		byte *line2, *line3, *line4;
-
-		x = (y + 1) % 2 + 2;
-
-		line2 = in + ((y - 1) * width + (x    )) * 4 + component;
-		line3 = in + ((y    ) * width + (x - 1)) * 4 + component;
-		line4 = in + ((y + 1) * width + (x    )) * 4 + component;
-
-		outbyte = out + (y * width + x) * 4 + component;
-
-		sf = *line3; line3 += 8;
-
-		for ( ; x < width - 3; x+=2)
-		{
-			int hd, vd, hp, vp;
-
-			sd = *line2; line2 += 8;
-			sg = *line3; line3 += 8;
-			si = *line4; line4 += 8;
-			
-			hp = sf + sg; 
-			vp = sd + si;
-			hd = abs(sf - sg);
-			vd = abs(sd - si);
-
-			if (hd < vd)
-				*outbyte = hp >> 1;
-			else
-				*outbyte = vp >> 1;
-
-			outbyte += 8;
-
-			sf = sg;
-		}
-	}
-}
-
-// Similar to DoFCBIQuick, but just takes the average instead of checking derivatives
-// as well, this operates on all four components
-static void DoLinear(byte *in, byte *out, int width, int height)
-{
-	int x, y, i;
-	byte *outbyte, *inbyte;
-
-	// copy in to out
-	for (y = 2; y < height - 2; y += 2)
-	{
-		x = 2;
-
-		inbyte  = in  + (y * width + x) * 4;
-		outbyte = out + (y * width + x) * 4;
-
-		for ( ; x < width - 2; x += 2)
-		{
-			COPYSAMPLE(outbyte, inbyte);
-			outbyte += 8;
-			inbyte += 8;
-		}
-	}
-
-	for (y = 1; y < height - 1; y += 2)
-	{
-		byte sd[4] = {0}, se[4] = {0}, sh[4] = {0}, si[4] = {0};
-		byte *line2, *line3;
-
-		x = 1;
-
-		line2 = in + ((y - 1) * width + (x - 1)) * 4;
-		line3 = in + ((y + 1) * width + (x - 1)) * 4;
-
-		COPYSAMPLE(sd, line2); line2 += 8;
-		COPYSAMPLE(sh, line3); line3 += 8;
-
-		outbyte = out + (y * width + x) * 4;
-
-		for ( ; x < width - 1; x += 2)
-		{
-			COPYSAMPLE(se, line2); line2 += 8;
-			COPYSAMPLE(si, line3); line3 += 8;
-
-			for (i = 0; i < 4; i++)
-			{	
-				*outbyte++ = (sd[i] + si[i] + se[i] + sh[i]) >> 2;
-			}
-
-			outbyte += 4;
-
-			COPYSAMPLE(sd, se);
-			COPYSAMPLE(sh, si);
-		}
-	}
-
-	// hack: copy out to in again
-	for (y = 1; y < height - 1; y += 2)
-	{
-		x = 1;
-
-		inbyte  = out + (y * width + x) * 4;
-		outbyte = in  + (y * width + x) * 4;
-
-		for ( ; x < width - 1; x += 2)
-		{
-			COPYSAMPLE(outbyte, inbyte);
-			outbyte += 8;
-			inbyte += 8;
-		}
-	}
-	
-	for (y = 1; y < height - 1; y++)
-	{
-		byte sd[4], sf[4], sg[4], si[4];
-		byte *line2, *line3, *line4;
-
-		x = y % 2 + 1;
-
-		line2 = in + ((y - 1) * width + (x    )) * 4;
-		line3 = in + ((y    ) * width + (x - 1)) * 4;
-		line4 = in + ((y + 1) * width + (x    )) * 4;
-
-		COPYSAMPLE(sf, line3); line3 += 8;
-
-		outbyte = out + (y * width + x) * 4;
-
-		for ( ; x < width - 1; x += 2)
-		{
-			COPYSAMPLE(sd, line2); line2 += 8;
-			COPYSAMPLE(sg, line3); line3 += 8;
-			COPYSAMPLE(si, line4); line4 += 8;
-
-			for (i = 0; i < 4; i++)
-			{
-				*outbyte++ = (sf[i] + sg[i] + sd[i] + si[i]) >> 2;
-			}
-
-			outbyte += 4;
-
-			COPYSAMPLE(sf, sg);
-		}
-	}
-}
-
-
-static void ExpandHalfTextureToGrid( byte *data, int width, int height)
-{
-	int x, y;
-
-	for (y = height / 2; y > 0; y--)
-	{
-		byte *outbyte = data + ((y * 2 - 1) * (width)     - 2) * 4;
-		byte *inbyte  = data + (y           * (width / 2) - 1) * 4;
-
-		for (x = width / 2; x > 0; x--)
-		{
-			COPYSAMPLE(outbyte, inbyte);
-
-			outbyte -= 8;
-			inbyte -= 4;
-		}
-	}
-}
-
-static void FillInNormalizedZ(const byte *in, byte *out, int width, int height)
-{
-	int x, y;
-
-	for (y = 0; y < height; y++)
-	{
-		const byte *inbyte  = in  + y * width * 4;
-		byte       *outbyte = out + y * width * 4;
-
-		for (x = 0; x < width; x++)
-		{
-			byte nx, ny, nz, h;
-			float fnx, fny, fll, fnz;
-
-			nx = *inbyte++;
-			ny = *inbyte++;
-			inbyte++;
-			h  = *inbyte++;
-
-			fnx = OffsetByteToFloat(nx);
-			fny = OffsetByteToFloat(ny);
-			fll = 1.0f - fnx * fnx - fny * fny;
-			if (fll >= 0.0f)
-				fnz = sqrt(fll);
-			else
-				fnz = 0.0f;
-
-			nz = FloatToOffsetByte(fnz);
-
-			*outbyte++ = nx;
-			*outbyte++ = ny;
-			*outbyte++ = nz;
-			*outbyte++ = h;
-		}
-	}
-}
-
-
-// size must be even
-constexpr int WORKBLOCK_SIZE = 128;
-constexpr int WORKBLOCK_BORDER = 4;
-#define WORKBLOCK_REALSIZE (WORKBLOCK_SIZE + WORKBLOCK_BORDER * 2)
-
-// assumes that data has already been expanded into a 2x2 grid
-static void FCBIByBlock(byte *data, int width, int height, bool clampToEdge, bool normalized)
-{
-	byte workdata[WORKBLOCK_REALSIZE * WORKBLOCK_REALSIZE * 4];
-	byte outdata[WORKBLOCK_REALSIZE * WORKBLOCK_REALSIZE * 4];
-	byte *inbyte, *outbyte;
-	int x, y;
-	int srcx, srcy;
-
-	ExpandHalfTextureToGrid(data, width, height);
-
-	for (y = 0; y < height; y += WORKBLOCK_SIZE)
-	{
-		for (x = 0; x < width; x += WORKBLOCK_SIZE)
-		{
-			int x2, y2;
-			int workwidth, workheight, fullworkwidth, fullworkheight;
-
-			workwidth =  std::min(WORKBLOCK_SIZE, width  - x);
-			workheight = std::min(WORKBLOCK_SIZE, height - y);
-
-			fullworkwidth =  workwidth  + WORKBLOCK_BORDER * 2;
-			fullworkheight = workheight + WORKBLOCK_BORDER * 2;
-
-			//memset(workdata, 0, WORKBLOCK_REALSIZE * WORKBLOCK_REALSIZE * 4);
-
-			// fill in work block
-			for (y2 = 0; y2 < fullworkheight; y2 += 2)
-			{
-				srcy = y + y2 - WORKBLOCK_BORDER;
-
-				if (clampToEdge)
-				{
-					srcy = CLAMP(srcy, 0, height - 2);
-				}
-				else
-				{
-					srcy = (srcy + height) % height;
-				}
-
-				outbyte = workdata + y2   * fullworkwidth * 4;
-				inbyte  = data     + srcy * width         * 4;		
-
-				for (x2 = 0; x2 < fullworkwidth; x2 += 2)
-				{
-					srcx = x + x2 - WORKBLOCK_BORDER;
-
-					if (clampToEdge)
-					{
-						srcx = CLAMP(srcx, 0, width - 2);
-					}
-					else
-					{
-						srcx = (srcx + width) % width;
-					}
-
-					COPYSAMPLE(outbyte, inbyte + srcx * 4);
-					outbyte += 8;
-				}
-			}
-
-			// submit work block
-			DoLinear(workdata, outdata, fullworkwidth, fullworkheight);
-
-			if (!normalized)
-			{
-				switch (r_imageUpsampleType->asInt())
-				{
-					case 0:
-						break;
-					case 1:
-						DoFCBIQuick(workdata, outdata, fullworkwidth, fullworkheight, 0);
-						break;
-					case 2:
-					default:
-						DoFCBI(workdata, outdata, fullworkwidth, fullworkheight, 0);
-						break;
-				}
-			}
-			else
-			{
-				switch (r_imageUpsampleType->asInt())
-				{
-					case 0:
-						break;
-					case 1:
-						DoFCBIQuick(workdata, outdata, fullworkwidth, fullworkheight, 0);
-						DoFCBIQuick(workdata, outdata, fullworkwidth, fullworkheight, 1);
-						break;
-					case 2:
-					default:
-						DoFCBI(workdata, outdata, fullworkwidth, fullworkheight, 0);
-						DoFCBI(workdata, outdata, fullworkwidth, fullworkheight, 1);
-						break;
-				}
-			}
-
-			// copy back work block
-			for (y2 = 0; y2 < workheight; y2++)
-			{
-				inbyte = outdata + ((y2 + WORKBLOCK_BORDER) * fullworkwidth + WORKBLOCK_BORDER) * 4;
-				outbyte = data +   ((y + y2)                * width         + x)                * 4;
-				for (x2 = 0; x2 < workwidth; x2++)
-				{
-					COPYSAMPLE(outbyte, inbyte);
-					outbyte += 4;
-					inbyte += 4;
-				}
-			}
-		}
-	}
-}
-#undef COPYSAMPLE
 
 /*
 ================
@@ -1570,6 +806,18 @@ static void RawImage_SwizzleRA( byte *data, int width, int height )
 }
 
 
+static int R_LevelsLeftOut( int width, int height )
+{
+	int left = r_picmip->asInt();
+
+	if ( glRefConfig.pictureSideMost )
+	{
+		while ( ( std::max( width, height ) >> left ) > glRefConfig.pictureSideMost )
+			left++;
+	}
+	return left;
+}
+
 /*
 ===============
 RawImage_ScaleToPower2
@@ -1601,64 +849,7 @@ static bool RawImage_ScaleToPower2( byte **data, int *inout_width, int *inout_he
 		scaled_height = NextPowerOfTwo(height);
 	}
 
-	if ( r_roundImagesDown->asInt() && scaled_width > width )
-		scaled_width >>= 1;
-	if ( r_roundImagesDown->asInt() && scaled_height > height )
-		scaled_height >>= 1;
-
-	if ( picmip && data && resampledBuffer && r_imageUpsample->asInt() && 
-	     scaled_width < r_imageUpsampleMaxSize->asInt() && scaled_height < r_imageUpsampleMaxSize->asInt())
-	{
-		int finalwidth, finalheight;
-		//int startTime, endTime;
-
-		//startTime = ri.Milliseconds();
-
-		finalwidth = scaled_width << r_imageUpsample->asInt();
-		finalheight = scaled_height << r_imageUpsample->asInt();
-
-		while ( finalwidth > r_imageUpsampleMaxSize->asInt()
-			|| finalheight > r_imageUpsampleMaxSize->asInt() ) {
-			finalwidth >>= 1;
-			finalheight >>= 1;
-		}
-
-		while ( finalwidth > glConfig.maxTextureSize
-			|| finalheight > glConfig.maxTextureSize ) {
-			finalwidth >>= 1;
-			finalheight >>= 1;
-		}
-
-		*resampledBuffer = static_cast<byte *>(ri.hunkAllocateTempMemory( finalwidth * finalheight * 4 ));
-
-		if (scaled_width != width || scaled_height != height)
-			ResampleTexture (*data, width, height, *resampledBuffer, scaled_width, scaled_height);
-		else
-			Com_Memcpy(*resampledBuffer, *data, width * height * 4);
-
-		if (type == IMGTYPE_COLORALPHA)
-			RGBAtoYCoCgA(*resampledBuffer, *resampledBuffer, scaled_width, scaled_height);
-
-		while (scaled_width < finalwidth || scaled_height < finalheight)
-		{
-			scaled_width <<= 1;
-			scaled_height <<= 1;
-
-			FCBIByBlock(*resampledBuffer, scaled_width, scaled_height, clampToEdge, (type == IMGTYPE_NORMAL || type == IMGTYPE_NORMALHEIGHT));
-		}
-
-		if (type == IMGTYPE_COLORALPHA)
-			YCoCgAtoRGBA(*resampledBuffer, *resampledBuffer, scaled_width, scaled_height);
-		else if (type == IMGTYPE_NORMAL || type == IMGTYPE_NORMALHEIGHT)
-			FillInNormalizedZ(*resampledBuffer, *resampledBuffer, scaled_width, scaled_height);
-
-		//endTime = ri.Milliseconds();
-
-		//ri.Printf(PRINT_ALL, "upsampled %dx%d to %dx%d in %dms\n", width, height, scaled_width, scaled_height, endTime - startTime);
-
-		*data = *resampledBuffer;
-	}
-	else if ( scaled_width != width || scaled_height != height )
+	if ( scaled_width != width || scaled_height != height )
 	{
 		if (data && resampledBuffer)
 		{
@@ -1675,8 +866,9 @@ static bool RawImage_ScaleToPower2( byte **data, int *inout_width, int *inout_he
 	// perform optional picmip operation
 	//
 	if ( picmip ) {
-		scaled_width >>= r_picmip->asInt();
-		scaled_height >>= r_picmip->asInt();
+		const int left = R_LevelsLeftOut( scaled_width, scaled_height );
+		scaled_width >>= left;
+		scaled_height >>= left;
 	}
 
 	//
@@ -1762,17 +954,9 @@ static GLenum RawImage_GetFormat(const byte *data, int numPixels, GLenum picForm
 			{
 				internalFormat = GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
 			}
-			else if ( r_texturebits->asInt() == 16 )
-			{
-				internalFormat = GL_RGBA4;
-			}
-			else if ( r_texturebits->asInt() == 32 )
-			{
-				internalFormat = GL_RGBA8;
-			}
 			else
 			{
-				internalFormat = GL_RGBA;
+				internalFormat = GL_RGBA8;
 			}
 		}
 		else
@@ -1789,17 +973,9 @@ static GLenum RawImage_GetFormat(const byte *data, int numPixels, GLenum picForm
 			{
 				internalFormat = GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
 			}
-			else if (r_texturebits->asInt() == 16)
-			{
-				internalFormat = GL_RGB5;
-			}
-			else if (r_texturebits->asInt() == 32)
-			{
-				internalFormat = GL_RGB8;
-			}
 			else
 			{
-				internalFormat = GL_RGB;
+				internalFormat = GL_RGB8;
 			}
 		}
 	}
@@ -1831,17 +1007,9 @@ static GLenum RawImage_GetFormat(const byte *data, int numPixels, GLenum picForm
 			{
 					internalFormat = GL_RGB4_S3TC;
 			}
-			else if ( r_texturebits->asInt() == 16 )
-			{
-					internalFormat = GL_RGB5;
-			}
-			else if ( r_texturebits->asInt() == 32 )
-			{
-					internalFormat = GL_RGB8;
-			}
 			else
 			{
-					internalFormat = GL_RGB;
+					internalFormat = GL_RGB8;
 			}
 		}
 		else if ( samples == 4 )
@@ -1854,17 +1022,9 @@ static GLenum RawImage_GetFormat(const byte *data, int numPixels, GLenum picForm
 			{
 					internalFormat = GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
 			}
-			else if ( r_texturebits->asInt() == 16 )
-			{
-					internalFormat = GL_RGBA4;
-			}
-			else if ( r_texturebits->asInt() == 32 )
-			{
-					internalFormat = GL_RGBA8;
-			}
 			else
 			{
-					internalFormat = GL_RGBA;
+					internalFormat = GL_RGBA8;
 			}
 		}
 	}
@@ -1963,49 +1123,6 @@ static void RawImage_UploadToRgtc2Texture(GLuint texture, int miplevel, int x, i
 	ri.hunkFreeTempMemory(compressedData);
 }
 
-static int CalculateMipSize(int width, int height, GLenum picFormat)
-{
-	int numBlocks = ((width + 3) / 4) * ((height + 3) / 4);
-	int numPixels = width * height;
-
-	switch (picFormat)
-	{
-		case GL_COMPRESSED_RGB_S3TC_DXT1_EXT:
-		case GL_COMPRESSED_SRGB_S3TC_DXT1_EXT:
-		case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT:
-		case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT:
-		case GL_COMPRESSED_RED_RGTC1:
-		case GL_COMPRESSED_SIGNED_RED_RGTC1:
-			return numBlocks * 8;
-
-		case GL_COMPRESSED_RGBA_S3TC_DXT3_EXT:
-		case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT:
-		case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT:
-		case GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT:
-		case GL_COMPRESSED_RG_RGTC2:
-		case GL_COMPRESSED_SIGNED_RG_RGTC2:
-		case GL_COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT_ARB:
-		case GL_COMPRESSED_RGB_BPTC_SIGNED_FLOAT_ARB:
-		case GL_COMPRESSED_RGBA_BPTC_UNORM_ARB:
-		case GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM_ARB:
-			return numBlocks * 16;
-
-		case GL_RGBA8:
-		case GL_SRGB8_ALPHA8_EXT:
-			return numPixels * 4;
-
-		case GL_RGBA16:
-			return numPixels * 8;
-
-		default:
-			ri.Printf(PRINT_ALL, "Unsupported texture format %08x\n", picFormat);
-			return 0;
-	}
-
-	return 0;
-}
-
-
 static GLenum PixelDataFormatFromInternalFormat(GLenum internalFormat)
 {
 	switch (internalFormat)
@@ -2040,7 +1157,7 @@ static void RawImage_UploadTexture(GLuint texture, byte *data, int x, int y, int
 	do
 	{
 		lastMip = (width == 1 && height == 1) || !mipmap;
-		size = CalculateMipSize(width, height, picFormat);
+		size = R_MipSize(width, height, picFormat);
 
 		if (!rgba)
 		{
@@ -2121,14 +1238,26 @@ static void Upload32(byte *data, int x, int y, int width, int height, GLenum pic
 
 		if (type == IMGTYPE_COLORALPHA)
 		{
-
-			// This corresponds to what the OpenGL1 renderer does.
 			if (!(flags & IMGFLAG_NOLIGHTSCALE) && (scaled || mipmap))
 				R_LightScaleTexture(data, width, height, !mipmap);
 		}
 
 		if (glRefConfig.swizzleNormalmap && (type == IMGTYPE_NORMAL || type == IMGTYPE_NORMALHEIGHT))
 			RawImage_SwizzleRA(data, width, height);
+
+		if ((internalFormat == GL_COMPRESSED_RGBA_BPTC_UNORM_ARB || internalFormat == GL_COMPRESSED_RG_RGTC2) && width == image->uploadWidth && height == image->uploadHeight && !r_colorMipLevels->asInt())
+		{
+			int numLevels;
+			byte *blocks = R_CompressPicture(data, width, height, mipmap, internalFormat, &numLevels);
+
+			if (blocks)
+			{
+				RawImage_UploadTexture(image->texnum, blocks, x, y, width, height, GL_TEXTURE_2D, internalFormat, dataFormat, dataType, numLevels, internalFormat, type, flags, false);
+				ri.Free(blocks);
+				GL_CheckErrors();
+				return;
+			}
+		}
 	}
 
 	if (cubemap)
@@ -2139,7 +1268,7 @@ static void Upload32(byte *data, int x, int y, int width, int height, GLenum pic
 			RawImage_UploadTexture(image->texnum, data, x, y, width, height, GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, picFormat, dataFormat, dataType, numMips, internalFormat, type, flags, false);
 			for (c = numMips; c; c--)
 			{
-				data += CalculateMipSize(w2, h2, picFormat);
+				data += R_MipSize(w2, h2, picFormat);
 				w2 = std::max(1, w2 >> 1);
 				h2 = std::max(1, h2 >> 1);
 			}
@@ -2154,6 +1283,35 @@ static void Upload32(byte *data, int x, int y, int width, int height, GLenum pic
 }
 
 
+static bool R_IsCompressed( GLenum picFormat )
+{
+	return picFormat != GL_RGBA8 && picFormat != GL_SRGB8_ALPHA8_EXT && picFormat != GL_RGBA16;
+}
+
+image_t *R_NewImage( const char *name, imgType_t type, imgFlags_t flags )
+{
+	if (strlen(name) >= MAX_QPATH ) {
+		ri.Error (ERR_DROP, "R_CreateImage: \"%s\" is too long", name);
+	}
+	if ( tr.numImages == MAX_DRAWIMAGES ) {
+		ri.Error( ERR_DROP, "R_CreateImage: MAX_DRAWIMAGES hit");
+	}
+
+	image_t *image = tr.images[tr.numImages] = static_cast<image_t *>(ri.hunkAlloc( sizeof( image_t ), h_low ));
+	qglGenTextures(1, &image->texnum);
+	tr.numImages++;
+
+	image->type = type;
+	image->flags = flags;
+	strcpy (image->imgName, name);
+
+	const long hash = generateHashValue(name);
+	image->next = hashTable[hash];
+	hashTable[hash] = image;
+	return image;
+}
+
+
 /*
 ================
 R_CreateImage2
@@ -2161,11 +1319,10 @@ R_CreateImage2
 This is the only way any image_t are created
 ================
 */
-image_t *R_CreateImage2( const char *name, byte *pic, int width, int height, GLenum picFormat, int numMips, imgType_t type, imgFlags_t flags, int internalFormat ) {
+image_t *R_CreateImage2( const char *name, byte *pic, int width, int height, GLenum picFormat, int numMips, imgType_t type, imgFlags_t flags, int internalFormat, image_t *made ) {
 	byte       *resampledBuffer = nullptr;
 	image_t    *image;
 	bool    isLightmap = false, scaled = false;
-	long        hash;
 	int         glWrapClampMode, mipWidth, mipHeight, miplevel;
 	bool    rgba8 = picFormat == GL_RGBA8 || picFormat == GL_SRGB8_ALPHA8_EXT;
 	bool    mipmap = !!(flags & IMGFLAG_MIPMAP);
@@ -2175,25 +1332,12 @@ image_t *R_CreateImage2( const char *name, byte *pic, int width, int height, GLe
 	GLenum textureTarget = cubemap ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D;
 	GLenum dataFormat, dataType;
 
-	if (strlen(name) >= MAX_QPATH ) {
-		ri.Error (ERR_DROP, "R_CreateImage: \"%s\" is too long", name);
-	}
 	if ( !strncmp( name, "*lightmap", 9 ) ) {
 		isLightmap = true;
 	}
 
-	if ( tr.numImages == MAX_DRAWIMAGES ) {
-		ri.Error( ERR_DROP, "R_CreateImage: MAX_DRAWIMAGES hit");
-	}
-
-	image = tr.images[tr.numImages] = static_cast<image_t *>(ri.hunkAlloc( sizeof( image_t ), h_low ));
-	qglGenTextures(1, &image->texnum);
-	tr.numImages++;
-
-	image->type = type;
+	image = made ? made : R_NewImage( name, type, flags );
 	image->flags = flags;
-
-	strcpy (image->imgName, name);
 
 	image->width = width;
 	image->height = height;
@@ -2203,7 +1347,11 @@ image_t *R_CreateImage2( const char *name, byte *pic, int width, int height, GLe
 		glWrapClampMode = GL_REPEAT;
 
 	if (!internalFormat)
-		internalFormat = RawImage_GetFormat(pic, width * height, picFormat, isLightmap, image->type, image->flags);
+	{
+		const bool normalMap = type == IMGTYPE_NORMAL || type == IMGTYPE_NORMALHEIGHT;	// RGTC stores the two channels of a normal map well
+		const imgFlags_t whole = normalMap || R_DriverMayCompress(width, height) ? IMGFLAG_NONE : IMGFLAG_NO_COMPRESSION;
+		internalFormat = RawImage_GetFormat(pic, width * height, picFormat, isLightmap, image->type, image->flags | whole);
+	}
 
 	dataFormat = PixelDataFormatFromInternalFormat(internalFormat);
 	dataType = picFormat == GL_RGBA16 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_BYTE;
@@ -2262,9 +1410,9 @@ image_t *R_CreateImage2( const char *name, byte *pic, int width, int height, GLe
 			scaled = RawImage_ScaleToPower2(&pic, &width, &height, type, flags, &resampledBuffer);
 		else if (pic && picmip)
 		{
-			for (miplevel = r_picmip->asInt(); miplevel > 0 && numMips > 1; miplevel--, numMips--)
+			for (miplevel = R_LevelsLeftOut(width, height); miplevel > 0 && numMips > 1; miplevel--, numMips--)
 			{
-				int size = CalculateMipSize(width, height, picFormat);
+				int size = R_MipSize(width, height, picFormat);
 				width = std::max(1, width >> 1);
 				height = std::max(1, height >> 1);
 				pic += size;
@@ -2275,11 +1423,12 @@ image_t *R_CreateImage2( const char *name, byte *pic, int width, int height, GLe
 	image->uploadWidth = width;
 	image->uploadHeight = height;
 
-	// Allocate texture storage so we don't have to worry about it later.
+	// Allocate texture storage so we don't have to worry about it later. R_SendLevels does it for a late dds.
 	mipWidth = width;
 	mipHeight = height;
 	miplevel = 0;
-	do
+	lastMip = !pic && R_IsCompressed(picFormat);
+	while (!lastMip)
 	{
 		lastMip = !mipmap || (mipWidth == 1 && mipHeight == 1);
 		if (cubemap)
@@ -2298,7 +1447,6 @@ image_t *R_CreateImage2( const char *name, byte *pic, int width, int height, GLe
 		mipHeight = std::max(1, mipHeight >> 1);
 		miplevel++;
 	}
-	while (!lastMip);
 
 	// Upload data.
 	if (pic)
@@ -2333,16 +1481,12 @@ image_t *R_CreateImage2( const char *name, byte *pic, int width, int height, GLe
 			qglTextureParameterfEXT(image->texnum, textureTarget, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 			break;
 		default:
-			qglTextureParameterfEXT(image->texnum, textureTarget, GL_TEXTURE_MIN_FILTER, mipmap ? gl_filter_min : GL_LINEAR);
-			qglTextureParameterfEXT(image->texnum, textureTarget, GL_TEXTURE_MAG_FILTER, mipmap ? gl_filter_max : GL_LINEAR);
+			qglTextureParameterfEXT(image->texnum, textureTarget, GL_TEXTURE_MIN_FILTER, mipmap ? FILTER_MIPMAPPED : GL_LINEAR);
+			qglTextureParameterfEXT(image->texnum, textureTarget, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 			break;
 	}
 
 	GL_CheckErrors();
-
-	hash = generateHashValue(name);
-	image->next = hashTable[hash];
-	hashTable[hash] = image;
 
 	return image;
 }
@@ -2374,9 +1518,6 @@ void R_UpdateSubImage( image_t *image, byte *pic, int x, int y, int width, int h
 
 //===================================================================
 
-// Prototype for dds loader function which isn't common to both renderers
-void R_LoadDDS(const char *filename, byte **pic, int *width, int *height, GLenum *picFormat, int *numMips);
-
 struct imageExtToLoaderMap_t
 {
 	char *ext;
@@ -2397,6 +1538,68 @@ static imageExtToLoaderMap_t imageLoaders[ ] =
 };
 
 static int numImageLoaders = ARRAY_LEN( imageLoaders );
+
+// returns false if the .dds is used instead or no file is found
+bool R_FindPictureFile( const char *name, char *fileName, int size )
+{
+	char base[ MAX_QPATH ];
+	const char *ext = COM_GetExtension( name );
+
+	COM_StripExtension( name, base, sizeof( base ) );
+
+	if ( ( glRefConfig.textureCompression & TCR_BPTC ) && ri.FS_ReadFile( va( "%s.dds", base ), nullptr ) > 0 )
+		return false;
+
+	if ( *ext && Q_stricmp( ext, "dds" ) && ri.FS_ReadFile( name, nullptr ) > 0 )
+	{
+		Q_strncpyz( fileName, name, size );
+		return true;
+	}
+
+	for ( const imageExtToLoaderMap_t &loader : imageLoaders )
+	{
+		Com_sprintf( fileName, size, "%s.%s", base, loader.ext );
+		if ( ri.FS_ReadFile( fileName, nullptr ) > 0 )
+			return true;
+	}
+
+	return false;
+}
+
+
+// pic is nullptr if decoding fails
+bool R_DecodePicture( const char *fileName, byte **pic, int *width, int *height )
+{
+	*pic = nullptr;
+	for ( const imageExtToLoaderMap_t &loader : imageLoaders )
+	{
+		if ( !Q_stricmp( COM_GetExtension( fileName ), loader.ext ) )
+		{
+			loader.ImageLoader( fileName, pic, width, height );
+			break;
+		}
+	}
+	return *pic != nullptr;
+}
+
+
+// must include every setting that affects the upload, or the cache returns outdated images
+uint32_t R_ImageSettingsKey( imgType_t type, imgFlags_t flags )
+{
+	const int settings[] = {
+		type, flags, glConfig.maxTextureSize, glConfig.textureCompression, glRefConfig.textureCompression, glRefConfig.swizzleNormalmap,
+		r_ext_compressed_textures->asInt(), r_picmip->asInt(), glRefConfig.pictureSideMost, r_colorMipLevels->asInt(),
+		r_parallaxMapping->asInt()
+	};
+	uint32_t key = crc32( 0, reinterpret_cast<const Bytef *>( settings ), sizeof( settings ) );
+
+	key = crc32( key, s_intensitytable, sizeof( s_intensitytable ) );
+	if ( !glConfig.deviceSupportsGamma )
+		key = crc32( key, s_gammatable, sizeof( s_gammatable ) );
+
+	return key;
+}
+
 
 /*
 =================
@@ -2434,6 +1637,13 @@ void R_LoadImage( const char *name, byte **pic, int *width, int *height, GLenum 
 	if (r_ext_compressed_textures->asInt()) {
 		// Try DDS first
 		R_LoadDDS(ddsName, pic, width, height, picFormat, numMips);
+		// the card cannot read BPTC, use the other picture file instead of the dds
+		if (*pic && *picFormat == GL_COMPRESSED_RGBA_BPTC_UNORM_ARB && !(glRefConfig.textureCompression & TCR_BPTC)) {
+			ri.Free(*pic);
+			*pic = nullptr;
+			*picFormat = GL_RGBA8;
+			*numMips = 0;
+		}
 		if (*pic) return;
 
 		// Then try explicitly requested extension (if not DDS)
@@ -2503,6 +1713,63 @@ void R_LoadImage( const char *name, byte **pic, int *width, int *height, GLenum 
 }
 
 
+static image_t *R_LoadImageNow( const char *name, imgType_t type, imgFlags_t flags, image_t *made );
+
+static imgFlags_t R_FlagsOfLevels( int width, int height, int levels, imgFlags_t flags )
+{
+	int needed = 0;
+
+	for ( int longest = std::max( width, height ); longest; longest >>= 1 ) {
+		needed++;
+	}
+	return needed > levels ? flags & ~IMGFLAG_MIPMAP : flags;
+}
+
+static int R_LevelsLeftOut( const ddsInfo_t &dds, imgFlags_t flags )
+{
+	return flags & IMGFLAG_PICMIP ? std::clamp( R_LevelsLeftOut( dds.width, dds.height ), 0, dds.levels - 1 ) : 0;
+}
+
+static image_t *R_CreateImageFromDDS( const char *name, imgType_t type, imgFlags_t flags )
+{
+	ddsInfo_t dds;
+
+	if ( !r_ext_compressed_textures->asInt() || ( flags & IMGFLAG_CUBEMAP ) ) {
+		return nullptr;
+	}
+	BackgroundReads::Handle file = R_ReadDDSLater( name, &dds );
+	if ( !file || dds.levels < 1 || !R_IsCompressed( dds.format ) ) {
+		return nullptr;
+	}
+	if ( dds.format == GL_COMPRESSED_RGBA_BPTC_UNORM_ARB && !( glRefConfig.textureCompression & TCR_BPTC ) ) {
+		return nullptr;
+	}
+
+	flags = R_FlagsOfLevels( dds.width, dds.height, dds.levels, flags );
+	const int first = R_LevelsLeftOut( dds, flags );
+	image_t *image = R_CreateImage2( name, nullptr, std::max( dds.width >> first, 1 ), std::max( dds.height >> first, 1 ), dds.format,
+		dds.levels - first, type, flags, 0 );
+	image->width = dds.width;
+	image->height = dds.height;
+	R_SendLater( image, std::move( file ), dds );
+	return image;
+}
+
+void R_SendLevels( image_t *image, const ddsInfo_t &dds, const byte *levels )
+{
+	const int first = R_LevelsLeftOut( dds, image->flags );
+	const int last = image->flags & IMGFLAG_MIPMAP ? dds.levels - 1 : first;
+
+	for ( int i = 0; i <= last; i++ ) {
+		const int w = std::max( dds.width >> i, 1 ), h = std::max( dds.height >> i, 1 ), size = R_MipSize( w, h, dds.format );
+		if ( i >= first ) {
+			qglCompressedTextureImage2DEXT( image->texnum, GL_TEXTURE_2D, i - first, dds.format, w, h, 0, size, levels );
+		}
+		levels += size;
+	}
+	GL_CheckErrors();
+}
+
 /*
 ===============
 R_FindImageFile
@@ -2514,12 +1781,7 @@ Returns NULL if it fails, not a default image.
 image_t	*R_FindImageFile( const char *name, imgType_t type, imgFlags_t flags )
 {
 	image_t	*image;
-	int		width, height;
-	byte	*pic;
-	GLenum  picFormat;
-	int picNumMips;
 	long	hash;
-	imgFlags_t checkFlagsTrue, checkFlagsFalse;
 
 	if (!name) {
 		return nullptr;
@@ -2540,6 +1802,36 @@ image_t	*R_FindImageFile( const char *name, imgType_t type, imgFlags_t flags )
 			}
 			return image;
 		}
+	}
+
+	image = flags & IMGFLAG_NO_COMPRESSION ? nullptr : R_CreateImageFromDDS( name, type, flags );
+	if ( image ) {
+		R_SetImageDetail( image );
+		return image;
+	}
+	image = R_DelayImage( name, type, flags );
+	if ( image ) {
+		return image;
+	}
+
+	return R_LoadImageNow( name, type, flags, nullptr );
+}
+
+
+// loads into made, or into a new image if made is nullptr
+static image_t *R_LoadImageNow( const char *name, imgType_t type, imgFlags_t flags, image_t *made )
+{
+	image_t	*image;
+	int		width, height;
+	byte	*pic;
+	GLenum  picFormat;
+	int picNumMips;
+	imgFlags_t checkFlagsTrue, checkFlagsFalse;
+
+	image = R_LoadCachedImage( name, type, flags, made );
+	if ( image ) {
+		R_SetImageDetail( image );
+		return image;
 	}
 
 	//
@@ -2656,18 +1948,26 @@ image_t	*R_FindImageFile( const char *name, imgType_t type, imgFlags_t flags )
 		}
 	}
 
-	// force mipmaps off if image is compressed but doesn't have enough mips
-	if ((flags & IMGFLAG_MIPMAP) && picFormat != GL_RGBA8 && picFormat != GL_SRGB8_ALPHA8_EXT)
-	{
-		int wh = std::max(width, height);
-		int neededMips = 0;
-		while (wh)
-		{
-			neededMips++;
-			wh >>= 1;
-		}
-		if (neededMips > picNumMips)
-			flags &= ~IMGFLAG_MIPMAP;
+	return R_ImageFromPicture( name, pic, width, height, picFormat, picNumMips, type, flags, made );
+}
+
+
+bool R_LoadWholeImage( image_t *image )
+{
+	return R_LoadImageNow( image->imgName, image->type, image->flags, image ) != nullptr;
+}
+
+
+// frees pic
+image_t *R_ImageFromPicture( const char *name, byte *pic, int width, int height, GLenum picFormat, int picNumMips, imgType_t type, imgFlags_t flags, image_t *made )
+{
+	if (picFormat != GL_RGBA8 && picFormat != GL_SRGB8_ALPHA8_EXT)
+		flags = R_FlagsOfLevels(width, height, picNumMips, flags);
+
+	image_t *image = R_CreateImage2( name, pic, width, height, picFormat, picNumMips, type, flags, 0, made );
+	ri.Free( pic );
+	if ( picFormat == GL_RGBA8 ) {
+		R_SaveCachedImage( image );
 	}
 
 	image = R_CreateImage2( const_cast< char *>(name), pic, width, height, picFormat, picNumMips, type, flags, 0 );
@@ -2966,22 +2266,7 @@ void R_SetColorMappings( ) {
 	float	g;
 	int		inf;
 
-	// setup the overbright lighting
-	tr.overbrightBits = r_overBrightBits->asInt();
-
-	// allow 2 overbright bits
-	if ( tr.overbrightBits > 2 ) {
-		tr.overbrightBits = 2;
-	} else if ( tr.overbrightBits < 0 ) {
-		tr.overbrightBits = 0;
-	}
-
-	// don't allow more overbright bits than map overbright bits
-	if ( tr.overbrightBits > r_mapOverBrightBits->asInt() ) {
-		tr.overbrightBits = r_mapOverBrightBits->asInt();
-	}
-
-	tr.identityLight = 1.0f / ( 1 << tr.overbrightBits );
+	tr.identityLight = 1.0f;
 	tr.identityLightByte = 255 * tr.identityLight;
 
 
@@ -3049,12 +2334,14 @@ R_DeleteTextures
 void R_DeleteTextures( ) {
 	int		i;
 
+	R_ForgetLateImages();
 	for ( i=0; i<tr.numImages ; i++ ) {
 		qglDeleteTextures( 1, &tr.images[i]->texnum );
 	}
 	Com_Memset( tr.images, 0, sizeof( tr.images ) );
 
 	tr.numImages = 0;
+	R_ForgetPendingImages();
 
 	GL_BindNullTextures();
 }
@@ -3173,9 +2460,9 @@ static char *CommaParse( char **data_p ) {
 }
 
 
-// One line of a skin file: the surface's name up to the first comma and the texture after it, each with the blanks
-// round it dropped. A surface name may have blanks in it ("strut lower f"), which a parser that splits at blanks
-// turns into three names and a skin that matches nothing. False at the end of the text.
+// Reads one line of a skin file: surface name, comma, texture. Blanks around both are dropped.
+// A surface name can contain blanks ("strut lower f"), so do not split the line at blanks.
+// Returns false at the end of the text.
 static bool skinLine( char** text, char* surface, int surfaceSize, char* texture, int textureSize )
 {
 	char* p = *text;

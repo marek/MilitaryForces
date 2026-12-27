@@ -351,6 +351,9 @@ extern uLong ZEXPORT unzGetOffset (unzFile file);
 /* Set the current file offset */
 extern int ZEXPORT unzSetOffset (unzFile file, uLong pos);
 
+/* where the data of the current file starts */
+extern uLong ZEXPORT unzGetCurrentFileStart (unzFile file);
+
 
 
 #ifdef __cplusplus

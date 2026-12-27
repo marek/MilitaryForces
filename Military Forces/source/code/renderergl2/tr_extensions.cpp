@@ -30,6 +30,35 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "tr_local.h"
 #include "tr_dsa.h"
 
+
+// kilobytes, 0 = unknown
+static int R_CardMemory()
+{
+	int value[4] = {};
+
+	if ( glRefConfig.memInfo == MI_NVX )
+		qglGetIntegerv( GL_GPU_MEMORY_INFO_DEDICATED_VIDMEM_NVX, value );
+	else if ( glRefConfig.memInfo == MI_ATI )
+		qglGetIntegerv( GL_TEXTURE_FREE_MEMORY_ATI, value );		// free memory, close enough at startup
+	return value[0];
+}
+
+
+// about 10 GB per map at 4096, 3 GB at 2048
+static int R_PictureSideMost()
+{
+	constexpr int GIGABYTE = 1024 * 1024;
+
+	if ( r_maxTextureSize->asInt() )
+		return r_maxTextureSize->asInt();
+
+	const int memory = R_CardMemory();
+	if ( memory <= 0 || memory >= 15 * GIGABYTE )
+		return 0;
+	return memory >= 5 * GIGABYTE ? 2048 : 1024;
+}
+
+
 void GLimp_InitExtraExtensions()
 {
 	char *extension;
@@ -45,17 +74,6 @@ void GLimp_InitExtraExtensions()
 	if (strstr((char *)qglGetString(GL_RENDERER), "Intel"))
 		glRefConfig.intelGraphics = true;
 
-	if (qglesMajorVersion)
-	{
-		glRefConfig.vaoCacheGlIndexType = GL_UNSIGNED_SHORT;
-		glRefConfig.vaoCacheGlIndexSize = sizeof(unsigned short);
-	}
-	else
-	{
-		glRefConfig.vaoCacheGlIndexType = GL_UNSIGNED_INT;
-		glRefConfig.vaoCacheGlIndexSize = sizeof(unsigned int);
-	}
-
 	// set DSA fallbacks
 #define GLE(ret, name, ...) qgl##name = GLDSA_##name;
 	QGL_EXT_direct_state_access_PROCS;
@@ -69,9 +87,6 @@ void GLimp_InitExtraExtensions()
 	//
 	if (qglesMajorVersion)
 	{
-		if (!r_allowExtensions->asInt())
-			goto done;
-
 		extension = "GL_EXT_occlusion_query_boolean";
 		if (qglesMajorVersion >= 3 || SDL_GL_ExtensionSupported(extension))
 		{
@@ -150,8 +165,6 @@ void GLimp_InitExtraExtensions()
 		extension = "GL_OES_element_index_uint";
 		if (qglesMajorVersion >= 3 || SDL_GL_ExtensionSupported(extension))
 		{
-			glRefConfig.vaoCacheGlIndexType = GL_UNSIGNED_INT;
-			glRefConfig.vaoCacheGlIndexSize = sizeof(unsigned int);
 			ri.Printf(PRINT_ALL, result[1], extension);
 		}
 		else
@@ -219,7 +232,7 @@ void GLimp_InitExtraExtensions()
 	glRefConfig.textureFloat = false;
 	if (q_gl_version_at_least_3_0 || SDL_GL_ExtensionSupported(extension))
 	{
-		glRefConfig.textureFloat = !!r_ext_texture_float->asInt();
+		glRefConfig.textureFloat = true;
 
 		ri.Printf(PRINT_ALL, result[glRefConfig.textureFloat], extension);
 	}
@@ -291,13 +304,14 @@ void GLimp_InitExtraExtensions()
 		ri.Printf(PRINT_ALL, result[2], extension);
 	}
 
+	glRefConfig.pictureSideMost = R_PictureSideMost();
+
 	glRefConfig.textureCompression = TCR_NONE;
 
-	// GL_ARB_texture_compression_rgtc
 	extension = "GL_ARB_texture_compression_rgtc";
-	if (SDL_GL_ExtensionSupported(extension))
+	if (QGL_VERSION_ATLEAST(3, 0) || SDL_GL_ExtensionSupported(extension))
 	{
-		bool useRgtc = r_ext_compressed_textures->asInt() >= 1;
+		bool useRgtc = r_ext_compressed_textures->asInt() >= TEXCOMP_S3TC;
 
 		if (useRgtc)
 			glRefConfig.textureCompression |= TCR_RGTC;
@@ -315,7 +329,7 @@ void GLimp_InitExtraExtensions()
 	extension = "GL_ARB_texture_compression_bptc";
 	if (SDL_GL_ExtensionSupported(extension))
 	{
-		bool useBptc = r_ext_compressed_textures->asInt() >= 2;
+		bool useBptc = r_ext_compressed_textures->asInt() >= TEXCOMP_BPTC;
 
 		if (useBptc)
 			glRefConfig.textureCompression |= TCR_BPTC;

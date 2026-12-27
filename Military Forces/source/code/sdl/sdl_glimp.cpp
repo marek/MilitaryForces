@@ -508,72 +508,58 @@ static int GLimp_SetMode(int mode, bool fullscreen, bool noborder)
 		glConfig.isFullscreen = false;
 	}
 
-	colorBits = r_colorbits->asFloat();
-	if ((!colorBits) || (colorBits >= 32))
-		colorBits = 24;
-
-	if (!r_depthbits->asFloat())
-		depthBits = 24;
-	else
-		depthBits = r_depthbits->asFloat();
-
-	stencilBits = r_stencilbits->asFloat();
+	colorBits = 24;
+	depthBits = 24;
+	stencilBits = 8;
 	samples = r_ext_multisample->asFloat();
 
 	numContexts = 0;
 
-	if ( !fixedFunction ) {
-		int profileMask;
-		bool preferOpenGLES;
+	int profileMask;
+	bool preferOpenGLES;
 
-		SDL_GL_ResetAttributes();
-		SDL_GL_GetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, &profileMask );
+	SDL_GL_ResetAttributes();
+	SDL_GL_GetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, &profileMask );
 
-		preferOpenGLES = ( r_preferOpenGLES->asInt() == 1 ||
-		                 ( r_preferOpenGLES->asInt() == -1 && profileMask == SDL_GL_CONTEXT_PROFILE_ES ) );
+	preferOpenGLES = ( r_preferOpenGLES->asInt() == 1 ||
+	                 ( r_preferOpenGLES->asInt() == -1 && profileMask == SDL_GL_CONTEXT_PROFILE_ES ) );
 
-		if ( preferOpenGLES ) {
+	if ( preferOpenGLES ) {
 #ifdef __EMSCRIPTEN__
-			// WebGL 2.0 isn't fully backward compatible so you have to ask for it specifically
-			contexts[numContexts].profileMask = SDL_GL_CONTEXT_PROFILE_ES;
-			contexts[numContexts].majorVersion = 3;
-			contexts[numContexts].minorVersion = 0;
-			numContexts++;
+		// WebGL 2.0 isn't fully backward compatible so you have to ask for it specifically
+		contexts[numContexts].profileMask = SDL_GL_CONTEXT_PROFILE_ES;
+		contexts[numContexts].majorVersion = 3;
+		contexts[numContexts].minorVersion = 0;
+		numContexts++;
 #endif
 
-			contexts[numContexts].profileMask = SDL_GL_CONTEXT_PROFILE_ES;
-			contexts[numContexts].majorVersion = 2;
-			contexts[numContexts].minorVersion = 0;
-			numContexts++;
-		}
-
-		contexts[numContexts].profileMask = SDL_GL_CONTEXT_PROFILE_CORE;
-		contexts[numContexts].majorVersion = 3;
-		contexts[numContexts].minorVersion = 2;
-		numContexts++;
-
-		contexts[numContexts].profileMask = 0;
+		contexts[numContexts].profileMask = SDL_GL_CONTEXT_PROFILE_ES;
 		contexts[numContexts].majorVersion = 2;
 		contexts[numContexts].minorVersion = 0;
 		numContexts++;
+	}
 
-		if ( !preferOpenGLES ) {
+	contexts[numContexts].profileMask = SDL_GL_CONTEXT_PROFILE_CORE;
+	contexts[numContexts].majorVersion = 3;
+	contexts[numContexts].minorVersion = 2;
+	numContexts++;
+
+	contexts[numContexts].profileMask = 0;
+	contexts[numContexts].majorVersion = 2;
+	contexts[numContexts].minorVersion = 0;
+	numContexts++;
+
+	if ( !preferOpenGLES ) {
 #ifdef __EMSCRIPTEN__
-			contexts[numContexts].profileMask = SDL_GL_CONTEXT_PROFILE_ES;
-			contexts[numContexts].majorVersion = 3;
-			contexts[numContexts].minorVersion = 0;
-			numContexts++;
+		contexts[numContexts].profileMask = SDL_GL_CONTEXT_PROFILE_ES;
+		contexts[numContexts].majorVersion = 3;
+		contexts[numContexts].minorVersion = 0;
+		numContexts++;
 #endif
 
-			contexts[numContexts].profileMask = SDL_GL_CONTEXT_PROFILE_ES;
-			contexts[numContexts].majorVersion = 2;
-			contexts[numContexts].minorVersion = 0;
-			numContexts++;
-		}
-	} else {
-		contexts[numContexts].profileMask = 0;
-		contexts[numContexts].majorVersion = 1;
-		contexts[numContexts].minorVersion = 1;
+		contexts[numContexts].profileMask = SDL_GL_CONTEXT_PROFILE_ES;
+		contexts[numContexts].majorVersion = 2;
+		contexts[numContexts].minorVersion = 0;
 		numContexts++;
 	}
 
@@ -640,14 +626,6 @@ static int GLimp_SetMode(int mode, bool fullscreen, bool noborder)
 			perChannelColorBits = 8;
 		else
 			perChannelColorBits = 4;
-
-#ifdef __sgi /* Fix for SGIs grabbing too many bits of color */
-		if (perChannelColorBits == 4)
-			perChannelColorBits = 0; /* Use minimum size for 16-bit color */
-
-		/* Need alpha or else SGIs choose 36+ bit RGB mode */
-		SDL_GL_SetAttribute( SDL_GL_ALPHA_SIZE, 1);
-#endif
 
 		SDL_GL_SetAttribute( SDL_GL_RED_SIZE, perChannelColorBits );
 		SDL_GL_SetAttribute( SDL_GL_GREEN_SIZE, perChannelColorBits );
@@ -944,8 +922,8 @@ static void GLimp_InitExtensions( )
 
 	glConfig.textureCompression = TC_NONE;
 
-	// GL_EXT_texture_compression_s3tc
-	if ( ( QGLES_VERSION_ATLEAST( 2, 0 ) || SDL_GL_ExtensionSupported( "GL_ARB_texture_compression" ) ) &&
+	// part of OpenGL 1.3, a core profile does not list the extension
+	if ( ( QGL_VERSION_ATLEAST( 1, 3 ) || QGLES_VERSION_ATLEAST( 2, 0 ) || SDL_GL_ExtensionSupported( "GL_ARB_texture_compression" ) ) &&
 	     SDL_GL_ExtensionSupported( "GL_EXT_texture_compression_s3tc" ) )
 	{
 		if ( r_ext_compressed_textures->asFloat() )
@@ -984,93 +962,6 @@ static void GLimp_InitExtensions( )
 		}
 	}
 
-	// OpenGL 1 fixed function pipeline
-	if ( fixedFunction )
-	{
-		// GL_EXT_texture_env_add
-		glConfig.textureEnvAddAvailable = false;
-		if ( SDL_GL_ExtensionSupported( "GL_EXT_texture_env_add" ) )
-		{
-			if ( r_ext_texture_env_add->asInt() )
-			{
-				glConfig.textureEnvAddAvailable = true;
-				ri.Printf( PRINT_ALL, "...using GL_EXT_texture_env_add\n" );
-			}
-			else
-			{
-				glConfig.textureEnvAddAvailable = false;
-				ri.Printf( PRINT_ALL, "...ignoring GL_EXT_texture_env_add\n" );
-			}
-		}
-		else
-		{
-			ri.Printf( PRINT_ALL, "...GL_EXT_texture_env_add not found\n" );
-		}
-
-		// GL_ARB_multitexture
-		qglMultiTexCoord2fARB = nullptr;
-		qglActiveTextureARB = nullptr;
-		qglClientActiveTextureARB = nullptr;
-		if ( SDL_GL_ExtensionSupported( "GL_ARB_multitexture" ) )
-		{
-			if ( r_ext_multitexture->asFloat() )
-			{
-				qglMultiTexCoord2fARB = reinterpret_cast<decltype(qglMultiTexCoord2fARB)>(SDL_GL_GetProcAddress( "glMultiTexCoord2fARB" ));
-				qglActiveTextureARB = reinterpret_cast<decltype(qglActiveTextureARB)>(SDL_GL_GetProcAddress( "glActiveTextureARB" ));
-				qglClientActiveTextureARB = reinterpret_cast<decltype(qglClientActiveTextureARB)>(SDL_GL_GetProcAddress( "glClientActiveTextureARB" ));
-
-				if ( qglActiveTextureARB )
-				{
-					GLint glint = 0;
-					qglGetIntegerv( GL_MAX_TEXTURE_UNITS_ARB, &glint );
-					glConfig.numTextureUnits = static_cast<int>(glint);
-					if ( glConfig.numTextureUnits > 1 )
-					{
-						ri.Printf( PRINT_ALL, "...using GL_ARB_multitexture\n" );
-					}
-					else
-					{
-						qglMultiTexCoord2fARB = nullptr;
-						qglActiveTextureARB = nullptr;
-						qglClientActiveTextureARB = nullptr;
-						ri.Printf( PRINT_ALL, "...not using GL_ARB_multitexture, < 2 texture units\n" );
-					}
-				}
-			}
-			else
-			{
-				ri.Printf( PRINT_ALL, "...ignoring GL_ARB_multitexture\n" );
-			}
-		}
-		else
-		{
-			ri.Printf( PRINT_ALL, "...GL_ARB_multitexture not found\n" );
-		}
-
-		// GL_EXT_compiled_vertex_array
-		if ( SDL_GL_ExtensionSupported( "GL_EXT_compiled_vertex_array" ) )
-		{
-			if ( r_ext_compiled_vertex_array->asFloat() )
-			{
-				ri.Printf( PRINT_ALL, "...using GL_EXT_compiled_vertex_array\n" );
-				qglLockArraysEXT = reinterpret_cast< void ( APIENTRY * )( GLint, GLint )>(SDL_GL_GetProcAddress( "glLockArraysEXT" ));
-				qglUnlockArraysEXT = reinterpret_cast< void ( APIENTRY * )( )>(SDL_GL_GetProcAddress( "glUnlockArraysEXT" ));
-				if (!qglLockArraysEXT || !qglUnlockArraysEXT)
-				{
-					ri.Error (ERR_FATAL, "bad getprocaddress");
-				}
-			}
-			else
-			{
-				ri.Printf( PRINT_ALL, "...ignoring GL_EXT_compiled_vertex_array\n" );
-			}
-		}
-		else
-		{
-			ri.Printf( PRINT_ALL, "...GL_EXT_compiled_vertex_array not found\n" );
-		}
-	}
-
 	textureFilterAnisotropic = false;
 	if ( SDL_GL_ExtensionSupported( "GL_EXT_texture_filter_anisotropic" ) )
 	{
@@ -1106,6 +997,9 @@ static void GLimp_InitExtensions( )
 	{
 		ri.Printf( PRINT_ALL, "...GL_SGIS_texture_edge_clamp not found\n" );
 	}
+
+	haveBptc = SDL_GL_ExtensionSupported( "GL_ARB_texture_compression_bptc" );
+	ri.Printf( PRINT_ALL, haveBptc ? "...GL_ARB_texture_compression_bptc found\n" : "...GL_ARB_texture_compression_bptc not found\n" );
 }
 
 constexpr int R_MODE_FALLBACK = 3; // 640 * 480

@@ -264,6 +264,7 @@ void RE_StretchPic ( float x, float y, float w, float h,
   if (!tr.registered) {
     return;
   }
+	R_LoadShaderImages( R_GetShaderByHandle( hShader ) );
 	cmd = static_cast<stretchPicCommand_t *>(R_GetCommandBuffer( sizeof( *cmd ) ));
 	if ( !cmd ) {
 		return;
@@ -386,15 +387,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 			qglDisable( GL_STENCIL_TEST );
 		}
 		r_measureOverdraw->setModified( false );
-	}
-
-	//
-	// texturemode stuff
-	//
-	if ( r_textureMode->modified() ) {
-		R_IssuePendingRenderCommands();
-		GL_TextureMode( r_textureMode->asString() );
-		r_textureMode->setModified( false );
 	}
 
 	//

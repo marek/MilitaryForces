@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 void GL_BindNullTextures();
 int GL_BindMultiTexture(GLenum texunit, GLenum target, GLuint texture);
+void GL_ReadCompressedLevel(GLuint texture, GLint level, void *out);
 
 GLvoid APIENTRY GLDSA_BindMultiTextureEXT(GLenum texunit, GLenum target, GLuint texture);
 GLvoid APIENTRY GLDSA_TextureParameterfEXT(GLuint texture, GLenum target, GLenum pname, GLfloat param);

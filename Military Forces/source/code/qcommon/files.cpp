@@ -1168,6 +1168,7 @@ static long FS_FOpenFileReadDir(const char *filename, searchpath_t *search, file
 						fsh[*file].handleFiles.file.z = pak->handle;
 
 					Q_strncpyz(fsh[*file].name, filename, sizeof(fsh[*file].name));
+					Q_strncpyz(fsh[*file].osPath, pak->pakFilename, sizeof(fsh[*file].osPath));
 					fsh[*file].zipFile = true;
 
 					// set the file position in the zip file (also sets the current file info)
@@ -1228,6 +1229,7 @@ static long FS_FOpenFileReadDir(const char *filename, searchpath_t *search, file
 		}
 
 		Q_strncpyz(fsh[*file].name, filename, sizeof(fsh[*file].name));
+		Q_strncpyz(fsh[*file].osPath, netpath, sizeof(fsh[*file].osPath));
 		fsh[*file].zipFile = false;
 
 		if(fs_debug->asInt())
@@ -1730,6 +1732,34 @@ a null buffer will just return the file length without loading
 long FileSystem::readFile(const char *qpath, void **buffer)
 {
 	return FileSystem::readFileDir(qpath, nullptr, false, buffer);
+}
+
+BackgroundReads::Handle FileSystem::readLater( const char *qpath, void *head, int headSize, long *len )
+{
+	fileHandle_t h;
+
+	*len = fOpenFileRead( qpath, &h, false );
+	if ( !h ) {
+		return nullptr;
+	}
+
+	const fileHandleData_t &open = fsh[h];
+	FilePlace place{ .file = open.osPath, .packed = static_cast<unsigned int>( *len ), .length = static_cast<unsigned int>( *len ) };
+	if ( open.zipFile ) {
+		unz_file_info info;
+		unzGetCurrentFileInfo( open.handleFiles.file.z, &info, nullptr, 0, nullptr, 0, nullptr, 0 );
+		place.offset = unzGetCurrentFileStart( open.handleFiles.file.z );
+		place.packed = info.compressed_size;
+		place.deflated = info.compression_method != 0;
+		place.crc = info.crc;
+		place.seal = PackOpen::sealOf( open.osPath );
+		place.checked = true;
+	}
+
+	Com_Memset( head, 0, headSize );
+	read( head, std::min<long>( headSize, *len ), h );
+	fCloseFile( h );
+	return BackgroundReads::start( std::move( place ) );
 }
 
 /*
@@ -3036,8 +3066,8 @@ void FileSystem::startup( )
 	fs_refusedPak.clear();
 
 	fs_debug = CvarSystem::get( "fs_debug", "0", 0 );
-	fs_hqTextures = CvarSystem::get( "fs_hqTextures", "0", CVAR_ARCHIVE|CVAR_LATCH );
-	CvarSystem::checkRange( fs_hqTextures, 0, std::size( hqPakForSetting ) - 1, true );
+	fs_hqTextures = CvarSystem::get( "fs_hqTextures", "2", CVAR_ARCHIVE|CVAR_LATCH );
+	CvarSystem::checkRange( fs_hqTextures, 0, std::size( hdSizeForSetting ) - 1, true );
 	fs_basepath = CvarSystem::get ("fs_basepath", System::defaultInstallPath(), CVAR_INIT|CVAR_PROTECTED );
 	// a config file beside the game's own data keeps the settings in the game folder
 	if( !*fs_homepath->asString() &&

@@ -149,14 +149,22 @@ struct refimport_t {
 	// visualization for debugging collision detection
 	void	(*CM_DrawDebugSurface)( void (*drawPoly)(int color, int numPoints, float *points) );
 
+	// any order, on threads
+	void	(*ForEach)( int count, void (*work)( int item, void *data ), void *data );
+
 	// a -1 return means the file does not exist
 	// NULL can be passed for buf to just determine existence
 	int		(*FS_FileIsInPAK)( const char *name, int *pCheckSum );
 	long		(*FS_ReadFile)( const char *name, void **buf );
 	void	(*FS_FreeFile)( void *buf );
+	BackgroundReads::Handle (*FS_ReadLater)( const char *name, void *head, int headSize, long *len );
+	const byte *(*FS_ReadResult)( const BackgroundReads::Handle &file, bool wait );
+	bool	(*FS_ReadFailed)( const BackgroundReads::Handle &file );
 	char **	(*FS_ListFiles)( const char *name, const char *extension, int *numfilesfound );
 	void	(*FS_FreeFileList)( char **filelist );
 	void	(*FS_WriteFile)( const char *qpath, const void *buffer, int size );
+	// atomic, a failed write keeps the old file
+	void	(*FS_ReplaceFile)( const char *qpath, const void *buffer, int size );
 	bool (*FS_FileExists)( const char *file );
 
 	// cinematic stuff

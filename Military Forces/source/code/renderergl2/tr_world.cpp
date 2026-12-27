@@ -46,10 +46,6 @@ static bool	R_CullSurface( msurface_t *surf ) {
 		float			d;
 		cullType_t ct;
 
-		if ( !r_facePlaneCull->asInt() ) {
-			return false;
-		}
-
 		ct = surf->shader->cullType;
 
 		if (ct == CT_TWO_SIDED)

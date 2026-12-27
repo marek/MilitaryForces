@@ -281,7 +281,7 @@ void R_LoadPVR(const char *name, byte **pic, int *width, int *height)
 		*height = 0;
 
 	// load the file
-	length = ri.FS_ReadFile(const_cast<char *>(name), &buffer);
+	length = R_ReadPicture(const_cast<char *>(name), &buffer);
 	if (!buffer || length < 0)
 		return;
 
@@ -375,7 +375,7 @@ void R_LoadPVR(const char *name, byte **pic, int *width, int *height)
 	}
 
 	// clean up
-	ri.FS_FreeFile(buffer);
+	R_FreePicture(buffer);
 
 	// something failed
 	if (!ret)

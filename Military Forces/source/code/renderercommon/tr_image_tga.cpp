@@ -64,7 +64,7 @@ void R_LoadTGA ( const char *name, byte **pic, int *width, int *height)
 	//
 	// load the file
 	//
-	length = ri.FS_ReadFile ( const_cast< char *>(name), &buffer.v);
+	length = R_ReadPicture( const_cast< char *>(name), &buffer.v);
 	if (!buffer.b || length < 0) {
 		return;
 	}
@@ -313,5 +313,5 @@ void R_LoadTGA ( const char *name, byte **pic, int *width, int *height)
 
   *pic = targa_rgba;
 
-  ri.FS_FreeFile (buffer.v);
+  R_FreePicture(buffer.v);
 }

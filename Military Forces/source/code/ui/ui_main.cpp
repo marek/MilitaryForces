@@ -73,15 +73,9 @@ static const char *mfqGamesets[] = {	// make sure this matches exactly with game
 
 static int const numGamesets = sizeof(mfqGamesets) / sizeof(const char*);
 
-// the vehicle sets a vote can ask for: what the menu shows, and what the server calls each
+// vehicle sets a vote can ask for: name in the menu / name the server uses
 static const char *gamesetVoteNames[] = { "Modern", "World War II", "World War I" };
 static const char *gamesetVoteCodes[] = { "modern", "ww2", "ww1" };
-
-
-
-
-static const int numServerFilters = sizeof(serverFilters) / sizeof(serverFilter_t);
-
 
 static char* netnames[] = {
 	"???",
@@ -1353,16 +1347,6 @@ static void UI_DrawNetMapCinematic(rectDef_t *rect, float scale, const vec4_t co
 	}
 }
 
-
-
-static void UI_DrawNetFilter(rectDef_t *rect, float scale, const vec4_t color, int textStyle) {
-	if (ui_serverFilterType.integer < 0 || ui_serverFilterType.integer >= numServerFilters) {
-		ui_serverFilterType.integer = 0;
-	}
-  Text_Paint(rect->x, rect->y, scale, color, va("Filter: %s", serverFilters[ui_serverFilterType.integer].description), 0, 0, textStyle);
-}
-
-
 static void UI_DrawTier(rectDef_t *rect, float scale, const vec4_t color, int textStyle) {
   int i;
 	i = CvarSystem::variableValue( "ui_currentTier" );
@@ -1643,12 +1627,6 @@ int Menus::ownerDrawWidth(int ownerDraw, float scale)
 				ui_netSource.integer = 0;
 			}
 			s = va("Source: %s", netSources[ui_netSource.integer]);
-			break;
-		case UI_NETFILTER:
-			if (ui_serverFilterType.integer < 0 || ui_serverFilterType.integer >= numServerFilters) {
-				ui_serverFilterType.integer = 0;
-			}
-			s = va("Filter: %s", serverFilters[ui_serverFilterType.integer].description );
 			break;
 		case UI_TIER:
 			break;
@@ -2154,9 +2132,6 @@ void Menus::ownerDraw(float x, float y, float w, float h, float text_x, float te
     case UI_NETMAPCINEMATIC:
       UI_DrawNetMapCinematic(&rect, scale, color);
       break;
-		case UI_NETFILTER:
-      UI_DrawNetFilter(&rect, scale, color, textStyle);
-			break;
 		case UI_TIER:
 			UI_DrawTier(&rect, scale, color, textStyle);
 			break;
@@ -2470,7 +2445,7 @@ static bool UI_NetGameType_HandleKey(int flags, float *special, int key) {
 }
 
 
-// the vehicle set to vote for: a click steps through them, the other button steps back
+// vehicle set to vote for: left click = next, right click = previous
 static bool UI_NetGameset_HandleKey(int flags, float *special, int key) {
 	if (key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER) {
 		int set = ui_netGameset.integer + ( key == K_MOUSE2 ? -1 : 1 );
@@ -2621,26 +2596,6 @@ static bool UI_NetSource_HandleKey(int flags, float *special, int key) {
 			UI_StartServerRefresh(true);
 		}
   	CvarSystem::set( "ui_netSource", va("%d", ui_netSource.integer));
-    return true;
-  }
-  return false;
-}
-
-static bool UI_NetFilter_HandleKey(int flags, float *special, int key) {
-  if (key == K_MOUSE1 || key == K_MOUSE2 || key == K_ENTER || key == K_KP_ENTER) {
-
-		if (key == K_MOUSE2) {
-			ui_serverFilterType.integer--;
-		} else {
-			ui_serverFilterType.integer++;
-		}
-
-    if (ui_serverFilterType.integer >= numServerFilters) {
-      ui_serverFilterType.integer = 0;
-    } else if (ui_serverFilterType.integer < 0) {
-      ui_serverFilterType.integer = numServerFilters - 1;
-		}
-		UI_BuildServerDisplayList(1);
     return true;
   }
   return false;
@@ -2798,9 +2753,6 @@ bool Menus::ownerDrawHandleKey(int ownerDraw, int flags, float *special, int key
 		case UI_NETSOURCE:
       UI_NetSource_HandleKey(flags, special, key);
 			break;
-		case UI_NETFILTER:
-      UI_NetFilter_HandleKey(flags, special, key);
-			break;
 		case UI_OPPONENT_NAME:
 			UI_OpponentName_HandleKey(flags, special, key);
 			break;
@@ -2899,37 +2851,6 @@ static void UI_StartSinglePlayer() {
 
 }
 */
-
-/*
-===============
-UI_LoadMods
-===============
-*/
-static void UI_LoadMods() 
-{
-	int		numdirs;
-	char	dirlist[2048];
-	char	*dirptr;
-  char  *descptr;
-	int		i;
-	int		dirlen;
-
-	uiInfo.modCount = 0;
-	numdirs = FileSystem::getFileList( "$modlist", "", dirlist, sizeof(dirlist) );
-	dirptr  = dirlist;
-	for( i = 0; i < numdirs; i++ ) 
-	{
-		dirlen = strlen( dirptr ) + 1;
-		descptr = dirptr + dirlen;
-		uiInfo.modList[uiInfo.modCount].modName = uiInfo.uiUtils.string_Alloc(dirptr);
-		uiInfo.modList[uiInfo.modCount].modDescr = uiInfo.uiUtils.string_Alloc(descptr);
-		dirptr += dirlen + strlen(descptr) + 1;
-		uiInfo.modCount++;
-		if (uiInfo.modCount >= MAX_MODS)
-			break;
-	}
-}
-
 
 /*
 ===============
@@ -3155,95 +3076,27 @@ static void UI_Update(const char *name) {
 		}
  	} else if (Q_stricmp(name, "ui_GetName") == 0) {
 		CvarSystem::set( "ui_Name", Menus::cvar_VariableString("name"));
- 	} else if (Q_stricmp(name, "r_colorbits") == 0) {
-		switch (val) {
-			case 0:
-				CvarSystem::setValue( "r_depthbits", 0 );
-				CvarSystem::setValue( "r_stencilbits", 0 );
-			break;
-			case 16:
-				CvarSystem::setValue( "r_depthbits", 16 );
-				CvarSystem::setValue( "r_stencilbits", 0 );
-			break;
-			case 32:
-				CvarSystem::setValue( "r_depthbits", 24 );
-			break;
-		}
 	} else if (Q_stricmp(name, "r_lodbias") == 0) {
 		switch (val) {
 			case 0:
-				CvarSystem::setValue( "r_subdivisions", 4 );
+				CvarSystem::setValue( "r_subdivisions", 1 );
 			break;
 			case 1:
-				CvarSystem::setValue( "r_subdivisions", 12 );
+				CvarSystem::setValue( "r_subdivisions", 4 );
 			break;
 			case 2:
+				CvarSystem::setValue( "r_subdivisions", 12 );
+			break;
+			case 3:
 				CvarSystem::setValue( "r_subdivisions", 20 );
 			break;
 		}
 	} else if (Q_stricmp(name, "ui_glCustom") == 0) {
-		switch (val) {
-			case 0:	// high quality
-				CvarSystem::setValue( "r_fullScreen", 1 );
-				CvarSystem::setValue( "r_subdivisions", 4 );
-				CvarSystem::setValue( "r_vertexlight", 0 );
-				CvarSystem::setValue( "r_lodbias", 0 );
-				CvarSystem::setValue( "r_colorbits", 32 );
-				CvarSystem::setValue( "r_depthbits", 24 );
-				CvarSystem::setValue( "r_picmip", 0 );
-				CvarSystem::setValue( "r_texturebits", 32 );
-				CvarSystem::setValue( "r_fastSky", 0 );
-				CvarSystem::setValue( "r_inGameVideo", 1 );
-				CvarSystem::setValue( "cg_shadows", 1 );
-				CvarSystem::setValue( "cg_brassTime", 2500 );
-				CvarSystem::set( "r_texturemode", "GL_LINEAR_MIPMAP_LINEAR" );
-			break;
-			case 1: // normal 
-				CvarSystem::setValue( "r_fullScreen", 1 );
-				CvarSystem::setValue( "r_subdivisions", 12 );
-				CvarSystem::setValue( "r_vertexlight", 0 );
-				CvarSystem::setValue( "r_lodbias", 0 );
-				CvarSystem::setValue( "r_colorbits", 0 );
-				CvarSystem::setValue( "r_depthbits", 24 );
-				CvarSystem::setValue( "r_picmip", 1 );
-				CvarSystem::setValue( "r_texturebits", 0 );
-				CvarSystem::setValue( "r_fastSky", 0 );
-				CvarSystem::setValue( "r_inGameVideo", 1 );
-				CvarSystem::setValue( "cg_brassTime", 2500 );
-				CvarSystem::set( "r_texturemode", "GL_LINEAR_MIPMAP_LINEAR" );
-				CvarSystem::setValue( "cg_shadows", 0 );
-			break;
-			case 2: // fast
-				CvarSystem::setValue( "r_fullScreen", 1 );
-				CvarSystem::setValue( "r_subdivisions", 8 );
-				CvarSystem::setValue( "r_vertexlight", 0 );
-				CvarSystem::setValue( "r_lodbias", 1 );
-				CvarSystem::setValue( "r_colorbits", 0 );
-				CvarSystem::setValue( "r_depthbits", 0 );
-				CvarSystem::setValue( "r_picmip", 1 );
-				CvarSystem::setValue( "r_texturebits", 0 );
-				CvarSystem::setValue( "cg_shadows", 0 );
-				CvarSystem::setValue( "r_fastSky", 1 );
-				CvarSystem::setValue( "r_inGameVideo", 0 );
-				CvarSystem::setValue( "cg_brassTime", 0 );
-				CvarSystem::set( "r_texturemode", "GL_LINEAR_MIPMAP_NEAREST" );
-			break;
-			case 3: // fastest
-				CvarSystem::setValue( "r_fullScreen", 1 );
-				CvarSystem::setValue( "r_subdivisions", 20 );
-				CvarSystem::setValue( "r_vertexlight", 1 );
-				CvarSystem::setValue( "r_lodbias", 2 );
-				CvarSystem::setValue( "r_colorbits", 16 );
-				CvarSystem::setValue( "r_depthbits", 16 );
-				CvarSystem::setValue( "r_picmip", 2 );
-				CvarSystem::setValue( "r_texturebits", 16 );
-				CvarSystem::setValue( "cg_shadows", 0 );
-				CvarSystem::setValue( "cg_brassTime", 0 );
-				CvarSystem::setValue( "r_fastSky", 1 );
-				CvarSystem::setValue( "r_inGameVideo", 0 );
-				CvarSystem::set( "r_texturemode", "GL_LINEAR_MIPMAP_NEAREST" );
-			break;
-		}
+		setQuality( val );
+	} else if (Q_stricmp(name, "ui_textures") == 0) {
+		setTextureLevel( val );
+	} else if (Q_stricmp(name, "ui_getTextures") == 0) {
+		CvarSystem::setValue( "ui_textures", textureLevel() );
 	} else if (Q_stricmp(name, "ui_mousePitch") == 0) {
 		if (val == 0) {
 			CvarSystem::setValue( "m_pitch", 0.022f );
@@ -3711,10 +3564,6 @@ void Menus::runMenuScript(char **args)
 		{
 			UI_LoadMovies();
 		} 
-		else if (Q_stricmp(name, "LoadMods") == 0) 
-		{
-			UI_LoadMods();
-		}
 		else if (Q_stricmp(name, "playMovie") == 0) 
 		{
 			if (uiInfo.previewMovie >= 0) 
@@ -4339,10 +4188,6 @@ static void UI_BuildServerDisplayList(int force)
 
 			LAN_GetServerInfo(ui_netSource.integer, i, info, MAX_STRING_CHARS);
 
-			// mask out all but "Military Forces" servers
-			if( Q_stricmp( Info::valueForKey( info, "game" ), GAME_IDENTIFIER ) != 0 )
-				continue;
-
 			clients = atoi(Info::valueForKey(info, "clients"));
 			uiInfo.serverStatus.numPlayersOnServers += clients;
 
@@ -4375,14 +4220,6 @@ static void UI_BuildServerDisplayList(int force)
 				}
 			}
 				
-			if (ui_serverFilterType.integer > 0) 
-			{
-				if (Q_stricmp(Info::valueForKey(info, "game"), serverFilters[ui_serverFilterType.integer].basedir) != 0) 
-				{
-					LAN_MarkServerVisible(ui_netSource.integer, i, false);
-					continue;
-				}
-			}
 			// make sure we never add a favorite server twice
 			if (ui_netSource.integer == AS_FAVORITES) 
 				UI_RemoveServerFromDisplayList(i);
@@ -4722,6 +4559,7 @@ static void UI_BuildServerStatus(bool force)
 {
 	uiClientState_t	cstate;	// server info structure
 
+	static char address[MAX_ADDRESSLENGTH];
 	static char * pAddressName = nullptr;	// server address
 	static bool pending = false;	// pending flag
 
@@ -4905,55 +4743,6 @@ static void UI_UpdatePendingPings() {
 	uiInfo.serverStatus.refreshActive = true;
 	uiInfo.serverStatus.refreshtime = uiInfo.uiUtils.dc_->realTime_ + 1000;
 
-}
-
-/*
-==================
-UI_CreateGameCodes
-==================
-*/
-static char * UI_CreateGameCodes( char * pInfo )
-{
-	char exInfo[ 1024 ];
-	char * pGameset = nullptr, * pAddress = nullptr;
-	int gameType, gameset;
-
-	// get enums
-	gameType = atoi( Info::valueForKey( pInfo, "gametype") );
-
-	// valid?
-	if( gameType >= 0 && gameType < numTeamArenaGameTypes )
-	{
-		// get server address
-		pAddress = Info::valueForKey( pInfo, "addr");
-		if( !pAddress )
-		{
-			return "(Error)";
-		}
-
-		// get complete info text
-		if( LAN_GetServerStatus( pAddress, exInfo, 1024 ) )
-		{
-			pGameset = Info::valueForKey( exInfo, "mf_gameset");
-
-			// convert gameset string to enum
-			gameset = MF_UI_Gameset_StringToValue( pGameset, true );
-			if( gameset < numGamesets )
-			{
-				return va( "%s/%s", mfqGamesets[gameset],teamArenaGameTypes[gameType] );
-			}
-		}
-		else
-		{
-			// reset info requests
-			LAN_GetServerStatus( pAddress, nullptr, 0 );
-	
-			// pending...
-			return "...";
-		}
-	}
-
-	return "(Unknown)";
 }
 
 /*
@@ -6341,7 +6130,6 @@ vmCvar_t	ui_netGameset;
 vmCvar_t	ui_actualNetGameType;
 vmCvar_t	ui_joinGameType;
 vmCvar_t	ui_netSource;
-vmCvar_t	ui_serverFilterType;
 vmCvar_t	ui_opponentName;
 vmCvar_t	ui_menuFiles;
 vmCvar_t	ui_currentTier;

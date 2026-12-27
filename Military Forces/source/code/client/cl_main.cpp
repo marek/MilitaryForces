@@ -1193,6 +1193,39 @@ void Client::nextDemo( ) {
 
 //======================================================================
 
+// memory blocks of the renderer. Not taken from the zone, because pictures can be too big for it
+static std::unordered_set<void *>	rendererBlocks;
+static std::mutex					rendererBlocksLock;		// needed because pictures are loaded on many threads
+
+static void *CL_RefMalloc( int size ) {
+	void *block = std::calloc( std::max( size, 1 ), 1 );
+
+	if ( !block ) {
+		Common::error( ERR_FATAL, "CL_RefMalloc: no memory for %i bytes", size );
+	}
+	std::lock_guard lock( rendererBlocksLock );
+	rendererBlocks.insert( block );
+	return block;
+}
+
+static void CL_RefFree( void *block ) {
+	std::unique_lock lock( rendererBlocksLock );
+	const bool known = rendererBlocks.erase( block );
+	lock.unlock();
+	if ( !known ) {
+		Common::error( ERR_FATAL, "CL_RefFree: not a block of the renderer" );
+	}
+	std::free( block );
+}
+
+static void CL_ShutdownRenderer( bool destroyWindow ) {
+	refExport.Shutdown( destroyWindow );
+	for ( void *block : rendererBlocks ) {
+		std::free( block );
+	}
+	rendererBlocks.clear();
+}
+
 /*
 =====================
 ClientLoop::shutdownAll
@@ -1217,7 +1250,7 @@ void ClientLoop::shutdownAll(bool shutdownRef)
 	if(shutdownRef)
 		Client::shutdownRef();
 	else if(refExport.Shutdown)
-		refExport.Shutdown(false);		// don't destroy window or context
+		CL_ShutdownRenderer( false );		// don't destroy window or context
 
 	cls.uiStarted = false;
 	cls.cgameStarted = false;
@@ -3142,7 +3175,7 @@ Client::shutdownRef
 */
 void Client::shutdownRef( ) {
 	if ( refExport.Shutdown ) {
-		refExport.Shutdown( true );
+		CL_ShutdownRenderer( true );
 	}
 
 	Com_Memset( &refExport, 0, sizeof( refExport ) );
@@ -3249,6 +3282,25 @@ int Client::scaledMilliseconds() {
 	return System::milliseconds()*com_timescale->asFloat();
 }
 
+// Old configs still have the old defaults of these cvars saved. Reset them once after the defaults changed
+static void CL_RaiseVisualSettings() {
+	static const int VISUAL_DEFAULTS = 2;		// add 1 when the default of a cvar below changes
+	static const char * const raised[] = {
+		"r_ext_texture_filter_anisotropic", "r_ext_max_anisotropy", "r_picmip",
+		"r_ext_multisample", "r_ext_framebuffer_multisample", "r_subdivisions", "r_ssao", "r_dlightMode", "r_shadowMapSize",
+		"r_shadowCascadeZFar", "r_autoExposure"
+	};
+
+	const cvar_t *saved = CvarSystem::get( "cl_visualDefaults", "0", CVAR_ARCHIVE );
+	if ( saved->asInt() >= VISUAL_DEFAULTS )
+		return;
+	for ( const char *name : raised ) {
+		CommandBuffer::executeText( EXEC_NOW, va( "unset %s\n", name ) );
+		Common::startupVariable( name );		// a value from the command line still applies
+	}
+	CvarSystem::setValue( "cl_visualDefaults", VISUAL_DEFAULTS );
+}
+
 /*
 ============
 ClientLoop::initRenderer
@@ -3263,6 +3315,8 @@ void ClientLoop::initRenderer( ) {
 #endif
 
 	Common::printf( "----- Initializing Renderer ----\n" );
+
+	CL_RaiseVisualSettings();
 
 #ifdef USE_RENDERER_DLOPEN
 	cl_renderer = CvarSystem::get("cl_renderer", "opengl2", CVAR_ARCHIVE | CVAR_LATCH);
@@ -3304,7 +3358,7 @@ void ClientLoop::initRenderer( ) {
 	ri.Error = Common::error;
 	ri.Milliseconds = Client::scaledMilliseconds;
 	ri.Malloc = CL_RefMalloc;
-	ri.Free = Zone::free;
+	ri.Free = CL_RefFree;
 	ri.hunkAllocAt = Hunk::alloc;
 	ri.hunkAllocateTempMemory = Hunk::allocateTempMemory;
 	ri.hunkFreeTempMemory = Hunk::freeTempMemory;
@@ -3314,6 +3368,9 @@ void ClientLoop::initRenderer( ) {
 
 	ri.FS_ReadFile = FileSystem::readFile;
 	ri.FS_FreeFile = FileSystem::freeFile;
+	ri.FS_ReadLater = FileSystem::readLater;
+	ri.FS_ReadResult = BackgroundReads::result;
+	ri.FS_ReadFailed = BackgroundReads::failed;
 	ri.FS_WriteFile = FileSystem::writeFile;
 	ri.FS_ReplaceFile = CL_RefReplaceFile;
 	ri.ForEach = CL_RefForEach;

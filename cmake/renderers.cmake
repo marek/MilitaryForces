@@ -1,9 +1,9 @@
 option(USE_RENDERER_DLOPEN "Dynamically load the renderer(s)" ON)
 
 set(RENDERER_GL2_SOURCES
-    tr_animation.cpp tr_backend.cpp tr_bsp.cpp tr_cmds.cpp tr_curve.cpp tr_dsa.cpp
-    tr_extramath.cpp tr_extensions.cpp tr_fbo.cpp tr_flares.cpp tr_glsl.cpp tr_image.cpp
-    tr_image_dds.cpp tr_init.cpp tr_light.cpp tr_main.cpp tr_marks.cpp tr_mesh.cpp tr_model.cpp
+    tr_animation.cpp tr_backdrop.cpp tr_backend.cpp tr_bsp.cpp tr_cmds.cpp tr_curve.cpp tr_dsa.cpp
+    tr_extramath.cpp tr_extensions.cpp tr_fbo.cpp tr_flares.cpp tr_glsl.cpp tr_image.cpp tr_image_cache.cpp tr_image_pending.cpp tr_image_compress.cpp
+    tr_init.cpp tr_light.cpp tr_main.cpp tr_marks.cpp tr_mesh.cpp tr_model.cpp
     tr_model_iqm.cpp tr_postprocess.cpp tr_scene.cpp tr_shade.cpp tr_shade_calc.cpp
     tr_shader.cpp tr_shadows.cpp tr_sky.cpp tr_surface.cpp tr_vbo.cpp tr_world.cpp)
 list(TRANSFORM RENDERER_GL2_SOURCES PREPEND "${SOURCE_DIR}/renderergl2/")
@@ -30,6 +30,9 @@ foreach(SHADER_FILE IN LISTS RENDERER_GL2_SHADER_SOURCES)
     list(APPEND RENDERER_GL2_SHADER_C_SOURCES ${SHADER_C_FILE})
 endforeach()
 
+# for builds without renderer DLLs
+set(RENDERER_SOURCES ${RENDERER_COMMON_SOURCES} ${RENDERER_GL2_SOURCES} ${RENDERER_GL2_SHADER_C_SOURCES})
+
 set(DYNAMIC_RENDERER_SOURCES
     ${SOURCE_DIR}/renderercommon/tr_subs.cpp
     ${SOURCE_DIR}/game/q_shared.cpp
@@ -50,7 +53,6 @@ function(add_mf_renderer NAME)
 endfunction()
 
 if(USE_RENDERER_DLOPEN)
-    add_mf_renderer(renderer_opengl1 ${RENDERER_GL1_SOURCES})
     add_mf_renderer(renderer_opengl2 ${RENDERER_GL2_SOURCES} ${RENDERER_GL2_SHADER_C_SOURCES})
     list(APPEND CLIENT_DEFINITIONS USE_RENDERER_DLOPEN)
     add_library(renderer_null MODULE ${SOURCE_DIR}/renderernull/tr_null.cpp ${DYNAMIC_RENDERER_SOURCES})
@@ -60,5 +62,5 @@ if(USE_RENDERER_DLOPEN)
         $<$<CONFIG:Debug>:_DEBUG> $<$<NOT:$<CONFIG:Debug>>:NDEBUG>)
     target_include_directories(renderer_null PRIVATE ${CLIENT_INCLUDE_DIRS})
     target_link_libraries(renderer_null PRIVATE ${CLIENT_LIBRARIES})
-    set(MF_RENDERERS renderer_opengl1 renderer_opengl2 renderer_null)
+    set(MF_RENDERERS renderer_opengl2 renderer_null)
 endif()

@@ -60,8 +60,9 @@ struct image_s {
 
 	int			frameUsed;			// for texture usage in frame statistics
 
+	bool		pending;			// the file is not loaded yet, see tr_image_pending.cpp
+
 	int			internalFormat;
-	int			TMU;				// only needed for voodoo2
 
 	imgType_t   type;
 	imgFlags_t  flags;
@@ -88,14 +89,11 @@ extern bool  textureFilterAnisotropic;
 extern int       maxAnisotropy;
 extern float     displayAspect;
 extern bool  haveClampToEdge;
+extern bool  haveBptc;		// the graphics card can read BPTC compressed textures
 
 //
 // cvars
 //
-extern cvar_t *r_stencilbits;			// number of desired stencil bits
-extern cvar_t *r_depthbits;			// number of desired depth bits
-extern cvar_t *r_colorbits;			// number of desired color bits, only relevant for fullscreen
-extern cvar_t *r_texturebits;			// number of desired texture bits
 extern cvar_t *r_ext_multisample;
 										// 0 = use framebuffer depth
 										// 16 = use 16-bit textures
@@ -109,7 +107,18 @@ extern cvar_t *r_ignorehwgamma;		// overrides hardware gamma capabilities
 extern cvar_t *r_drawBuffer;
 extern cvar_t *r_swapInterval;
 
-extern cvar_t *r_allowExtensions;				// global enable/disable of OpenGL extensions
+// values of r_ext_compressed_textures
+inline constexpr int TEXCOMP_OFF = 0;
+inline constexpr int TEXCOMP_S3TC = 1;		// 8 bytes per 4x4 block, shows bands on smooth paint
+inline constexpr int TEXCOMP_BPTC = 2;		// 16 bytes per 4x4 block, S3TC is used if the card cannot read it
+inline constexpr const char *TEXCOMP_DEFAULT = "2";
+// the driver's compression shows bands, so it is used only for large pictures without a dds
+inline constexpr int TEXCOMP_WHOLE_UP_TO = 1024;	// pixels, longest side
+inline bool R_DriverMayCompress( int width, int height )
+{
+	return width > TEXCOMP_WHOLE_UP_TO || height > TEXCOMP_WHOLE_UP_TO;
+}
+
 extern cvar_t *r_ext_compressed_textures;		// these control use of specific extensions
 extern cvar_t *r_ext_multitexture;
 extern cvar_t *r_ext_compiled_vertex_array;
@@ -152,9 +161,46 @@ IMAGE LOADERS
 void R_LoadBMP( const char *name, byte **pic, int *width, int *height );
 void R_LoadJPG( const char *name, byte **pic, int *width, int *height );
 void R_LoadPCX( const char *name, byte **pic, int *width, int *height );
+// the picture decoders read their files through these functions, see tr_image_file.cpp
+struct pictureFile_t {
+	void	*data;
+	long	length;
+};
+void R_GivePicture( const pictureFile_t *file );
+long R_ReadPicture( const char *name, void **data );
+void R_FreePicture( void *data );
+
 void R_LoadPNG( const char *name, byte **pic, int *width, int *height );
 void R_LoadPVR( const char *name, byte **pic, int *width, int *height );
 void R_LoadTGA( const char *name, byte **pic, int *width, int *height );
+void R_LoadDDS( const char *filename, byte **pic, int *width, int *height, GLenum *picFormat, int *numMips );
+void R_SaveDDS( const char *filename, byte *pic, int width, int height, int depth );
+int R_MipSize( int width, int height, GLenum picFormat );
+
+// what the header of a dds file says
+struct ddsInfo_t {
+	int		width, height, levels;
+	GLenum	format;
+	int		start;		// file offset of the largest level
+};
+inline constexpr int DDS_HEAD = 148;	// bytes at the start of the file that R_ReadDDSInfo needs
+bool R_ReadDDSInfo( const char *filename, const byte *file, long len, ddsInfo_t *dds );
+
+// slow GPU readback, no render command may be pending
+bool R_ImageColour( image_t *image, vec3_t colour );
+
+// an image read in the background has no pixels at first, call R_NeedImage before binding it
+
+// returns nullptr if there is no dds
+BackgroundReads::Handle R_ReadDDSLater( const char *name, ddsInfo_t *dds );
+void R_SendLater( image_t *image, BackgroundReads::Handle file, const ddsInfo_t &dds );
+void R_SendLateImage( image_t *image );		// waits until the file is read
+void R_SendAllLateImages( );
+void R_ForgetLateImages( );
+inline void R_NeedImage( image_t *image ) { if ( image->late ) R_SendLateImage( image ); }
+
+// levels: the pixels of all mip levels, largest first
+void R_SendLevels( image_t *image, const ddsInfo_t &dds, const byte *levels );
 
 /*
 ====================================================================
@@ -164,7 +210,7 @@ IMPLEMENTATION SPECIFIC FUNCTIONS
 ====================================================================
 */
 
-void		GLimp_Init( bool fixedFunction );
+void		GLimp_Init( bool fixedFunction );	// fixedFunction is always false
 void		GLimp_Shutdown( );
 void		GLimp_EndFrame( );
 

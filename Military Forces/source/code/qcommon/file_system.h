@@ -1,6 +1,8 @@
 #ifndef FILE_SYSTEM_H
 #define FILE_SYSTEM_H
 
+#include "background_reads.h"
+
 class FileSystem
 {
 public:
@@ -35,6 +37,8 @@ public:
 	static void fCloseFile( fileHandle_t f );
 	static long readFileDir(const char *qpath, void *searchPath, bool unpure, void **buffer);
 	static long readFile(const char *qpath, void **buffer);
+	// head is read now, the rest later
+	static BackgroundReads::Handle readLater( const char *qpath, void *head, int headSize, long *len );
 	static void forceFlush( fileHandle_t f );
 	static void freeFile( void *buffer );
 	static void writeFile( const char *qpath, const void *buffer, int size );

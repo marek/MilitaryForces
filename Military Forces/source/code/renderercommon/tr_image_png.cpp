@@ -21,12 +21,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "tr_common.h"
 
-#include "puff.h"
-
-// we could limit the png size to a lower value here
-#ifndef INT_MAX
-#define INT_MAX 0x1fffffff
-#endif
+#include <climits>
+#include <zlib.h>
 
 /*
 =================
@@ -175,24 +171,6 @@ constexpr int PNG_InterlaceMethod_Interlaced = (1);
 constexpr int PNG_Adam7_NumPasses = (7);
 
 /*
- *  The compressed data starts with a header ...
- */
-
-struct PNG_ZlibHeader
-{
-	uint8_t CompressionMethod;
-	uint8_t Flags;
-};
-
-constexpr int PNG_ZlibHeader_Size = (2);
-
-/*
- *  ... and is followed by a check value
- */
-
-constexpr int PNG_ZlibCheckValue_Size = (4);
-
-/*
  *  Some support functions for buffered files follow.
  */
 
@@ -252,7 +230,7 @@ static struct BufferedFile *ReadBufferedFile(const char *name)
 	 *  Read the file.
 	 */
 
-	BF->Length = ri.FS_ReadFile(const_cast<char *>(name), &buffer.v);
+	BF->Length = R_ReadPicture(const_cast<char *>(name), &buffer.v);
 	BF->Buffer = buffer.b;
 
 	/*
@@ -286,7 +264,7 @@ static void CloseBufferedFile(struct BufferedFile *BF)
 	{
 		if(BF->Buffer)
 		{
-			ri.FS_FreeFile(BF->Buffer);
+			R_FreePicture(BF->Buffer);
 		}
 
 		ri.Free(BF);
@@ -501,274 +479,103 @@ static bool FindChunk(struct BufferedFile *BF, uint32_t ChunkType)
 }
 
 /*
- *  Decompress all IDATs
+ *  Upper limit for the filtered lines, interlaced or not
  */
 
-static uint32_t DecompressIDATs(struct BufferedFile *BF, uint8_t **Buffer)
+static uint32_t LongestImageData(const struct PNG_Chunk_IHDR *IHDR)
 {
-	uint8_t  *DecompressedData;
-	uint32_t  DecompressedDataLength;
+	const uint64_t Width  = BigLong(IHDR->Width);
+	const uint64_t Height = BigLong(IHDR->Height);
+	uint64_t Components;
 
-	uint8_t  *CompressedData;
-	uint8_t  *CompressedDataPtr;
-	uint32_t  CompressedDataLength;
-
-	struct PNG_ChunkHeader *CH;
-
-	uint32_t Length;
-	uint32_t Type;
-
-	int BytesToRewind;
-
-	int32_t   puffResult;
-	uint8_t  *puffDest;
-	uint32_t  puffDestLen;
-	uint8_t  *puffSrc;
-	uint32_t  puffSrcLen;
-
-	/*
-	 *  input verification
-	 */
-
-	if(!(BF && Buffer))
+	switch(IHDR->ColourType)
 	{
-		return(static_cast<uint32_t>(-1));
+		case PNG_ColourType_True      : Components = PNG_NumColourComponents_True;      break;
+		case PNG_ColourType_GreyAlpha : Components = PNG_NumColourComponents_GreyAlpha; break;
+		case PNG_ColourType_TrueAlpha : Components = PNG_NumColourComponents_TrueAlpha; break;
+		default                       : Components = PNG_NumColourComponents_Grey;      break;
 	}
 
 	/*
-	 *  some zeroing
+	 *  Adam7 has less than two lines per image line, each with a filter byte and at most one partial byte
 	 */
 
-	DecompressedData = nullptr;
-	*Buffer = DecompressedData;
+	const uint64_t Lines  = 2 * Height + PNG_Adam7_NumPasses;
+	const uint64_t Length = Height * ((Width * Components * IHDR->BitDepth + 7) / 8) + 2 * Lines;
 
-	CompressedData = nullptr;
-	CompressedDataLength = 0;
+	return((Length > INT_MAX) ? 0 : static_cast<uint32_t>(Length));
+}
 
-	BytesToRewind = 0;
+/*
+ *  Decompress all IDATs, which are one zlib stream cut into chunks
+ */
 
-	/*
-	 *  Find the first IDAT chunk.
-	 */
+static uint32_t DecompressIDATs(struct BufferedFile *BF, uint8_t **Buffer, uint32_t BufferLength)
+{
+	*Buffer = nullptr;
 
-	if(!FindChunk(BF, PNG_ChunkType_IDAT))
+	if(!BufferLength || !FindChunk(BF, PNG_ChunkType_IDAT))
 	{
-		return(static_cast<uint32_t>(-1));
+		return(0);
 	}
 
-	/*
-	 *  Count the size of the uncompressed data
-	 */
+	z_stream Stream = {};
+
+	if(inflateInit(&Stream) != Z_OK)
+	{
+		return(0);
+	}
+
+	uint8_t *DecompressedData = static_cast<uint8_t *>(ri.Malloc(BufferLength));
+
+	Stream.next_out  = DecompressedData;
+	Stream.avail_out = BufferLength;
 
 	while(true)
 	{
-		/*
-		 *  Read chunk header
-		 */
+		const struct PNG_ChunkHeader *CH = static_cast<struct PNG_ChunkHeader *>(BufferedFileRead(BF, PNG_ChunkHeader_Size));
 
-		CH = static_cast<struct PNG_ChunkHeader *>(BufferedFileRead(BF, PNG_ChunkHeader_Size));
-		if(!CH)
+		if(!CH || static_cast<uint32_t>(BigLong(CH->Type)) != PNG_ChunkType_IDAT)
 		{
-			/*
-			 *  Rewind to the start of this adventure
-			 *  and return unsuccessful
-			 */
-
-			BufferedFileRewind(BF, BytesToRewind);
-
-			return(static_cast<uint32_t>(-1));
-		}
-
-		/*
-		 *  Length and Type of chunk
-		 */
-
-		Length = BigLong(CH->Length);
-		Type   = BigLong(CH->Type);
-
-		/*
-		 *  We have reached the end of the IDAT chunks
-		 */
-
-		if(!(Type == PNG_ChunkType_IDAT))
-		{
-			BufferedFileRewind(BF, PNG_ChunkHeader_Size); 
-
 			break;
 		}
 
-		/*
-		 *  Add chunk header to count.
-		 */
+		const uint32_t Length = BigLong(CH->Length);
 
-		BytesToRewind += PNG_ChunkHeader_Size;
-
-		/*
-		 *  Skip to next chunk
-		 */
-
-		if(Length)
+		if(!Length)
 		{
-			if(!BufferedFileSkip(BF, Length + PNG_ChunkCRC_Size))
-			{
-				BufferedFileRewind(BF, BytesToRewind);
-
-				return(static_cast<uint32_t>(-1));
-			}
-
-			BytesToRewind += Length + PNG_ChunkCRC_Size;
-			CompressedDataLength += Length;
-		} 
-	}
-
-	BufferedFileRewind(BF, BytesToRewind);
-
-	CompressedData = static_cast<uint8_t *>(ri.Malloc(CompressedDataLength));
-	if(!CompressedData)
-	{
-		return(static_cast<uint32_t>(-1));
-	}
-
-	CompressedDataPtr = CompressedData;
-
-	/*
-	 *  Collect the compressed Data
-	 */
-
-	while(true)
-	{
-		/*
-		 *  Read chunk header
-		 */
-
-		CH = static_cast<struct PNG_ChunkHeader *>(BufferedFileRead(BF, PNG_ChunkHeader_Size));
-		if(!CH)
-		{
-			ri.Free(CompressedData); 
-
-			return(static_cast<uint32_t>(-1));
-		}
-
-		/*
-		 *  Length and Type of chunk
-		 */
-
-		Length = BigLong(CH->Length);
-		Type   = BigLong(CH->Type);
-
-		/*
-		 *  We have reached the end of the IDAT chunks
-		 */
-
-		if(!(Type == PNG_ChunkType_IDAT))
-		{
-			BufferedFileRewind(BF, PNG_ChunkHeader_Size); 
-
-			break;
-		}
-
-		/*
-		 *  Copy the Data
-		 */
-
-		if(Length)
-		{
-			uint8_t *OrigCompressedData;
-
-			OrigCompressedData = static_cast<uint8_t *>(BufferedFileRead(BF, Length));
-			if(!OrigCompressedData)
-			{
-				ri.Free(CompressedData); 
-
-				return(static_cast<uint32_t>(-1));
-			}
-
 			if(!BufferedFileSkip(BF, PNG_ChunkCRC_Size))
 			{
-				ri.Free(CompressedData); 
-
-				return(static_cast<uint32_t>(-1));
+				break;
 			}
 
-			memcpy(CompressedDataPtr, OrigCompressedData, Length);
-			CompressedDataPtr += Length;
-		} 
+			continue;
+		}
+
+		Stream.next_in  = static_cast<uint8_t *>(BufferedFileRead(BF, Length));
+		Stream.avail_in = Length;
+
+		if(!Stream.next_in || inflate(&Stream, Z_NO_FLUSH) != Z_OK || !BufferedFileSkip(BF, PNG_ChunkCRC_Size))
+		{
+			break;
+		}
 	}
 
 	/*
-	 *  Let puff() calculate the decompressed data length.
+	 *  A wrong check value at the end is no reason to refuse a complete picture
 	 */
 
-	puffDest    = nullptr;
-	puffDestLen = 0;
+	const uint32_t DecompressedDataLength = Stream.total_out;
 
-	/*
-	 *  The zlib header and checkvalue don't belong to the compressed data.
-	 */
+	inflateEnd(&Stream);
 
-	puffSrc    = CompressedData + PNG_ZlibHeader_Size;
-	puffSrcLen = CompressedDataLength - PNG_ZlibHeader_Size - PNG_ZlibCheckValue_Size;
-
-	/*
-	 *  first puff() to calculate the size of the uncompressed data
-	 */
-
-	puffResult = puff(puffDest, &puffDestLen, puffSrc, &puffSrcLen);
-	if(!((puffResult == 0) && (puffDestLen > 0)))
-	{
-		ri.Free(CompressedData);
-
-		return(static_cast<uint32_t>(-1));
-	}
-
-	/*
-	 *  Allocate the buffer for the uncompressed data.
-	 */
-
-	DecompressedData = static_cast<uint8_t *>(ri.Malloc(puffDestLen));
-	if(!DecompressedData)
-	{
-		ri.Free(CompressedData);
-
-		return(static_cast<uint32_t>(-1));
-	}
-
-	/*
-	 *  Set the input again in case something was changed by the last puff() .
-	 */
-
-	puffDest   = DecompressedData;
-	puffSrc    = CompressedData + PNG_ZlibHeader_Size;
-	puffSrcLen = CompressedDataLength - PNG_ZlibHeader_Size - PNG_ZlibCheckValue_Size;
-
-	/*
-	 *  decompression puff()
-	 */
-
-	puffResult = puff(puffDest, &puffDestLen, puffSrc, &puffSrcLen);
-
-	/*
-	 *  The compressed data is not needed anymore.
-	 */
-
-	ri.Free(CompressedData);
-
-	/*
-	 *  Check if the last puff() was successful.
-	 */
-
-	if(!((puffResult == 0) && (puffDestLen > 0)))
+	if(!DecompressedDataLength)
 	{
 		ri.Free(DecompressedData);
 
-		return(static_cast<uint32_t>(-1));
+		return(0);
 	}
 
-	/*
-	 *  Set the output of this function.
-	 */
-
-	DecompressedDataLength = puffDestLen;
 	*Buffer = DecompressedData;
 
 	return(DecompressedDataLength);
@@ -2386,7 +2193,7 @@ void R_LoadPNG(const char *name, byte **pic, int *width, int *height)
 	 *  Decompress all IDAT chunks
 	 */
 
-	DecompressedDataLength = DecompressIDATs(ThePNG, &DecompressedData);
+	DecompressedDataLength = DecompressIDATs(ThePNG, &DecompressedData, LongestImageData(IHDR));
 	if(!(DecompressedDataLength && DecompressedData))
 	{
 		CloseBufferedFile(ThePNG);

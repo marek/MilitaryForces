@@ -47,6 +47,7 @@ void GL_BindToTMU( image_t *image, int tmu )
 
 	if (image)
 	{
+		R_NeedImage(image);
 		if (image->flags & IMGFLAG_CUBEMAP)
 			target = GL_TEXTURE_CUBE_MAP;
 
@@ -453,10 +454,18 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	oldPshadowed = false;
 	oldCubemapIndex = -1;
 	oldSort = ~static_cast<uint64_t>(0);
+	bool sunDue = !backEnd.depthFill;		// after the sky, before anything in front of it
 
 	backEnd.pc.c_surfaces += numDrawSurfs;
 
+	// not worth a depth pass for models if nothing reads the depth
+	const bool skipModels = backEnd.depthFill && !( backEnd.viewParms.flags & VPF_DEPTHSHADOW ) && !r_ssao->asInt()
+		&& !( r_sunlightMode->asInt() && ( backEnd.viewParms.flags & VPF_USESUNLIGHT ) );
+
 	for (i = 0, drawSurf = drawSurfs ; i < numDrawSurfs ; i++, drawSurf++) {
+		if ( skipModels && ( *drawSurf->surface == SF_VAO_MDVMESH || *drawSurf->surface == SF_MDV ) )
+			continue;
+
 		if ( drawSurf->sort == oldSort && drawSurf->cubemapIndex == oldCubemapIndex) {
 			if (backEnd.depthFill && shader && (shader->sort != SS_OPAQUE && shader->sort != SS_PORTAL))
 				continue;
@@ -1224,15 +1233,18 @@ const void	*RB_DrawBuffer( const void *data ) {
 
 	qglDrawBuffer( cmd->buffer );
 
-	// clear screen for debugging
-	if ( r_clear->asInt() ) {
-		if (glRefConfig.framebufferObject && tr.renderFbo) {
-			FBO_Bind(tr.renderFbo);
-		}
-
-		qglClearColor( 1, 0, 0.5, 1 );
-		qglClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
+	// otherwise old frames show through holes in the map
+	if (glRefConfig.framebufferObject && tr.renderFbo) {
+		FBO_Bind(tr.renderFbo);
 	}
+	GL_State( GLS_DEFAULT );
+	qglScissor( 0, 0, glConfig.vidWidth, glConfig.vidHeight );
+	if ( r_clear->asInt() ) {
+		qglClearColor( 1, 0, 0.5, 1 );
+	} else {
+		qglClearColor( 0, 0, 0, 1 );
+	}
+	qglClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
 
 	return reinterpret_cast<const void *>(cmd + 1);
 }

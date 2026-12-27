@@ -1282,12 +1282,11 @@ static void Com_Meminfo_f( ) {
 	memblock_t	*block;
 	int			zoneBytes, zoneBlocks;
 	int			smallZoneBytes;
-	int			botlibBytes, rendererBytes;
+	int			botlibBytes;
 	int			unused;
 
 	zoneBytes = 0;
 	botlibBytes = 0;
-	rendererBytes = 0;
 	zoneBlocks = 0;
 	for (block = mainzone->blocklist.next ; ; block = block->next) {
 		if ( CommandSystem::argc() != 1 ) {
@@ -1299,8 +1298,6 @@ static void Com_Meminfo_f( ) {
 			zoneBlocks++;
 			if ( block->tag == TAG_BOTLIB ) {
 				botlibBytes += block->size;
-			} else if ( block->tag == TAG_RENDERER ) {
-				rendererBytes += block->size;
 			}
 		}
 
@@ -1358,8 +1355,7 @@ static void Com_Meminfo_f( ) {
 	Common::printf( "\n" );
 	Common::printf( "%8i bytes in %i zone blocks\n", zoneBytes, zoneBlocks	);
 	Common::printf( "        %8i bytes in dynamic botlib\n", botlibBytes );
-	Common::printf( "        %8i bytes in dynamic renderer\n", rendererBytes );
-	Common::printf( "        %8i bytes in dynamic other\n", zoneBytes - ( botlibBytes + rendererBytes ) );
+	Common::printf( "        %8i bytes in dynamic other\n", zoneBytes - botlibBytes );
 	Common::printf( "        %8i bytes in small Zone memory\n", smallZoneBytes );
 }
 

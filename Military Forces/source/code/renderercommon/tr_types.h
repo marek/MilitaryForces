@@ -77,8 +77,6 @@ enum refEntityType_t {
 	RT_POLY,
 	RT_SPRITE,
 	RT_BEAM,
-	RT_RAIL_CORE,
-	RT_RAIL_RINGS,
 	RT_LIGHTNING,
 	RT_PORTALSURFACE,		// doesn't draw anything, just info for portals
 
@@ -163,26 +161,6 @@ enum textureCompression_t {
 	TC_S3TC_ARB  // this is for the GL_EXT_texture_compression_s3tc extension.
 };
 
-enum glDriverType_t {
-	GLDRV_ICD,					// driver is integrated with window system
-								// WARNING: there are tests that check for
-								// > GLDRV_ICD for minidriverness, so this
-								// should always be the lowest value in this
-								// enum set
-	GLDRV_STANDALONE,			// driver is a non-3Dfx standalone driver
-	GLDRV_VOODOO				// driver is a 3Dfx standalone driver
-};
-
-enum glHardwareType_t {
-	GLHW_GENERIC,			// where everything works the way it should
-	GLHW_3DFX_2D3D,			// Voodoo Banshee or Voodoo3, relevant since if this is
-							// the hardware type then there can NOT exist a secondary
-							// display adapter
-	GLHW_RIVA128,			// where you can't interpolate alpha
-	GLHW_RAGEPRO,			// where you can't modulate alpha on alpha textures
-	GLHW_PERMEDIA2			// where you don't have src*dst
-};
-
 struct glconfig_t {
 	char					renderer_string[MAX_STRING_CHARS];
 	char					vendor_string[MAX_STRING_CHARS];
@@ -193,9 +171,6 @@ struct glconfig_t {
 	int						numTextureUnits;		// multitexture ability
 
 	int						colorBits, depthBits, stencilBits;
-
-	glDriverType_t			driverType;
-	glHardwareType_t		hardwareType;
 
 	bool				deviceSupportsGamma;
 	textureCompression_t	textureCompression;
@@ -209,9 +184,7 @@ struct glconfig_t {
 
 	int						displayFrequency;
 
-	// synonymous with "does rendering consume the entire screen?", therefore
-	// a Voodoo or Voodoo2 will have this set to TRUE, as will a Win32 ICD that
-	// used CDS.
+	// synonymous with "does rendering consume the entire screen?"
 	bool				isFullscreen;
 	bool				stereoEnabled;
 	bool				smpActive;		// UNUSED, present for compatibility

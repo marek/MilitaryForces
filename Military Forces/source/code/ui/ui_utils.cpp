@@ -2802,7 +2802,7 @@ UI_Utils::item_Multi_CountSettings( itemDef_t *item )
 }
 
 int 
-UI_Utils::item_Multi_FindCvarByValue( itemDef_t *item ) 
+UI_Utils::item_Multi_Current( itemDef_t *item ) 
 {
 	char buff[1024];
 	float value = 0;
@@ -2836,7 +2836,15 @@ UI_Utils::item_Multi_FindCvarByValue( itemDef_t *item )
  			}
  		}
 	}
-	return 0;
+	return -1;
+}
+
+// Index of the current choice, or 0 if the cvar holds none of the choices
+int
+UI_Utils::item_Multi_FindCvarByValue( itemDef_t *item )
+{
+	const int current = item_Multi_Current( item );
+	return current < 0 ? 0 : current;
 }
 
 int 

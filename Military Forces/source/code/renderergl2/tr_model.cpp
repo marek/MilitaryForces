@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // tr_models.c -- model loading and caching
 
 #include "tr_local.h"
+#include <vector>
 
 #define	LL(x) x=LittleLong(x)
 
@@ -60,7 +61,9 @@ qhandle_t R_RegisterMD3(const char *name, model_t *mod)
 		fext++;
 	}
 
-	for (lod = MD3_MAX_LODS - 1 ; lod >= 0 ; lod--)
+	mod->firstLod = 0;
+
+	for (lod = MD3_MAX_LODS - 1 ; lod >= mod->firstLod ; lod--)
 	{
 		if(lod)
 			Com_sprintf(namebuf, sizeof(namebuf), "%s_%d.%s", filename, lod, fext);
@@ -81,6 +84,9 @@ qhandle_t R_RegisterMD3(const char *name, model_t *mod)
 
 		if(loaded)
 		{
+			// a model with fewer levels keeps its best one for longer
+			if(!numLoaded)
+				mod->firstLod = std::clamp(r_lodbias->asInt() - (MD3_MAX_LODS - 1 - lod), 0, lod);
 			mod->numLods++;
 			numLoaded++;
 		}
@@ -90,9 +96,8 @@ qhandle_t R_RegisterMD3(const char *name, model_t *mod)
 
 	if(numLoaded)
 	{
-		// duplicate into higher lod spots that weren't
-		// loaded, in case the user changes r_lodbias on the fly
-		for(lod--; lod >= 0; lod--)
+		// levels that are not loaded use the most detailed one that is
+		for(; lod >= 0; lod--)
 		{
 			mod->numLods++;
 			mod->mdv[lod] = mod->mdv[lod + 1];
@@ -365,6 +370,125 @@ qhandle_t RE_RegisterModel( const char *name ) {
 	return hModel;
 }
 
+// surfaces with the same shader share one vertex buffer
+static void R_CreateMeshVao( mdvModel_t *mdvModel, int firstSurface, int endSurface )
+{
+	constexpr uint32_t packedSize = sizeof(int16_t) * 4;		// size of a packed normal or tangent
+	const bool animated = mdvModel->numFrames > 1;
+	int numVerts = 0, numIndexes = 0;
+
+	for (int i = firstSurface; i < endSurface; i++)
+	{
+		numVerts += mdvModel->surfaces[i].numVerts;
+		numIndexes += mdvModel->surfaces[i].numIndexes;
+	}
+
+	const uint32_t offset_st      = animated ? 0 : sizeof(vec3_t);
+	const uint32_t offset_xyz     = animated ? numVerts * sizeof(vec2_t) : 0;
+	const uint32_t offset_normal  = offset_xyz + sizeof(vec3_t) + (animated ? 0 : sizeof(vec2_t));
+	const uint32_t offset_tangent = offset_normal + packedSize;
+	const uint32_t stride_xyz     = offset_tangent + packedSize - offset_xyz;
+	const uint32_t stride_st      = animated ? sizeof(vec2_t) : stride_xyz;
+	const uint32_t dataSize       = offset_xyz + numVerts * mdvModel->numFrames * stride_xyz;
+
+	byte *data = static_cast<byte *>(ri.Malloc(dataSize));
+	glIndex_t *indexes = static_cast<glIndex_t *>(ri.Malloc(numIndexes * sizeof(*indexes)));
+	int firstVert = 0, firstIndex = 0;
+
+	for (int i = firstSurface; i < endSurface; i++)
+	{
+		mdvSurface_t *surf = &mdvModel->surfaces[i];
+		srfVaoMdvMesh_t *vaoSurf = &mdvModel->vaoSurfaces[i];
+
+		for (int j = 0; j < surf->numVerts; j++)
+			memcpy(data + offset_st + (firstVert + j) * stride_st, &surf->st[j].st, sizeof(vec2_t));
+
+		for (int frame = 0; frame < mdvModel->numFrames; frame++)
+		{
+			for (int j = 0; j < surf->numVerts; j++)
+			{
+				const mdvVertex_t *v = &surf->verts[frame * surf->numVerts + j];
+				const uint32_t at = (frame * numVerts + firstVert + j) * stride_xyz;
+
+				memcpy(data + offset_xyz + at, &v->xyz, sizeof(vec3_t));
+				memcpy(data + offset_normal + at, &v->normal, packedSize);
+				memcpy(data + offset_tangent + at, &v->tangent, packedSize);
+			}
+		}
+
+		for (int j = 0; j < surf->numIndexes; j++)
+			indexes[firstIndex + j] = firstVert + surf->indexes[j];
+
+		vaoSurf->surfaceType = SF_VAO_MDVMESH;
+		vaoSurf->mdvModel = mdvModel;
+		vaoSurf->mdvSurface = surf;
+		vaoSurf->numIndexes = surf->numIndexes;
+		vaoSurf->numVerts = surf->numVerts;
+		vaoSurf->firstIndex = firstIndex;
+		vaoSurf->firstVert = firstVert;
+
+		firstVert += surf->numVerts;
+		firstIndex += surf->numIndexes;
+	}
+
+	vao_t *vao = R_CreateVao(va("staticMD3Mesh_VAO '%s'", mdvModel->surfaces[firstSurface].name), data, dataSize, reinterpret_cast<byte *>(indexes), numIndexes * sizeof(*indexes), VAO_USAGE_STATIC);
+
+	const auto setAttrib = [vao](int index, int count, GLenum type, uint32_t offset, uint32_t stride) {
+		vaoAttrib_t *attrib = &vao->attribs[index];
+
+		attrib->enabled = 1;
+		attrib->count = count;
+		attrib->type = type;
+		attrib->normalized = type == GL_SHORT ? GL_TRUE : GL_FALSE;
+		attrib->offset = offset;
+		attrib->stride = stride;
+	};
+
+	setAttrib(ATTR_INDEX_POSITION, 3, GL_FLOAT, offset_xyz, stride_xyz);
+	setAttrib(ATTR_INDEX_TEXCOORD, 2, GL_FLOAT, offset_st, stride_st);
+	setAttrib(ATTR_INDEX_NORMAL, 4, GL_SHORT, offset_normal, stride_xyz);
+	setAttrib(ATTR_INDEX_TANGENT, 4, GL_SHORT, offset_tangent, stride_xyz);
+
+	if (animated)
+	{
+		vao->attribs[ATTR_INDEX_POSITION2] = vao->attribs[ATTR_INDEX_POSITION];
+		vao->attribs[ATTR_INDEX_NORMAL2  ] = vao->attribs[ATTR_INDEX_NORMAL  ];
+		vao->attribs[ATTR_INDEX_TANGENT2 ] = vao->attribs[ATTR_INDEX_TANGENT ];
+
+		vao->frameSize = stride_xyz * numVerts;
+	}
+
+	Vao_SetVertexPointers(vao);
+
+	for (int i = firstSurface; i < endSurface; i++)
+		mdvModel->vaoSurfaces[i].vao = vao;
+
+	ri.Free(indexes);
+	ri.Free(data);
+}
+
+static void R_CreateModelVaos( mdvModel_t *mdvModel )
+{
+	mdvModel->numVaoSurfaces = mdvModel->numSurfaces;
+	mdvModel->vaoSurfaces = static_cast<srfVaoMdvMesh_t *>(ri.hunkAlloc(sizeof(*mdvModel->vaoSurfaces) * mdvModel->numSurfaces, h_low));
+
+	int first = 0, numVerts = 0;
+
+	for (int i = 0; i < mdvModel->numSurfaces; i++)
+	{
+		if (i > first && numVerts + mdvModel->surfaces[i].numVerts > MAX_VAO_VERTS)
+		{
+			R_CreateMeshVao(mdvModel, first, i);
+			first = i;
+			numVerts = 0;
+		}
+		numVerts += mdvModel->surfaces[i].numVerts;
+	}
+
+	if (first < mdvModel->numSurfaces)
+		R_CreateMeshVao(mdvModel, first, mdvModel->numSurfaces);
+}
+
 /*
 =================
 R_LoadMD3
@@ -470,6 +594,10 @@ static bool R_LoadMD3(model_t * mod, int lod, void *buffer, int bufferSize, cons
 		Q_strncpyz(tagName->name, md3Tag->name, sizeof(tagName->name));
 	}
 
+	// the vertexes of an animated model stay on the graphics card only, RB_SurfaceVaoMdvMesh reads a frame back when it needs one
+	const bool onlyOnCard = mdvModel->numFrames > 1 && glRefConfig.gpuVertexAnimation;
+	std::vector<std::vector<mdvVertex_t>> loadedVerts(onlyOnCard ? md3Model->numSurfaces : 0);
+
 	// swap all the surfaces
 	mdvModel->numSurfaces = md3Model->numSurfaces;
 	mdvModel->surfaces = surf = static_cast<mdvSurface_t *>(ri.hunkAlloc(sizeof(*surf) * md3Model->numSurfaces, h_low));
@@ -517,9 +645,9 @@ static bool R_LoadMD3(model_t * mod, int lod, void *buffer, int bufferSize, cons
 		Q_strlwr(surf->name);
 
 		// strip off a trailing _1 or _2
-		// this is a crutch for q3data being a mess. Only a digit is stripped: these models name their left and
-		// right surfaces _l and _r, and with those cut off too a skin could tell neither wing from the other and
-		// matched neither, so every such surface drew untextured under a team skin
+		// Workaround for the q3data tool. Only a digit is removed: _l and _r mark left and right surfaces,
+		// and without them a skin could not tell the two sides apart, so these surfaces
+		// would be drawn without a texture under a team skin
 		j = strlen( surf->name );
 		if( j > 2 && surf->name[j - 2] == '_' && surf->name[j - 1] >= '0' && surf->name[j - 1] <= '9' )
 		{
@@ -560,7 +688,13 @@ static bool R_LoadMD3(model_t * mod, int lod, void *buffer, int bufferSize, cons
 
 		// swap all the XyzNormals
 		surf->numVerts = md3Surf->numVerts;
-		surf->verts = v = static_cast<mdvVertex_t *>(ri.hunkAlloc(sizeof(*v) * (md3Surf->numVerts * md3Surf->numFrames), h_low));
+		if(onlyOnCard)
+		{
+			loadedVerts[i].resize(static_cast<size_t>(md3Surf->numVerts) * md3Surf->numFrames);
+			surf->verts = v = loadedVerts[i].data();
+		}
+		else
+			surf->verts = v = static_cast<mdvVertex_t *>(ri.hunkAlloc(sizeof(*v) * (md3Surf->numVerts * md3Surf->numFrames), h_low));
 
 		md3xyz = reinterpret_cast<md3XyzNormal_t *>(reinterpret_cast<byte *>(md3Surf) + md3Surf->ofsXyzNormals);
 		for(j = 0; j < md3Surf->numVerts * md3Surf->numFrames; j++, md3xyz++, v++)
@@ -674,150 +808,9 @@ static bool R_LoadMD3(model_t * mod, int lod, void *buffer, int bufferSize, cons
 	}
 	else
 	{
-		srfVaoMdvMesh_t *vaoSurf;
-
-		mdvModel->numVaoSurfaces = mdvModel->numSurfaces;
-		mdvModel->vaoSurfaces = static_cast<srfVaoMdvMesh_t *>(ri.hunkAlloc(sizeof(*mdvModel->vaoSurfaces) * mdvModel->numSurfaces, h_low));
-
-		vaoSurf = mdvModel->vaoSurfaces;
-		surf = mdvModel->surfaces;
-		for (i = 0; i < mdvModel->numSurfaces; i++, vaoSurf++, surf++)
-		{
-			uint32_t offset_xyz, offset_st, offset_normal, offset_tangent;
-			uint32_t stride_xyz, stride_st, stride_normal, stride_tangent;
-			uint32_t dataSize, dataOfs;
-			uint8_t *data;
-
-			if (mdvModel->numFrames > 1)
-			{
-				// vertex animation, store texcoords first, then position/normal/tangents
-				offset_st      = 0;
-				offset_xyz     = surf->numVerts * sizeof(vec2_t);
-				offset_normal  = offset_xyz + sizeof(vec3_t);
-				offset_tangent = offset_normal + sizeof(int16_t) * 4;
-				stride_st  = sizeof(vec2_t);
-				stride_xyz = sizeof(vec3_t) + sizeof(int16_t) * 4;
-				stride_xyz += sizeof(int16_t) * 4;
-				stride_normal = stride_tangent = stride_xyz;
-
-				dataSize = offset_xyz + surf->numVerts * mdvModel->numFrames * stride_xyz;
-			}
-			else
-			{
-				// no animation, interleave everything
-				offset_xyz     = 0;
-				offset_st      = offset_xyz + sizeof(vec3_t);
-				offset_normal  = offset_st + sizeof(vec2_t);
-				offset_tangent = offset_normal + sizeof(int16_t) * 4;
-				stride_xyz = offset_tangent + sizeof(int16_t) * 4;
-				stride_st = stride_normal = stride_tangent = stride_xyz;
-
-				dataSize = surf->numVerts * stride_xyz;
-			}
-
-
-			data = static_cast<uint8_t *>(ri.Malloc(dataSize));
-			dataOfs = 0;
-
-			if (mdvModel->numFrames > 1)
-			{
-				st = surf->st;
-				for ( j = 0 ; j < surf->numVerts ; j++, st++ ) {
-					memcpy(data + dataOfs, &st->st, sizeof(vec2_t));
-					dataOfs += sizeof(st->st);
-				}
-
-				v = surf->verts;
-				for ( j = 0; j < surf->numVerts * mdvModel->numFrames ; j++, v++ )
-				{
-					// xyz
-					memcpy(data + dataOfs, &v->xyz, sizeof(vec3_t));
-					dataOfs += sizeof(vec3_t);
-
-					// normal
-					memcpy(data + dataOfs, &v->normal, sizeof(int16_t) * 4);
-					dataOfs += sizeof(int16_t) * 4;
-
-					// tangent
-					memcpy(data + dataOfs, &v->tangent, sizeof(int16_t) * 4);
-					dataOfs += sizeof(int16_t) * 4;
-				}
-			}
-			else
-			{
-				v = surf->verts;
-				st = surf->st;
-				for ( j = 0; j < surf->numVerts; j++, v++, st++ )
-				{
-					// xyz
-					memcpy(data + dataOfs, &v->xyz, sizeof(vec3_t));
-					dataOfs += sizeof(v->xyz);
-
-					// st
-					memcpy(data + dataOfs, &st->st, sizeof(vec2_t));
-					dataOfs += sizeof(st->st);
-
-					// normal
-					memcpy(data + dataOfs, &v->normal, sizeof(int16_t) * 4);
-					dataOfs += sizeof(int16_t) * 4;
-
-					// tangent
-					memcpy(data + dataOfs, &v->tangent, sizeof(int16_t) * 4);
-					dataOfs += sizeof(int16_t) * 4;
-				}
-			}
-
-			vaoSurf->surfaceType = SF_VAO_MDVMESH;
-			vaoSurf->mdvModel = mdvModel;
-			vaoSurf->mdvSurface = surf;
-			vaoSurf->numIndexes = surf->numIndexes;
-			vaoSurf->numVerts = surf->numVerts;
-			
-			vaoSurf->vao = R_CreateVao(va("staticMD3Mesh_VAO '%s'", surf->name), data, dataSize, reinterpret_cast<byte *>(surf->indexes), surf->numIndexes * sizeof(*surf->indexes), VAO_USAGE_STATIC);
-
-			vaoSurf->vao->attribs[ATTR_INDEX_POSITION].enabled = 1;
-			vaoSurf->vao->attribs[ATTR_INDEX_TEXCOORD].enabled = 1;
-			vaoSurf->vao->attribs[ATTR_INDEX_NORMAL  ].enabled = 1;
-			vaoSurf->vao->attribs[ATTR_INDEX_TANGENT ].enabled = 1;
-
-			vaoSurf->vao->attribs[ATTR_INDEX_POSITION].count = 3;
-			vaoSurf->vao->attribs[ATTR_INDEX_TEXCOORD].count = 2;
-			vaoSurf->vao->attribs[ATTR_INDEX_NORMAL  ].count = 4;
-			vaoSurf->vao->attribs[ATTR_INDEX_TANGENT ].count = 4;
-
-			vaoSurf->vao->attribs[ATTR_INDEX_POSITION].type = GL_FLOAT;
-			vaoSurf->vao->attribs[ATTR_INDEX_TEXCOORD].type = GL_FLOAT;
-			vaoSurf->vao->attribs[ATTR_INDEX_NORMAL  ].type = GL_SHORT;
-			vaoSurf->vao->attribs[ATTR_INDEX_TANGENT ].type = GL_SHORT;
-
-			vaoSurf->vao->attribs[ATTR_INDEX_POSITION].normalized = GL_FALSE;
-			vaoSurf->vao->attribs[ATTR_INDEX_TEXCOORD].normalized = GL_FALSE;
-			vaoSurf->vao->attribs[ATTR_INDEX_NORMAL  ].normalized = GL_TRUE;
-			vaoSurf->vao->attribs[ATTR_INDEX_TANGENT ].normalized = GL_TRUE;
-
-			vaoSurf->vao->attribs[ATTR_INDEX_POSITION].offset = offset_xyz;
-			vaoSurf->vao->attribs[ATTR_INDEX_TEXCOORD].offset = offset_st;
-			vaoSurf->vao->attribs[ATTR_INDEX_NORMAL  ].offset = offset_normal;
-			vaoSurf->vao->attribs[ATTR_INDEX_TANGENT ].offset = offset_tangent;
-
-			vaoSurf->vao->attribs[ATTR_INDEX_POSITION].stride = stride_xyz;
-			vaoSurf->vao->attribs[ATTR_INDEX_TEXCOORD].stride = stride_st;
-			vaoSurf->vao->attribs[ATTR_INDEX_NORMAL  ].stride = stride_normal;
-			vaoSurf->vao->attribs[ATTR_INDEX_TANGENT ].stride = stride_tangent;
-
-			if (mdvModel->numFrames > 1)
-			{
-				vaoSurf->vao->attribs[ATTR_INDEX_POSITION2] = vaoSurf->vao->attribs[ATTR_INDEX_POSITION];
-				vaoSurf->vao->attribs[ATTR_INDEX_NORMAL2  ] = vaoSurf->vao->attribs[ATTR_INDEX_NORMAL  ];
-				vaoSurf->vao->attribs[ATTR_INDEX_TANGENT2 ] = vaoSurf->vao->attribs[ATTR_INDEX_TANGENT ];
-
-				vaoSurf->vao->frameSize = stride_xyz    * surf->numVerts;
-			}
-
-			Vao_SetVertexPointers(vaoSurf->vao);
-
-			ri.Free(data);
-		}
+		R_CreateModelVaos(mdvModel);
+		for(i = 0; onlyOnCard && i < mdvModel->numSurfaces; i++)
+			mdvModel->surfaces[i].verts = nullptr;
 	}
 
 	return true;

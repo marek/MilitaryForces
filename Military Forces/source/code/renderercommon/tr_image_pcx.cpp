@@ -74,7 +74,7 @@ void R_LoadPCX ( const char *filename, byte **pic, int *width, int *height)
 	//
 	// load the file
 	//
-	len = ri.FS_ReadFile( const_cast< char *>(filename), &raw.v);
+	len = R_ReadPicture( const_cast< char *>(filename), &raw.v);
 	if (!raw.b || len < 0) {
 		return;
 	}
@@ -82,7 +82,7 @@ void R_LoadPCX ( const char *filename, byte **pic, int *width, int *height)
 	if(static_cast<unsigned>(len) < sizeof(pcx_t))
 	{
 		ri.Printf (PRINT_ALL, "PCX truncated: %s\n", filename);
-		ri.FS_FreeFile (raw.v);
+		R_FreePicture(raw.v);
 		return;
 	}
 
@@ -138,14 +138,15 @@ void R_LoadPCX ( const char *filename, byte **pic, int *width, int *height)
 	if(pix < pic8+size)
 	{
 		ri.Printf (PRINT_ALL, "PCX file truncated: %s\n", filename);
-		ri.FS_FreeFile (pcx);
+		R_FreePicture(pcx);
 		ri.Free (pic8);
+		return;
 	}
 
 	if (raw.b-reinterpret_cast<byte*>(pcx) >= end - (byte*)769 || end[-769] != 0x0c)
 	{
 		ri.Printf (PRINT_ALL, "PCX missing palette: %s\n", filename);
-		ri.FS_FreeFile (pcx);
+		R_FreePicture(pcx);
 		ri.Free (pic8);
 		return;
 	}
@@ -170,6 +171,6 @@ void R_LoadPCX ( const char *filename, byte **pic, int *width, int *height)
 
 	*pic = out;
 
-	ri.FS_FreeFile (pcx);
+	R_FreePicture(pcx);
 	ri.Free (pic8);
 }

@@ -40,9 +40,9 @@ R_DrawElements
 
 void R_DrawElements( int numIndexes, int firstIndex )
 {
-	if (tess.useCacheVao)
+	if (tess.drawsRanges)
 	{
-		VaoCache_DrawElements(numIndexes, firstIndex);
+		RB_DrawRanges();
 	}
 	else
 	{
@@ -302,7 +302,7 @@ void RB_BeginSurface( shader_t *shader, int fogNum, int cubemapIndex ) {
 	tess.numPasses = state->numUnfoggedPasses;
 	tess.currentStageIteratorFunc = state->optimalStageIteratorFunc;
 	tess.useInternalVao = true;
-	tess.useCacheVao = false;
+	tess.drawsRanges = false;
 
 	tess.shaderTime = backEnd.refdef.floatTime - tess.shader->timeOffset;
 	if (tess.shader->clampTime && tess.shaderTime >= tess.shader->clampTime) {
@@ -604,7 +604,7 @@ static void ComputeShaderColors( shaderStage_t *pStage, vec4_t baseColor, vec4_t
 
 			vertColor[0] =
 			vertColor[1] =
-			vertColor[2] = overbright;
+			vertColor[2] = 1.0f;
 			vertColor[3] = 1.0f;
 			break;
 		case CGEN_CONST:
@@ -669,7 +669,7 @@ static void ComputeShaderColors( shaderStage_t *pStage, vec4_t baseColor, vec4_t
 		case CGEN_LIGHTING_DIFFUSE:
 			baseColor[0] =
 			baseColor[1] =
-			baseColor[2] = overbright;
+			baseColor[2] = 1.0f;
 			break;
 		case CGEN_IDENTITY_LIGHTING:
 		case CGEN_BAD:
@@ -1814,12 +1814,6 @@ void RB_EndSurface( ) {
 		return;
 	}
 
-	if (tess.useCacheVao)
-	{
-		// upload indexes now
-		VaoCache_Commit();
-	}
-
 	//
 	// update performance counters
 	//
@@ -1846,7 +1840,11 @@ void RB_EndSurface( ) {
 	tess.numIndexes = 0;
 	tess.numVertexes = 0;
 	tess.firstIndex = 0;
-	tess.useCacheVao = false;
+	if ( tess.drawsRanges ) {
+		// so that surfaces that have one frame are not lerped
+		glState.vertexAnimation = false;
+		tess.drawsRanges = false;
+	}
 	tess.useInternalVao = false;
 
 	GLimp_LogComment( "----------\n" );

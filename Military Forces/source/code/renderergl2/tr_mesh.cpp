@@ -80,6 +80,21 @@ static float ProjectRadius( float r, vec3_t location )
 	return pr;
 }
 
+// far away most parts are under a pixel
+static bool R_TooSmallToSee( const mdvModel_t *model, const trRefEntity_t *ent )
+{
+	if ( ( tr.viewParms.flags & ( VPF_SHADOWMAP | VPF_DEPTHSHADOW ) ) || ( ent->e.renderfx & ( RF_FIRST_PERSON | RF_DEPTHHACK ) ) )
+		return false;
+
+	const float radius = std::max( model->frames[ent->e.frame].radius, model->frames[ent->e.oldframe].radius )
+		* ( ent->e.nonNormalizedAxes ? VectorLength( ent->e.axis[0] ) : 1.0f );
+	const float distance = Distance( ent->e.origin, tr.viewParms.or.origin ) - radius;
+	const float pixelsAtOne = tr.viewParms.viewportWidth / tanf( DEG2RAD( tr.viewParms.fovX ) * 0.5f );
+
+	return distance > 0 && radius * pixelsAtOne < r_smallestModel->asFloat() * distance;
+}
+
+
 /*
 =============
 R_CullModel
@@ -232,7 +247,7 @@ int R_ComputeLOD( trRefEntity_t *ent ) {
 		}
 	}
 
-	lod += r_lodbias->asInt();
+	lod += tr.currentModel->firstLod;
 	
 	if ( lod >= tr.currentModel->numLods )
 		lod = tr.currentModel->numLods - 1;
@@ -335,7 +350,7 @@ void R_AddMD3Surfaces( trRefEntity_t *ent ) {
 	// is outside the view frustum.
 	//
 	cull = R_CullModel ( model, ent );
-	if ( cull == CULL_OUT ) {
+	if ( cull == CULL_OUT || R_TooSmallToSee( model, ent ) ) {
 		return;
 	}
 

@@ -21,6 +21,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 // tr_surf.c
 #include "tr_local.h"
+#include <vector>
 
 /*
 
@@ -403,49 +404,34 @@ static void RB_SurfaceVertsAndIndexes( int numVerts, srfVert_t *verts, int numIn
 	tess.numVertexes += numVerts;
 }
 
-static bool RB_SurfaceVaoCached(int numVerts, srfVert_t *verts, int numIndexes, glIndex_t *indexes, uint64_t dlightBits, int pshadowBits)
+// false = must go through the batch
+static bool RB_SurfaceFromWorldVao( const srfBspSurface_t *srf )
 {
-	bool recycleVertexBuffer = false;
-	bool recycleIndexBuffer = false;
-	bool endSurface = false;
-
-	if (!r_vaoCache->asInt())
+	if ( !srf->vao )
 		return false;
 
-	if (!(!ShaderRequiresCPUDeforms(tess.shader) && !tess.shader->isSky && !tess.shader->isPortal))
+	if ( ShaderRequiresCPUDeforms( tess.shader ) || tess.shader->isSky || tess.shader->isPortal )
 		return false;
 
-	if (!numIndexes || !numVerts)
-		return false;
+	RB_CheckVao( srf->vao );
 
-	VaoCache_BindVao();
-
-	tess.dlightBits |= dlightBits;
-	tess.pshadowBits |= pshadowBits;
-
-	VaoCache_CheckAdd(&endSurface, &recycleVertexBuffer, &recycleIndexBuffer, numVerts, numIndexes);
-
-	if (endSurface)
+	if ( RB_RangesFull() && tess.numIndexes )
 	{
 		RB_EndSurface();
-		RB_BeginSurface(tess.shader, tess.fogNum, tess.cubemapIndex);
+		RB_BeginSurface( tess.shader, tess.fogNum, tess.cubemapIndex );
+		tess.useInternalVao = false;
 	}
 
-	if (recycleVertexBuffer)
-		VaoCache_RecycleVertexBuffer();
+	if ( !tess.numIndexes )
+		RB_ClearRanges();
 
-	if (recycleIndexBuffer)
-		VaoCache_RecycleIndexBuffer();
+	RB_AddRange( srf->firstIndex, srf->numIndexes );
 
-	if (!tess.numVertexes)
-		VaoCache_InitQueue();
-
-	VaoCache_AddSurface(verts, numVerts, indexes, numIndexes);
-
-	tess.numIndexes += numIndexes;
-	tess.numVertexes += numVerts;
-	tess.useInternalVao = false;
-	tess.useCacheVao = true;
+	tess.drawsRanges = true;
+	tess.dlightBits |= srf->dlightBits;
+	tess.pshadowBits |= srf->pshadowBits;
+	tess.numIndexes += srf->numIndexes;
+	tess.numVertexes += srf->numVerts;
 
 	return true;
 }
@@ -457,11 +443,8 @@ RB_SurfaceTriangles
 =============
 */
 static void RB_SurfaceTriangles( srfBspSurface_t *srf ) {
-	if (RB_SurfaceVaoCached(srf->numVerts, srf->verts, srf->numIndexes,
-		srf->indexes, srf->dlightBits, srf->pshadowBits))
-	{
+	if ( RB_SurfaceFromWorldVao( srf ) )
 		return;
-	}
 
 	RB_SurfaceVertsAndIndexes(srf->numVerts, srf->verts, srf->numIndexes,
 			srf->indexes, srf->dlightBits, srf->pshadowBits);
@@ -557,7 +540,7 @@ static void RB_SurfaceBeam( )
 
 //================================================================================
 
-static void DoRailCore( const vec3_t start, const vec3_t end, const vec3_t up, float len, float spanWidth )
+static void DoBeamQuad( const vec3_t start, const vec3_t end, const vec3_t up, float len, float spanWidth )
 {
 	float		spanWidth2;
 	int			vbase;
@@ -614,128 +597,6 @@ static void DoRailCore( const vec3_t start, const vec3_t end, const vec3_t up, f
 	tess.indexes[tess.numIndexes++] = vbase + 3;
 }
 
-static void DoRailDiscs( int numSegs, const vec3_t start, const vec3_t dir, const vec3_t right, const vec3_t up )
-{
-	int i;
-	vec3_t	pos[4];
-	vec3_t	v;
-	int		spanWidth = r_railWidth->asInt();
-	float c, s;
-	float		scale;
-
-	if ( numSegs > 1 )
-		numSegs--;
-	if ( !numSegs )
-		return;
-
-	scale = 0.25;
-
-	for ( i = 0; i < 4; i++ )
-	{
-		c = cos( DEG2RAD( 45 + i * 90 ) );
-		s = sin( DEG2RAD( 45 + i * 90 ) );
-		v[0] = ( right[0] * c + up[0] * s ) * scale * spanWidth;
-		v[1] = ( right[1] * c + up[1] * s ) * scale * spanWidth;
-		v[2] = ( right[2] * c + up[2] * s ) * scale * spanWidth;
-		VectorAdd( start, v, pos[i] );
-
-		if ( numSegs > 1 )
-		{
-			// offset by 1 segment if we're doing a long distance shot
-			VectorAdd( pos[i], dir, pos[i] );
-		}
-	}
-
-	RB_CheckVao(tess.vao);
-
-	for ( i = 0; i < numSegs; i++ )
-	{
-		int j;
-
-		RB_CHECKOVERFLOW( 4, 6 );
-
-		for ( j = 0; j < 4; j++ )
-		{
-			VectorCopy( pos[j], tess.xyz[tess.numVertexes] );
-			tess.texCoords[tess.numVertexes][0] = (j < 2);
-			tess.texCoords[tess.numVertexes][1] = (j && j != 3);
-			tess.color[tess.numVertexes][0] = backEnd.currentEntity->e.shaderRGBA[0] * 257;
-			tess.color[tess.numVertexes][1] = backEnd.currentEntity->e.shaderRGBA[1] * 257;
-			tess.color[tess.numVertexes][2] = backEnd.currentEntity->e.shaderRGBA[2] * 257;
-			tess.numVertexes++;
-
-			VectorAdd( pos[j], dir, pos[j] );
-		}
-
-		tess.indexes[tess.numIndexes++] = tess.numVertexes - 4 + 0;
-		tess.indexes[tess.numIndexes++] = tess.numVertexes - 4 + 1;
-		tess.indexes[tess.numIndexes++] = tess.numVertexes - 4 + 3;
-		tess.indexes[tess.numIndexes++] = tess.numVertexes - 4 + 3;
-		tess.indexes[tess.numIndexes++] = tess.numVertexes - 4 + 1;
-		tess.indexes[tess.numIndexes++] = tess.numVertexes - 4 + 2;
-	}
-}
-
-/*
-** RB_SurfaceRailRinges
-*/
-static void RB_SurfaceRailRings( ) {
-	refEntity_t *e;
-	int			numSegs;
-	int			len;
-	vec3_t		vec;
-	vec3_t		right, up;
-	vec3_t		start, end;
-
-	e = &backEnd.currentEntity->e;
-
-	VectorCopy( e->oldorigin, start );
-	VectorCopy( e->origin, end );
-
-	// compute variables
-	VectorSubtract( end, start, vec );
-	len = VectorNormalize( vec );
-	MakeNormalVectors( vec, right, up );
-	numSegs = ( len ) / r_railSegmentLength->asFloat();
-	if ( numSegs <= 0 ) {
-		numSegs = 1;
-	}
-
-	VectorScale( vec, r_railSegmentLength->asFloat(), vec );
-
-	DoRailDiscs( numSegs, start, vec, right, up );
-}
-
-/*
-** RB_SurfaceRailCore
-*/
-static void RB_SurfaceRailCore( ) {
-	refEntity_t *e;
-	int			len;
-	vec3_t		right;
-	vec3_t		vec;
-	vec3_t		start, end;
-	vec3_t		v1, v2;
-
-	e = &backEnd.currentEntity->e;
-
-	VectorCopy( e->oldorigin, start );
-	VectorCopy( e->origin, end );
-
-	VectorSubtract( end, start, vec );
-	len = VectorNormalize( vec );
-
-	// compute side vector
-	VectorSubtract( start, backEnd.viewParms.or.origin, v1 );
-	VectorNormalize( v1 );
-	VectorSubtract( end, backEnd.viewParms.or.origin, v2 );
-	VectorNormalize( v2 );
-	CrossProduct( v1, v2, right );
-	VectorNormalize( right );
-
-	DoRailCore( start, end, right, len, r_railCoreWidth->asInt() );
-}
-
 /*
 ** RB_SurfaceLightningBolt
 */
@@ -768,21 +629,18 @@ static void RB_SurfaceLightningBolt( ) {
 	for ( i = 0 ; i < 4 ; i++ ) {
 		vec3_t	temp;
 
-		DoRailCore( start, end, right, len, 8 );
+		DoBeamQuad( start, end, right, len, 8 );
 		RotatePointAroundVector( temp, vec, right, 45 );
 		VectorCopy( temp, right );
 	}
 }
 
 
-static void LerpMeshVertexes(mdvSurface_t *surf, float backlerp)
+static void LerpMeshVertexes(const mdvSurface_t *surf, const mdvVertex_t *newVerts, const mdvVertex_t *oldVerts, float backlerp)
 {
 	float *outXyz;
 	int16_t *outNormal, *outTangent;
-	mdvVertex_t *newVerts;
 	int		vertNum;
-
-	newVerts = surf->verts + backEnd.currentEntity->e.frame * surf->numVerts;
 
 	outXyz =     tess.xyz[tess.numVertexes];
 	outNormal =  tess.normal[tess.numVertexes];
@@ -811,10 +669,6 @@ static void LerpMeshVertexes(mdvSurface_t *surf, float backlerp)
 		//
 		// interpolate and copy the vertex and normal
 		//
-
-		mdvVertex_t *oldVerts;
-
-		oldVerts = surf->verts + backEnd.currentEntity->e.oldframe * surf->numVerts;
 
 		for (vertNum=0 ; vertNum < surf->numVerts ; vertNum++)
 		{
@@ -846,7 +700,9 @@ static void LerpMeshVertexes(mdvSurface_t *surf, float backlerp)
 RB_SurfaceMesh
 =============
 */
-static void RB_SurfaceMesh(mdvSurface_t *surface) {
+static void RB_SurfaceMesh(mdvSurface_t *surface, const srfVaoMdvMesh_t *onCard) {
+	const refEntity_t &ent = backEnd.currentEntity->e;
+	const mdvVertex_t *newVerts, *oldVerts;
 	int				j;
 	float			backlerp;
 	mdvSt_t			*texCoords;
@@ -863,7 +719,32 @@ static void RB_SurfaceMesh(mdvSurface_t *surface) {
 
 	RB_CHECKOVERFLOW( surface->numVerts, surface->numIndexes );
 
-	LerpMeshVertexes (surface, backlerp);
+	if ( surface->verts ) {
+		newVerts = surface->verts + ent.frame * surface->numVerts;
+		oldVerts = surface->verts + ent.oldframe * surface->numVerts;
+	} else {
+		// an animated model has its vertexes on the graphics card only
+		static std::vector<mdvVertex_t> frames;
+		const vao_t *vao = onCard->vao;
+		const GLsizeiptr size = surface->numVerts * sizeof(mdvVertex_t);
+		static_assert( sizeof(mdvVertex_t) == sizeof(vec3_t) + 2 * 4 * sizeof(int16_t), "same layout as in R_CreateMeshVao" );
+
+		frames.resize( 2 * static_cast<size_t>(surface->numVerts) );
+		newVerts = frames.data();
+		oldVerts = frames.data() + surface->numVerts;
+
+		const auto readFrame = [&](int frame, mdvVertex_t *to) {
+			const GLintptr at = vao->attribs[ATTR_INDEX_POSITION].offset + static_cast<GLintptr>(frame) * vao->frameSize + onCard->firstVert * sizeof(mdvVertex_t);
+			qglGetBufferSubData( GL_ARRAY_BUFFER, at, size, to );
+		};
+		qglBindBuffer( GL_ARRAY_BUFFER, vao->vertexesVBO );
+		readFrame( ent.frame, frames.data() );
+		if ( backlerp != 0 )
+			readFrame( ent.oldframe, frames.data() + surface->numVerts );
+		qglBindBuffer( GL_ARRAY_BUFFER, tess.vao->vertexesVBO );
+	}
+
+	LerpMeshVertexes (surface, newVerts, oldVerts, backlerp);
 
 	Bob = tess.numIndexes;
 	Doug = tess.numVertexes;
@@ -886,17 +767,18 @@ static void RB_SurfaceMesh(mdvSurface_t *surface) {
 }
 
 
+static void RB_SurfaceMesh(mdvSurface_t *surface) {
+	RB_SurfaceMesh( surface, nullptr );
+}
+
 /*
 ==============
 RB_SurfaceFace
 ==============
 */
 static void RB_SurfaceFace( srfBspSurface_t *srf ) {
-	if (RB_SurfaceVaoCached(srf->numVerts, srf->verts, srf->numIndexes,
-		srf->indexes, srf->dlightBits, srf->pshadowBits))
-	{
+	if ( RB_SurfaceFromWorldVao( srf ) )
 		return;
-	}
 
 	RB_SurfaceVertsAndIndexes(srf->numVerts, srf->verts, srf->numIndexes,
 			srf->indexes, srf->dlightBits, srf->pshadowBits);
@@ -956,23 +838,7 @@ static void RB_SurfaceGrid( srfBspSurface_t *srf ) {
 	float	lodError;
 	int		lodWidth, lodHeight;
 	int		numVertexes;
-	uint64_t		dlightBits;
-	int     pshadowBits;
 	//uint64_t		*vDlightBits;
-
-	if (RB_SurfaceVaoCached(srf->numVerts, srf->verts, srf->numIndexes,
-		srf->indexes, srf->dlightBits, srf->pshadowBits))
-	{
-		return;
-	}
-
-	RB_CheckVao(tess.vao);
-
-	dlightBits = srf->dlightBits;
-	tess.dlightBits |= dlightBits;
-
-	pshadowBits = srf->pshadowBits;
-	tess.pshadowBits |= pshadowBits;
 
 	// determine the allowable discrepance
 	lodError = LodErrorForVolume( srf->lodOrigin, srf->lodRadius );
@@ -1001,6 +867,14 @@ static void RB_SurfaceGrid( srfBspSurface_t *srf ) {
 	heightTable[lodHeight] = srf->height-1;
 	lodHeight++;
 
+	// the world's buffer has the full detail only
+	if ( lodWidth == srf->width && lodHeight == srf->height && RB_SurfaceFromWorldVao( srf ) )
+		return;
+
+	RB_CheckVao( tess.vao );
+
+	tess.dlightBits |= srf->dlightBits;
+	tess.pshadowBits |= srf->pshadowBits;
 
 	// very large grids may have more points or indexes than can be fit
 	// in the tess structure, so we may have to issue it in multiple passes
@@ -1184,12 +1058,6 @@ static void RB_SurfaceEntity( surfaceType_t *surfType ) {
 	case RT_BEAM:
 		RB_SurfaceBeam();
 		break;
-	case RT_RAIL_CORE:
-		RB_SurfaceRailCore();
-		break;
-	case RT_RAIL_RINGS:
-		RB_SurfaceRailRings();
-		break;
 	case RT_LIGHTNING:
 		RB_SurfaceLightningBolt();
 		break;
@@ -1219,14 +1087,24 @@ void RB_SurfaceVaoMdvMesh(srfVaoMdvMesh_t * surface)
 
 	if (ShaderRequiresCPUDeforms(tess.shader))
 	{
-		RB_SurfaceMesh(surface->mdvSurface);
+		RB_SurfaceMesh(surface->mdvSurface, surface);
 		return;
 	}
 
 	if(!surface->vao)
 		return;
 
-	//RB_CheckVao(surface->vao);
+	// merged entities need no flush when the entity changes
+	const bool joinSurfaces = !tess.shader->entityMergable;
+
+	if (joinSurfaces && tess.drawsRanges && glState.currentVao == surface->vao && !RB_RangesFull())
+	{
+		RB_AddRange(surface->firstIndex, surface->numIndexes);
+		tess.numIndexes += surface->numIndexes;
+		tess.numVertexes += surface->numVerts;
+		return;
+	}
+
 	RB_EndSurface();
 	RB_BeginSurface(tess.shader, tess.fogNum, tess.cubemapIndex);
 
@@ -1234,6 +1112,9 @@ void RB_SurfaceVaoMdvMesh(srfVaoMdvMesh_t * surface)
 
 	tess.useInternalVao = false;
 
+	RB_ClearRanges();
+	RB_AddRange(surface->firstIndex, surface->numIndexes);
+	tess.drawsRanges = true;
 	tess.numIndexes = surface->numIndexes;
 	tess.numVertexes = surface->numVerts;
 
@@ -1293,10 +1174,8 @@ void RB_SurfaceVaoMdvMesh(srfVaoMdvMesh_t * surface)
 		}
 	}
 
-	RB_EndSurface();
-
-	// So we don't lerp surfaces that shouldn't be lerped
-	glState.vertexAnimation = false;
+	if (!joinSurfaces)
+		RB_EndSurface();
 }
 
 static void RB_SurfaceSkip( void *surf ) {
@@ -1310,7 +1189,7 @@ void (*rb_surfaceTable[SF_NUM_SURFACE_TYPES])( void *) = {
 	reinterpret_cast<void(*)(void*)>(RB_SurfaceGrid),			// SF_GRID,
 	reinterpret_cast<void(*)(void*)>(RB_SurfaceTriangles),		// SF_TRIANGLES,
 	reinterpret_cast<void(*)(void*)>(RB_SurfacePolychain),		// SF_POLY,
-	reinterpret_cast<void(*)(void*)>(RB_SurfaceMesh),			// SF_MDV,
+	reinterpret_cast<void(*)(void*)>(static_cast<void(*)(mdvSurface_t*)>(RB_SurfaceMesh)),			// SF_MDV,
 	reinterpret_cast<void(*)(void*)>(RB_MDRSurfaceAnim),		// SF_MDR,
 	reinterpret_cast<void(*)(void*)>(RB_IQMSurfaceAnim),		// SF_IQM,
 	reinterpret_cast<void(*)(void*)>(RB_SurfaceFlare),		// SF_FLARE,

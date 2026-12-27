@@ -1515,3 +1515,12 @@ extern int ZEXPORT unzSetOffset (unzFile file, uLong pos)
     s->current_file_ok = (err == UNZ_OK);
     return err;
 }
+
+extern uLong ZEXPORT unzGetCurrentFileStart (unzFile file)
+{
+    const unz_s* s = static_cast<unz_s*>(file);
+
+    if (s==nullptr || s->pfile_in_zip_read==nullptr)
+        return 0;
+    return s->pfile_in_zip_read->pos_in_zipfile + s->pfile_in_zip_read->byte_before_the_zipfile;
+}

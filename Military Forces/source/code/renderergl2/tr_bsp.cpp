@@ -23,9 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "tr_local.h"
 
-#define JSON_IMPLEMENTATION
 #include "../qcommon/json.h"
-#undef JSON_IMPLEMENTATION
 
 /*
 
@@ -105,7 +103,7 @@ static	void R_ColorShiftLightingBytes( byte in[4], byte out[4] ) {
 	int		shift, r, g, b;
 
 	// shift the color data based on overbright range
-	shift = r_mapOverBrightBits->asInt() - tr.overbrightBits;
+	shift = r_mapOverBrightBits->asInt();
 
 	// shift the data based on overbright range
 	r = in[0] << shift;
@@ -139,7 +137,7 @@ R_ColorShiftLightingFloats
 static void R_ColorShiftLightingFloats(float in[4], float out[4])
 {
 	float	r, g, b;
-	float   scale = (1 << (r_mapOverBrightBits->asInt() - tr.overbrightBits)) / 255.0f;
+	float   scale = (1 << r_mapOverBrightBits->asInt()) / 255.0f;
 
 	r = in[0] * scale;
 	g = in[1] * scale;
@@ -2711,6 +2709,7 @@ void RE_LoadWorldMap( const char *name ) {
 	if ( tr.worldMapLoaded ) {
 		ri.Error( ERR_DROP, "ERROR: attempted to redundantly load world map" );
 	}
+	R_DelayImages( true );
 
 	// set default map light scale
 	tr.sunShadowScale = 0.5f;
@@ -2995,6 +2994,8 @@ void RE_LoadWorldMap( const char *name ) {
 			R_AssignCubemapsToWorldSurfaces();
 		}
 	}
+
+	R_CreateWorldVaos( &s_worldData );
 
 	s_worldData.dataSize = static_cast<byte *>(ri.hunkAlloc(0, h_low)) - startMarker;
 
