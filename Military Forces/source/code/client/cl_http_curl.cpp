@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #ifdef USE_HTTP
 
 #include "client.h"
+#include <atomic>
 #include "mf_version.h"
 
 #ifdef USE_INTERNAL_CURL_HEADERS
@@ -317,6 +318,55 @@ void HttpDownload::beginDownload( const char *remoteURL )
 		Common::error(ERR_DROP,"CL_HTTP_BeginDownload: qcurl_multi_add_handle() failed: %s", qcurl_multi_strerror(result));
 		return;
 	}
+}
+
+static std::atomic<bool> fetchStopped;
+
+static size_t CL_cURL_FetchWrite( void *buffer, size_t size, size_t nmemb, void *sink )
+{
+	return ( *static_cast<const HttpDownload::Sink *>( sink ) )( static_cast<const char *>( buffer ), size * nmemb ) ? size * nmemb : 0;
+}
+
+static int CL_cURL_FetchProgress( void *, curl_off_t, curl_off_t, curl_off_t, curl_off_t )
+{
+	return fetchStopped;
+}
+
+bool HttpDownload::fetch( const std::string &url, int64_t from, std::string &error, const Sink &sink )
+{
+	constexpr long CONNECT_SECONDS = 20, STALL_SECONDS = 30, REDIRECTS = 5;
+
+	fetchStopped = false;
+	CURL *curl = qcurl_easy_init();
+	if( !curl )
+	{
+		error = "curl_easy_init failed";
+		return false;
+	}
+	qcurl_easy_setopt( curl, CURLOPT_URL, url.c_str() );
+	qcurl_easy_setopt( curl, CURLOPT_USERAGENT, Q3_VERSION );
+	qcurl_easy_setopt( curl, CURLOPT_NOSIGNAL, 1L );
+	qcurl_easy_setopt( curl, CURLOPT_FAILONERROR, 1L );
+	qcurl_easy_setopt( curl, CURLOPT_FOLLOWLOCATION, 1L );
+	qcurl_easy_setopt( curl, CURLOPT_MAXREDIRS, REDIRECTS );
+	qcurl_easy_setopt( curl, CURLOPT_CONNECTTIMEOUT, CONNECT_SECONDS );
+	qcurl_easy_setopt( curl, CURLOPT_LOW_SPEED_LIMIT, 1L );
+	qcurl_easy_setopt( curl, CURLOPT_LOW_SPEED_TIME, STALL_SECONDS );
+	qcurl_easy_setopt( curl, CURLOPT_RESUME_FROM_LARGE, static_cast<curl_off_t>( from ) );
+	qcurl_easy_setopt( curl, CURLOPT_WRITEFUNCTION, CL_cURL_FetchWrite );
+	qcurl_easy_setopt( curl, CURLOPT_WRITEDATA, &sink );
+	qcurl_easy_setopt( curl, CURLOPT_NOPROGRESS, 0L );
+	qcurl_easy_setopt( curl, CURLOPT_XFERINFOFUNCTION, CL_cURL_FetchProgress );
+	const CURLcode result = qcurl_easy_perform( curl );
+	if( result != CURLE_OK )
+		error = qcurl_easy_strerror( result );
+	qcurl_easy_cleanup( curl );
+	return result == CURLE_OK;
+}
+
+void HttpDownload::abortFetch()
+{
+	fetchStopped = true;
 }
 
 bool HttpDownload::performDownload()

@@ -34,9 +34,18 @@ else()
 endif()
 install(PROGRAMS $<TARGET_FILE:${DEDICATED_NAME}> DESTINATION .)
 
+set(MF_DATA_DEST mfdata)
+if(APPLE AND BUILD_MACOS_APP)
+    set(MF_DATA_DEST ${CLIENT_NAME}.app/Contents/Resources/mfdata)
+endif()
 # q3_* paks are never packaged
-install(DIRECTORY ${MF_DATA_DIR}/ DESTINATION mfdata OPTIONAL
-    FILES_MATCHING PATTERN "*.pk3" PATTERN "q3_*" EXCLUDE)
+install(DIRECTORY ${MF_DATA_DIR}/ DESTINATION ${MF_DATA_DEST} OPTIONAL
+    FILES_MATCHING PATTERN "*.pk3" PATTERN "assets.json" PATTERN "q3_*" EXCLUDE)
+if(APPLE AND BUILD_MACOS_APP)
+    # the signature covers mfdata
+    install(CODE "execute_process(COMMAND codesign --force --sign \"${MF_SIGN_IDENTITY}\"
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CLIENT_NAME}.app\" COMMAND_ERROR_IS_FATAL ANY)")
+endif()
 # licences for the code, art and libraries
 install(FILES ${CMAKE_SOURCE_DIR}/COPYING.txt DESTINATION .)
 install(FILES ${MF_DATA_DIR}/LICENSE-ART.txt DESTINATION . OPTIONAL)
@@ -102,7 +111,7 @@ set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Marek Kudlacz <marek@kudlacz.com>")
 set(CPACK_DEBIAN_PACKAGE_SECTION games)
 set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/marek/MilitaryForces")
 # what the binaries need from the system is found from them (the libraries beside the game are left out); curl is
-# opened at run time, for downloads from servers
+# opened at run time, for the game data and for downloads from servers
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS_PRIVATE_DIRS ${CMAKE_BINARY_DIR})
 set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libcurl4")

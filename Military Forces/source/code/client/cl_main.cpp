@@ -22,7 +22,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cl_main.c  -- client main loop
 
 #include "client.h"
+#include "cl_assets.h"
 #include "../qcommon/saved_files.h"
+#include "../qcommon/release_assets.h"
 #include "../ui/ui.h"
 #include "../cgame/cg.h"
 #include "../qcommon/jobs.h"
@@ -1041,6 +1043,8 @@ demo <demoname>
 ====================
 */
 static void CL_PlayDemo_f( ) {
+	if( !ReleaseAssets::complete() )
+		return;
 	char		name[MAX_OSPATH];
 	char		arg[MAX_OSPATH];
 	char		*ext_test;
@@ -1587,6 +1591,8 @@ CL_Connect_f
 ================
 */
 static void CL_Connect_f( ) {
+	if( !ReleaseAssets::complete() )
+		return;
 	char	server[MAX_OSPATH];
 	const char	*serverString;
 	int argc = CommandSystem::argc();
@@ -2791,6 +2797,8 @@ void ClientLoop::frame ( int msec ) {
 		return;
 	}
 
+	AssetDownload::frame();
+
 #ifdef USE_HTTP
 	if(clc.httpUsed) {
 		bool finished = HttpDownload::performDownload();
@@ -3546,6 +3554,7 @@ void ClientLoop::init( ) {
 		Common::printf("WARNING: couldn't initialize HTTP download support\n");
 	}
 #endif
+	AssetDownload::init();
 
 	// cgame might not be initialized before menu is used
 	CvarSystem::get ("cg_viewsize", "100", CVAR_ARCHIVE );
@@ -3627,6 +3636,7 @@ void ClientLoop::shutdown(const char *finalmsg)
 	CL_ClearMemory(true);
 	ClientLoop::shutdownSound();
 
+	AssetDownload::shutdown();
 #ifdef USE_HTTP
 	HttpDownload::shutdown();
 #endif

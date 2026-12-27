@@ -1,7 +1,7 @@
 # Running a Military Forces server
 
 A server is the `MilitaryForcesDed` program from the same package as the game. It has no window and needs no
-graphics or sound. It finds the game data in the `mfdata` folder beside it.
+graphics or sound. It finds the game data in the `mfdata` folder beside it, on macOS inside `MilitaryForces.app`.
 
 ## Start
 

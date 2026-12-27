@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "sv_server.h"
 #include "../game/game.h"
 #include "../game/g_missionrules.h"
+#include "../qcommon/release_assets.h"
 
 /*
 ===============================================================================
@@ -164,6 +165,9 @@ void ServerMain::map_f()
 	bool		killBots, cheat;
 	char		expanded[MAX_QPATH];
 	char		mapname[MAX_QPATH];
+
+	if( !ReleaseAssets::complete() )
+		return;
 
 	map = CommandSystem::argv(1);
 	if ( !map ) 

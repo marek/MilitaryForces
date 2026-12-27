@@ -30,6 +30,8 @@
 using PackKey = std::array<uint8_t, 32>;
 using PackHash = std::array<uint8_t, 32>;
 
+inline constexpr size_t SEAL_ID_AT = 32, SEAL_ID_SIZE = 16;
+
 // main thread only
 class PackKeys
 {

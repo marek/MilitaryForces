@@ -25,6 +25,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "../game/q_shared.h"
 
+#include <cstdint>
+#include <functional>
+#include <string>
+
 class HttpDownload
 {
 public:
@@ -33,6 +37,11 @@ public:
 	static void shutdown( );
 	static void beginDownload( const char *remoteURL );
 	static bool performDownload( );
+
+	// blocks until done, sink returns false to stop
+	using Sink = std::function<bool( const char *data, size_t size )>;
+	static bool fetch( const std::string &url, int64_t from, std::string &error, const Sink &sink );
+	static void abortFetch( );
 };
 
 #endif	// __CL_HTTP_H__

@@ -16,8 +16,8 @@ constexpr std::string_view	SEAL_PURPOSE = "MilitaryForces sealed pack 1";
 constexpr std::string_view	SIGN_PURPOSE = "MilitaryForces signed pack 2";
 
 constexpr size_t	MAGIC_SIZE = sizeof( SEAL_MAGIC ) - 1;
-constexpr size_t	VERSION_AT = 8, KEY_AT = 12, BLOCK_AT = 16, LENGTH_AT = 24, SALT_AT = 32, TAG_AT = 48, HEADER_SIZE = 64;
-constexpr size_t	SALT_SIZE = TAG_AT - SALT_AT;
+constexpr size_t	VERSION_AT = 8, KEY_AT = 12, BLOCK_AT = 16, LENGTH_AT = 24, SALT_AT = SEAL_ID_AT, TAG_AT = 48, HEADER_SIZE = 64;
+constexpr size_t	SALT_SIZE = SEAL_ID_SIZE;
 constexpr size_t	TAG_SIZE = 16;
 constexpr size_t	SIGNATURE_SIZE = 64;
 constexpr size_t	BLOCK_SIZE = 64 * 1024;

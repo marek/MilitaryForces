@@ -34,6 +34,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "unzip.h"
 #include "pack_open.h"
 #include "sealed_pack.h"
+#include "release_assets.h"
 #include <algorithm>
 #include <charconv>
 #include <map>
@@ -3150,6 +3151,14 @@ void FileSystem::startup( )
 	FileSystem::createPath(fs_homeconfigpath->asString());
 	FileSystem::createPath(fs_homedatapath->asString());
 	FileSystem::createPath(fs_homestatepath->asString());
+
+	std::vector<std::string> folders;
+	for( const cvar_t *pathVar : fs_pathVars )
+	{
+		if( pathVar )
+			folders.emplace_back( FileSystem::baseDir_BuildOSPath( pathVar->asString(), BASEGAME ) );
+	}
+	ReleaseAssets::prepare( folders, FileSystem::baseDir_BuildOSPath( fs_homedatapath->asString(), BASEGAME ) );
 
 	FileSystem::addGameDirectories( );
 

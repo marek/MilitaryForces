@@ -118,7 +118,17 @@ System::defaultAppPath
 */
 char *System::defaultAppPath()
 {
+#ifdef __APPLE__
+	// macOS can run a downloaded app from a temporary folder, so mfdata is inside the app
+	static char path[ MAX_OSPATH ];
+	char dir[ MAX_OSPATH ];
+	Q_strncpyz( dir, Sys_BinaryPath(), sizeof( dir ) );
+	const bool inApp = !strcmp( System::baseName( dir ), "MacOS" );
+	Com_sprintf( path, sizeof( path ), "%s/%s", Sys_BinaryPath(), inApp ? "../Resources" : "MilitaryForces.app/Contents/Resources" );
+	return path;
+#else
 	return Sys_BinaryPath();
+#endif
 }
 
 /*

@@ -28,6 +28,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <windows.h>
 #include <wininet.h>
 
+#include <atomic>
+#include <vector>
+
 static HINTERNET hInternet = NULL;
 static HINTERNET hUrl = NULL;
 
@@ -158,6 +161,63 @@ bool HttpDownload::performDownload(void)
 
     InternetCloseHandle(hUrl);
     return true;
+}
+
+static std::atomic<HINTERNET> fetching = NULL;
+
+bool HttpDownload::fetch(const std::string &url, int64_t from, std::string &error, const Sink &sink)
+{
+    constexpr DWORD STALL_MSEC = 30000;
+    constexpr DWORD FLAGS = INTERNET_FLAG_NO_CACHE_WRITE | INTERNET_FLAG_NO_COOKIES | INTERNET_FLAG_NO_UI |
+                            INTERNET_FLAG_RELOAD | INTERNET_FLAG_KEEP_CONNECTION;
+    constexpr size_t BLOCK = 256 * 1024;
+
+    struct Close
+    {
+        ~Close() { HttpDownload::abortFetch(); }
+    } close;
+
+    DWORD timeout = STALL_MSEC;
+    InternetSetOptionA(hInternet, INTERNET_OPTION_CONNECT_TIMEOUT, &timeout, sizeof(timeout));
+    InternetSetOptionA(hInternet, INTERNET_OPTION_RECEIVE_TIMEOUT, &timeout, sizeof(timeout));
+
+    const std::string range = from > 0 ? "Range: bytes=" + std::to_string(from) + "-\r\n" : "";
+    HINTERNET file = InternetOpenUrlA(hInternet, url.c_str(), range.empty() ? NULL : range.c_str(), (DWORD)range.size(), FLAGS, 0);
+    if (!file)
+    {
+        error = "No connection to the download server (" + std::to_string(GetLastError()) + ")";
+        return false;
+    }
+    fetching = file;
+
+    DWORD code = 0, length = sizeof(code), index = 0;
+    HttpQueryInfoA(file, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &code, &length, &index);
+    if (code != (from > 0 ? HTTP_STATUS_PARTIAL_CONTENT : HTTP_STATUS_OK))
+    {
+        error = "The download server answers with " + std::to_string(code);
+        return false;
+    }
+
+    std::vector<char> buffer(BLOCK);
+    for (;;)
+    {
+        DWORD got = 0;
+        if (!InternetReadFile(file, buffer.data(), (DWORD)buffer.size(), &got))
+        {
+            error = "The connection was lost (" + std::to_string(GetLastError()) + ")";
+            return false;
+        }
+        if (!got)
+            return true;
+        if (!sink(buffer.data(), got))
+            return false;
+    }
+}
+
+void HttpDownload::abortFetch()
+{
+    if (HINTERNET file = fetching.exchange(NULL))
+        InternetCloseHandle(file);
 }
 
 #endif /* USE_HTTP */

@@ -3051,6 +3051,14 @@ static void setTextureLevel( int level )
 	CvarSystem::setValue( "ui_textures", level );
 }
 
+static bool askForAssets()
+{
+	if( !static_cast<int>( CvarSystem::variableValue( "ui_assets" ) ) )
+		return false;
+	uiInfo.uiUtils.menu_ActivateByName( "assets_popmenu" );
+	return true;
+}
+
 static int textureLevel()
 {
 	const int sideMost = CvarSystem::variableValue( "r_maxTextureSize" );
@@ -5481,6 +5489,8 @@ void _UI_SetActiveMenu( UserInterface::MenuCommand menu ) {
 			}
 			uiInfo.uiUtils.menu_CloseAll();
 			uiInfo.uiUtils.menu_ActivateByName("main");
+			if (askForAssets())
+				return;
 			CvarSystem::variableStringBuffer("com_errorMessage", buf, sizeof(buf));
 			if (strlen(buf)) {
 				if (!ui_singlePlayerActive.integer) {

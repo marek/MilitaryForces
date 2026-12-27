@@ -460,6 +460,19 @@ UI_Utils::item_SliderBar_Paint( itemDef_t *item )
 		return;
 	}
 
+	// a progress bar
+	if( item->window.flags & WINDOW_DECORATION )
+	{
+		const rectDef_t &bar = item->window.rect;
+		dc_->fillRect( bar.x, bar.y, bar.w, bar.h, menu->controlLineColor );
+		if( editDef && item->cvar )
+		{
+			const float part = ( dc_->getCVarValue( item->cvar ) - editDef->minVal ) / ( editDef->maxVal - editDef->minVal );
+			dc_->fillRect( bar.x, bar.y, bar.w * std::clamp( part, 0.0f, 1.0f ), bar.h, item->window.foreColor );
+		}
+		return;
+	}
+
 	if( item->text )
 		item_Text_Paint( item );
 

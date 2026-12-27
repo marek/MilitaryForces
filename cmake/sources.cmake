@@ -57,7 +57,7 @@ list(TRANSFORM RENDERER_COMMON_SOURCES PREPEND "${SOURCE_DIR}/renderercommon/")
 set(QCOMMON_SOURCES
     qcommon/background_reads.cpp qcommon/saved_files.cpp qcommon/cm_load.cpp qcommon/cm_patch.cpp qcommon/cm_polylib.cpp qcommon/cm_test.cpp
     qcommon/cm_trace.cpp qcommon/cmd.cpp qcommon/common.cpp qcommon/cvar.cpp qcommon/files.cpp
-    qcommon/huffman.cpp qcommon/jobs.cpp qcommon/json.cpp qcommon/md4.cpp qcommon/md5.cpp qcommon/msg.cpp qcommon/net_chan.cpp qcommon/pack_key.cpp qcommon/pack_open.cpp qcommon/sealed_pack.cpp qcommon/unzip.cpp
+    qcommon/huffman.cpp qcommon/jobs.cpp qcommon/json.cpp qcommon/md4.cpp qcommon/md5.cpp qcommon/msg.cpp qcommon/net_chan.cpp qcommon/pack_key.cpp qcommon/pack_open.cpp qcommon/release_assets.cpp qcommon/sealed_pack.cpp qcommon/unzip.cpp
     game/q_math.cpp game/q_shared.cpp)
 list(TRANSFORM QCOMMON_SOURCES PREPEND "${SOURCE_DIR}/")
 
@@ -98,7 +98,7 @@ set(SERVER_SOURCES
 list(TRANSFORM SERVER_SOURCES PREPEND "${SOURCE_DIR}/server/")
 
 set(CLIENT_SOURCES
-    cl_cgame.cpp cl_cin.cpp cl_console.cpp cl_input.cpp cl_keys.cpp cl_main.cpp cl_net_chan.cpp
+    cl_assets.cpp cl_cgame.cpp cl_cin.cpp cl_console.cpp cl_input.cpp cl_keys.cpp cl_main.cpp cl_net_chan.cpp
     cl_parse.cpp cl_scrn.cpp cl_ui.cpp qal.cpp qal_lowpass.cpp snd_adpcm.cpp snd_codec.cpp snd_codec_wav.cpp snd_distance.cpp snd_dma.cpp snd_layers.cpp snd_main.cpp snd_mem.cpp snd_mix.cpp snd_mix_distance.cpp snd_openal.cpp snd_wavelet.cpp cl_avi.cpp snd_codec_ogg.cpp snd_codec_opus.cpp libmumblelink.cpp)
 list(TRANSFORM CLIENT_SOURCES PREPEND "${SOURCE_DIR}/client/")
 
