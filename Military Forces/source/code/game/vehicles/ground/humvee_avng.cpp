@@ -6,7 +6,7 @@ static const VehicleEntry entries[] =
 	{ 47,
 	{
 		.descriptiveName = "HMMWV (AA)",
-		.tinyName = "HMVAA",
+		.tinyName = "HMMWV",
 		.modelName = "humvee_avng",
 		.shadowShader = SHADOW_DEFAULT,
 		.gameset = MF_GAMESET_MODERN,
