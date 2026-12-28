@@ -312,6 +312,9 @@ void CGame::transitionPlayerState( playerState_t *ps, playerState_t *ops ) {
 		cg.thisFrameTeleport = true;
 		// make sure we don't get any unwanted transition effects
 		*ops = *ps;
+		// the instruments are those of the player being watched
+		if( ps->clientNum > 0 && ps->clientNum <= cgs.maxclients )
+			CvarSystem::set( "cg_vehicle", va( "%d", cgs.clientinfo[ps->clientNum].vehicle ) );
 	}
 
 	// damage events (player is getting wounded)

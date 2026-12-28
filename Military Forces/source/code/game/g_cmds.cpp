@@ -729,18 +729,13 @@ void SetTeam( GameEntity *ent, char *s )
 	}
 
 
-	// 
-	if( team == ClientBase::TEAM_SPECTATOR )
-	{
-		team = ClientBase::TEAM_FREE;
-	}
 	//
 	// execute the team change
 	//
 
 	// he starts at 'base'
 	client->pers_.teamState_.state_ = GameClient::ClientPersistant::PlayerTeamState::TEAM_BEGIN;
-	if( oldTeam != ClientBase::TEAM_SPECTATOR ) 
+	if( oldTeam != ClientBase::TEAM_SPECTATOR && client->vehicle_ >= 0 ) 
 	{
 		// Kill him (makes sure he loses flags, etc)
 		ent->flags_ &= ~FL_GODMODE;
@@ -870,15 +865,13 @@ static void Cmd_Team_f( GameEntity *ent )
 }
 
 
-// only a spectator can follow. SetTeam( "spectator" ) leaves a player without a vehicle in the match
+// only a spectator can follow
 static void startFollowing( int clientNum, int target )
 {
 	if( theLevel.getClient( clientNum )->sess_.sessionTeam_ != ClientBase::TEAM_SPECTATOR )
 	{
 		char side[] = "spectator";
 		SetTeam( theLevel.getEntity( clientNum ), side );
-		theLevel.getClient( clientNum )->sess_.sessionTeam_ = ClientBase::TEAM_SPECTATOR;
-		MF_ClientBegin( clientNum );
 	}
 	GameClient* client = theLevel.getClient( clientNum );
 	client->sess_.spectatorState_ = GameClient::ClientSession::SPECTATOR_FOLLOW;

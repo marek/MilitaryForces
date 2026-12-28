@@ -142,7 +142,8 @@ void CGame::newClientInfo( int clientNum ) {
 		// the vehicle already chosen is kept when the new side may use it: picking a vehicle and then a side, or
 		// changing sides, does not mean picking the vehicle again
 		const int chosen = static_cast<int>( CGame::cvar_Get( "cg_nextVehicle" ) );
-		const int sideFlag = newInfo.team == ClientBase::TEAM_RED ? MF_TEAM_1 : newInfo.team == ClientBase::TEAM_BLUE ? MF_TEAM_2 : 0;
+		const int sideFlag = newInfo.team == ClientBase::TEAM_RED ? MF_TEAM_1 : newInfo.team == ClientBase::TEAM_BLUE ? MF_TEAM_2 :
+			newInfo.team == ClientBase::TEAM_FREE ? MF_TEAM_1 | MF_TEAM_2 : 0;
 		if( chosen < 0 || chosen >= bg_numberOfVehicles || !(availableVehicles[chosen].team & sideFlag) )
 			CvarSystem::set( "cg_nextVehicle", va( "%d", -1 ) );
 	}
@@ -185,8 +186,8 @@ void CGame::newClientInfo( int clientNum ) {
 	{
 		CvarSystem::set( "cg_vehicle", va( "%d", newInfo.vehicle ) );
 		// only set "cg_nextvehicle" to the same as "cg_vehicle" when we currently don't have
-		// a vehicle index in it.
-		if( CGame::cvar_Get( "cg_nextVehicle" ) == -1 )
+		// a vehicle index in it. Never while watching someone else, the server would put us into the match
+		if( clientNum == cg.clientNum && CGame::cvar_Get( "cg_nextVehicle" ) == -1 )
 		{
 			CvarSystem::set( "cg_nextVehicle", va( "%d", newInfo.vehicle ) );
 		}

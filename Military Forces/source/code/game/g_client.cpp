@@ -676,8 +676,12 @@ void ClientUserinfoChanged( int clientNum )
 		{
 			char side[8] = "auto";
 			SetTeam( theLevel.getEntity( clientNum ), side );
-			// the side change began the player anew
+			// the side change began the player anew and dropped the choice
 			client = theLevel.getClient( clientNum );
+			client->nextVehicle_ = nextVehicle;
+			GameHost::getUserinfo( clientNum, userinfo, sizeof( userinfo ) );
+			Info::setValueForKey( userinfo, "cg_nextVehicle", va( "%d", nextVehicle ) );
+			GameHost::setUserinfo( clientNum, userinfo );
 		}
 
 		if( nextVehicle >= 0 && (client->ps_.pm_flags & PMF_VEHICLESELECT) )

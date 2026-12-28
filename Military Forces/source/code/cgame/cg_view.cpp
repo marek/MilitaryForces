@@ -113,24 +113,30 @@ struct ViewSetUpFor
 	}
 };
 
-// A spectator following a player looks along that player's vehicle, eased, never along the pilot's own aim: a bot
-// sets its aim afresh every frame, often far from where its vehicle points
+// A spectator following a player looks where that player's reticle is, eased: along the nose of a plane, along the gun
+// of everything else. Never along the pilot's own aim: a bot sets its aim afresh every frame, often far from there
 class FollowCamera
 {
 public:
-	// the eased heading of the followed vehicle for this frame: its yaw and part of its pitch, no roll
+	// the eased direction for this frame, without roll
 	void aim( Vec3& angles )
 	{
-		Vec3 forward, heading;
-		AngleVectors( cg.predictedPlayerState.vehicleAngles, forward, nullptr, nullptr );
+		Vec3 forward, right, up, heading;
+		AngleVectors( cg.predictedPlayerState.vehicleAngles, forward, right, up );
+		if( viewedVehicle() >= 0 && !( availableVehicles[viewedVehicle()].cat & CAT_PLANE ) )
+		{
+			const float turn = DEG2RAD( cg.predictedPlayerState.turretAngle ), down = DEG2RAD( cg.predictedPlayerState.gunAngle );
+			forward = ( forward * cosf( turn ) - right * sinf( turn ) ) * cosf( down ) - up * sinf( down );
+		}
 		vectoangles( forward, heading );
 		const float targetYaw = heading[YAW];
-		const float targetPitch = AngleNormalize180( heading[PITCH] ) * pitchShare;
+		const float targetPitch = AngleNormalize180( heading[PITCH] );
 
 		if( jumped() )
 		{
 			yaw = targetYaw;
 			pitch = targetPitch;
+			look();
 		}
 		else
 		{
@@ -138,18 +144,50 @@ public:
 			const float pull = 1.0f - expf( -seconds / easeSeconds );
 			yaw = AngleNormalize180( yaw + AngleSubtract( targetYaw, yaw ) * pull );
 			pitch += ( targetPitch - pitch ) * pull;
+			if( !look() )
+			{
+				lookYaw -= lookYaw * pull;
+				lookPitch -= lookPitch * pull;
+			}
 		}
 		lastTime = cg.time;
-		VectorSet( angles, pitch, yaw, 0.0f );
+		VectorSet( angles, std::clamp( pitch + lookPitch, -steepest, steepest ), yaw + lookYaw, 0.0f );
 	}
 
 	// the next frame that follows someone starts afresh
-	void stop() { lastTime = -1; }
+	void stop()
+	{
+		lastTime = -1;
+		lookYaw = lookPitch = 0.0f;
+	}
 
 private:
+	// while the free look button is held the spectator's mouse turns the camera away from the heading
+	bool look()
+	{
+		usercmd_t cmd;
+		if( cg.demoPlayback || !ClientHost::getUserCmd( ClientHost::getCurrentCmdNumber(), &cmd ) || !( cmd.buttons & BUTTON_FREELOOK ) )
+		{
+			looking = false;
+			return false;
+		}
+		const float mouseYaw = SHORT2ANGLE( cmd.angles[YAW] ), mousePitch = SHORT2ANGLE( cmd.angles[PITCH] );
+		if( looking )
+		{
+			lookYaw = AngleNormalize180( lookYaw + AngleSubtract( mouseYaw, lastMouseYaw ) );
+			lookPitch = std::clamp( lookPitch + AngleSubtract( mousePitch, lastMousePitch ), -steepest, steepest );
+		}
+		looking = true;
+		lastMouseYaw = mouseYaw;
+		lastMousePitch = mousePitch;
+		return true;
+	}
+
+	static constexpr float steepest = 85.0f;	// degrees up or down
+	bool looking = false;
+	float lookYaw = 0.0f, lookPitch = 0.0f;		// how far the spectator has turned away
+	float lastMouseYaw = 0.0f, lastMousePitch = 0.0f;
 	static constexpr float easeSeconds = 0.3f;
-	// the camera tips with a climb or dive by this share of the vehicle's pitch, so terrain bumps barely move it
-	static constexpr float pitchShare = 0.5f;
 
 	float yaw = 0.0f;
 	float pitch = 0.0f;
