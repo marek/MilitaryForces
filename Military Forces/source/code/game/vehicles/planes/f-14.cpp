@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -4.5f, 39.4f, 1.7f },	// painted on the texture
+	.tail = { -32.7f, 0, 0.5f },
+	.numBeacons = 2,
+	.beacons = { { -5, 0, 3.9f }, { -5, 0, -1.1f } },
+};
+
 // F-14 Tomcat, F-14 Tomcat (ER)
 static const VehicleEntry entries[] =
 {
@@ -38,6 +46,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.renderFlags = MFR_DUALPILOT|MFR_BIGVAPOR,
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::Tones,
 	} },
 
 	{ 24,
@@ -74,6 +84,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.renderFlags = MFR_DUALPILOT|MFR_BIGVAPOR,
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::Tones,
 	} },
 };
 

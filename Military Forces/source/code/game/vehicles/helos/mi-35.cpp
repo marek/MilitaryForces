@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -4.7f, 14.9f, -3.6f },
+	.tail = { -47.6f, 0, 9.6f },
+	.numBeacons = 2,
+	.beacons = { { -20, 0, 3.7f }, { -5, 0, -6.9f } },
+};
+
 // Mi-35 Hind
 static const VehicleEntry entries[] =
 {
@@ -35,6 +43,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1200,
 		.liftRate = 0.8f,
 		.rotorDiameter = 74.1f,
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::Russian,
 	} },
 };
 

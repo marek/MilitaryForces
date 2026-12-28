@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -3.0f, 37.9f, 0.3f },
+	.tail = { -36.4f, 0, 0 },
+	.numBeacons = 2,
+	.beacons = { { -5, 0, 3.5f }, { -5, 0, -2.6f } },
+};
+
 // A-10 Thunderbolt II, A-10 Thunderbolt II (Runway Killer), A-10 Thunderbolt II (FFAR), A-10 Thunderbolt II (CAS), A-10 Thunderbolt II (ER)
 static const VehicleEntry entries[] =
 {
@@ -35,6 +43,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {5,0,34,26},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 13,
@@ -69,6 +79,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {5,0,34,26},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 14,
@@ -103,6 +115,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {5,0,34,26},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 15,
@@ -137,6 +151,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {5,0,34,26},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 16,
@@ -171,6 +187,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {5,0,34,26},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 };
 

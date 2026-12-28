@@ -1,5 +1,11 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -0.6f, 22.1f, 0.9f },
+	.tail = { -27.5f, 0, 2.9f },
+};
+
 // Messerschmitt Bf-109g
 static const VehicleEntry entries[] =
 {
@@ -34,6 +40,7 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {-4.1, 0, 24.5, 21.8},
+		.lamps = lamps,
 	} },
 };
 

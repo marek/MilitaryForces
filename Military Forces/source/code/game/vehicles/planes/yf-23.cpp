@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { 0, 27.5f, 0 },
+	.tail = { -37.2f, 0, -0.3f },
+	.numBeacons = 2,
+	.beacons = { { -5, 0, 1.2f }, { -5, 0, -2.1f } },
+};
+
 // YF-23
 static const VehicleEntry entries[] =
 {
@@ -38,6 +46,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {6,0,45,29},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 };
 

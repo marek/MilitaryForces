@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -37.0f, 6.6f, 7.3f },
+	.tail = { -39.3f, 0.3f, -0.9f },
+	.numBeacons = 2,
+	.beacons = { { -8, 0, 4.6f }, { -5, 0, -4.9f } },
+};
+
 // RAH-66 Comanche (mixed), RAH-66 Comanche (AT), RAH-66 Comanche (AA), RAH-66 Comanche (Rockets)
 static const VehicleEntry entries[] =
 {
@@ -38,6 +46,8 @@ static const VehicleEntry entries[] =
 		.bayTime = 500,
 		.liftRate = 1.35f,
 		.rotorDiameter = 51.8f,
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 56,
@@ -75,6 +85,8 @@ static const VehicleEntry entries[] =
 		.bayTime = 500,
 		.liftRate = 1.35f,
 		.rotorDiameter = 51.8f,
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 57,
@@ -112,6 +124,8 @@ static const VehicleEntry entries[] =
 		.bayTime = 500,
 		.liftRate = 1.35f,
 		.rotorDiameter = 51.8f,
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 65,
@@ -149,6 +163,8 @@ static const VehicleEntry entries[] =
 		.bayTime = 500,
 		.liftRate = 1.35f,
 		.rotorDiameter = 51.8f,
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 };
 

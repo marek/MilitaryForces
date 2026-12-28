@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -5.2f, 29.5f, -1.0f },
+	.tail = { -38.8f, 0, -0.4f },
+	.numBeacons = 2,
+	.beacons = { { -5, 0, 1.4f }, { -5, 0, -2.2f } },
+};
+
 // Su-27 Flanker
 static const VehicleEntry entries[] =
 {
@@ -37,6 +45,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {10,0,50,31},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::Russian,
 	} },
 };
 

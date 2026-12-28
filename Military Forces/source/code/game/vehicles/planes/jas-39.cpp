@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -9.0f, 19.1f, 0 },
+	.tail = { -21.3f, 0, 12.3f },
+	.numBeacons = 2,
+	.beacons = { { 0, 0, 3.6f }, { 0, 0, -4.5f } },
+};
+
 // Saab JAS 39 Gripen, Saab JAS 39 Gripen (AG - FFAR+), Saab JAS 39 Gripen (AG - Weasel), Saab JAS 39 Gripen (ER), Saab JAS 39 Gripen (DF)
 static const VehicleEntry entries[] =
 {
@@ -36,6 +44,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {6,0,36,20},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 8,
@@ -71,6 +81,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {6,0,36,20},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 9,
@@ -106,6 +118,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {6,0,36,20},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 10,
@@ -141,6 +155,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {6,0,36,20},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 11,
@@ -176,6 +192,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {6,0,36,20},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 };
 

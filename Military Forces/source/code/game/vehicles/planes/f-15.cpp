@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -9.4f, 28.9f, 0.1f },
+	.tail = { -28.8f, 7.6f, 13.5f },
+	.numBeacons = 2,
+	.beacons = { { -5, 0, 1.2f }, { 0, 0, -4.6f } },
+};
+
 // F-15E Eagle
 static const VehicleEntry entries[] =
 {
@@ -38,6 +46,8 @@ static const VehicleEntry entries[] =
 		.bayTime = 1000,
 		.renderFlags = MFR_DUALPILOT|MFR_BIGVAPOR,
 		.shadowCoords = {6,0,48,34},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 };
 

@@ -2,34 +2,6 @@
 
 namespace {
 
-enum class Cockpit { SILENT, TONES, ENGLISH, RUSSIAN };
-
-struct AircraftCockpit {
-	const char	*modelName;
-	Cockpit		cockpit;
-};
-
-// aircraft not in this list have no cockpit warnings (aircraft before the 1970s had none)
-constexpr AircraftCockpit aircraftCockpits[] = {
-	{ "a10", Cockpit::ENGLISH },
-	{ "b-2", Cockpit::ENGLISH },
-	{ "f-15", Cockpit::ENGLISH },
-	{ "f-16", Cockpit::ENGLISH },
-	{ "f-18", Cockpit::ENGLISH },
-	{ "f-22", Cockpit::ENGLISH },
-	{ "yf-23", Cockpit::ENGLISH },
-	{ "gr7", Cockpit::ENGLISH },
-	{ "jas-39", Cockpit::ENGLISH },
-	{ "comanche", Cockpit::ENGLISH },
-	{ "mi-24", Cockpit::RUSSIAN },
-	{ "mi-35", Cockpit::RUSSIAN },
-	{ "su-27", Cockpit::RUSSIAN },
-	{ "f-14", Cockpit::TONES },
-	{ "f-5", Cockpit::TONES },
-	{ "uh-1", Cockpit::TONES },
-	{ "helo", Cockpit::TONES },
-};
-
 // state of the aircraft in one frame, input for the warning conditions below
 struct Flight {
 	const playerState_t				*ps;
@@ -236,15 +208,6 @@ int		lastTime = 0;
 int		lastFlares = 0;
 int		flareAt = -STALE_AFTER;
 
-Cockpit cockpitOf( const completeVehicleData_t &vehicle ) {
-	for( const AircraftCockpit &a : aircraftCockpits ) {
-		if( !Q_stricmp( a.modelName, vehicle.modelName ) ) {
-			return a.cockpit;
-		}
-	}
-	return Cockpit::SILENT;
-}
-
 Flight flightOf( const playerState_t &ps, const completeVehicleData_t &vehicle ) {
 	Flight f = { .ps = &ps, .vehicle = &vehicle };
 	f.flying = !(ps.ONOFF & (OO_LANDED | OO_LANDEDTERRAIN));
@@ -283,8 +246,8 @@ void CGame::runCockpitWarnings( ) {
 		lastVehicle = -1;
 		return;
 	}
-	const Cockpit cockpit = cockpitOf( availableVehicles[vehicle] );
-	if( cockpit == Cockpit::SILENT ) {
+	const CockpitWarnings cockpit = availableVehicles[vehicle].cockpitWarnings;
+	if( cockpit == CockpitWarnings::None ) {
 		lastVehicle = -1;
 		return;
 	}
@@ -305,8 +268,8 @@ void CGame::runCockpitWarnings( ) {
 	lastSpawn = ps.persistant[PERS_SPAWN_COUNT];
 	lastTime = cg.time;
 
-	const bool russian = cockpit == Cockpit::RUSSIAN;
-	if( cockpit != Cockpit::TONES ) {
+	const bool russian = cockpit == CockpitWarnings::Russian;
+	if( cockpit != CockpitWarnings::Tones ) {
 		voice.run( flight, russian, cg_cockpitVoices.integer );
 	}
 	tone.run( flight, russian, cg_cockpitSounds.integer );

@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -2.8f, 27.1f, -0.1f },
+	.tail = { -20.7f, -8.6f, 10.3f },
+	.numBeacons = 2,
+	.beacons = { { -5, 0, 2.6f }, { -5, 0, -3.8f } },
+};
+
 // F-18 Hornet, F-18 Hornet (AG), F-18 Hornet (AG - Maverick), F-18 Hornet (AG - Weasel), F-18 Hornet (ER)
 static const VehicleEntry entries[] =
 {
@@ -37,6 +45,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {8,0,42,42},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 26,
@@ -72,6 +82,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {8,0,42,42},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 27,
@@ -107,6 +119,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {8,0,42,42},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 28,
@@ -142,6 +156,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {8,0,42,42},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 29,
@@ -177,6 +193,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {8,0,42,42},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 };
 

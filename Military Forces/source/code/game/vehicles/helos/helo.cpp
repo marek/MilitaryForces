@@ -41,6 +41,7 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.rotorDiameter = 41.7f,
+		.cockpitWarnings = CockpitWarnings::Tones,
 	} },
 };
 

@@ -1003,6 +1003,19 @@ struct exhaustPort_t
 };
 inline constexpr int MAX_EXHAUSTS = 2;
 
+// lamps of an aircraft, in model units: forward, left, up. The right wing mirrors the left
+inline constexpr int MAX_BEACONS = 2;
+struct AircraftLamps
+{
+	vec3_t	wing;		// left wingtip, 0 = no lamps
+	vec3_t	tail;
+	int		numBeacons;
+	vec3_t	beacons[MAX_BEACONS];
+};
+
+// warnings the pilot hears in the cockpit
+enum class CockpitWarnings { None, Tones, English, Russian };
+
 // all vehicle speeds are tuned for this
 inline constexpr float GROUND_SPEED_SCALE = 2.0f;
 
@@ -1088,6 +1101,8 @@ struct completeVehicleData_t
 	exhaustPort_t	exhausts[MAX_EXHAUSTS];	// read from the model
 	float			rotorDiameter;	// main rotor or jet downwash, model bounds are unreliable
 	HoverData		hover;
+	AircraftLamps	lamps;
+	CockpitWarnings	cockpitWarnings;
 };
 
 // max entries in the vehicle table. Network messages and saved missions use the index of an entry

@@ -29,39 +29,6 @@ namespace
 
 	const Vec3 red( 1.0f, 0.10f, 0.06f ), green( 0.08f, 1.0f, 0.30f ), white( 1.0f, 0.95f, 0.84f );
 
-	// Lamp positions in model units: forward, left, up. The right wing mirrors the left
-	struct Lamps
-	{
-		const char*	model;
-		Vec3		wing, tail;
-		int			beacons;
-		Vec3		beacon[2];
-	};
-	const Lamps lamps[] = {
-		{ "a10",			{ -3.0f, 37.9f, 0.3f },		{ -36.4f, 0, 0 },		2, { { -5, 0, 3.5f }, { -5, 0, -2.6f } } },
-		{ "b-2",			{ -38.4f, 113.3f, 1.2f },	{ -46.9f, 0, -1.2f },	2, { { -5, 0, 9.9f }, { -5, 0, -5.5f } } },
-		{ "f-14",			{ -4.5f, 39.4f, 1.7f },		{ -32.7f, 0, 0.5f },	2, { { -5, 0, 3.9f }, { -5, 0, -1.1f } } },	// wing lamps are painted on the texture
-		{ "f-15",			{ -9.4f, 28.9f, 0.1f },		{ -28.8f, 7.6f, 13.5f }, 2, { { -5, 0, 1.2f }, { 0, 0, -4.6f } } },
-		{ "f-16",			{ -2.4f, 20.9f, -0.4f },	{ -23.7f, 0, 5.0f },	2, { { -26.0f, 0, 14.9f }, { -5, 0, -4.2f } } },
-		{ "f-18",			{ -2.8f, 27.1f, -0.1f },	{ -20.7f, -8.6f, 10.3f }, 2, { { -5, 0, 2.6f }, { -5, 0, -3.8f } } },
-		{ "f-5",			{ -1.5f, 16.4f, -0.6f },	{ -19.6f, 0, 10.8f },	2, { { -5, 0, 3.8f }, { -5, 0, -1.6f } } },	// wing lamps are painted on the texture
-		{ "f-22",			{ -7.2f, 27.0f, -0.3f },	{ -12.4f, 12.4f, 12.6f }, 2, { { -5, 0, 1.2f }, { -5, 0, -3.8f } } },
-		{ "gr7",			{ -7.7f, 20.0f, -0.1f },	{ -30.4f, 0, 3.3f },	2, { { -5, 0, 4.7f }, { -5, 0, -2.4f } } },
-		{ "jas-39",			{ -9.0f, 19.1f, 0 },		{ -21.3f, 0, 12.3f },	2, { { 0, 0, 3.6f }, { 0, 0, -4.5f } } },
-		{ "su-27",			{ -5.2f, 29.5f, -1.0f },	{ -38.8f, 0, -0.4f },	2, { { -5, 0, 1.4f }, { -5, 0, -2.2f } } },
-		{ "yf-23",			{ 0, 27.5f, 0 },			{ -37.2f, 0, -0.3f },	2, { { -5, 0, 1.2f }, { -5, 0, -2.1f } } },
-		// WW2 aircraft have no beacons
-		{ "b17g",			{ -0.7f, 67.7f, 2.8f },		{ -62.5f, 0, 3.7f },	0, {} },
-		{ "bf-109g",		{ -0.6f, 22.1f, 0.9f },		{ -27.5f, 0, 2.9f },	0, {} },
-		{ "fw190a8",		{ -0.8f, 23.8f, 0.6f },		{ -28.7f, 0, 1.1f },	0, {} },
-		{ "p-51d",			{ 0, 26.1f, 1.5f },			{ -29.2f, 0, 3.8f },	0, {} },
-		{ "spitfire_mk5b",	{ -0.3f, 26.1f, 0.7f },		{ -29.8f, 0, 3.9f },	0, {} },
-		{ "comanche",		{ -37.0f, 6.6f, 7.3f },		{ -39.3f, 0.3f, -0.9f },	2, { { -8, 0, 4.6f }, { -5, 0, -4.9f } } },
-		{ "mi-24",			{ -4.7f, 14.9f, -3.6f },	{ -47.6f, 0, 9.6f },	2, { { -20, 0, 3.7f }, { -5, 0, -6.9f } } },
-		{ "mi-35",			{ -4.7f, 14.9f, -3.6f },	{ -47.6f, 0, 9.6f },	2, { { -20, 0, 3.7f }, { -5, 0, -6.9f } } },
-		{ "uh-1",			{ -3.0f, 5.2f, 0 },			{ -38.6f, 0, 5.9f },	2, { { -10, 0, 5.2f }, { 4, 0, -3.6f } } },	// wing lamps are on the sides of the cabin
-	};
-
 	qhandle_t shader;
 	bool dark;
 
@@ -81,12 +48,6 @@ namespace
 			return entity == 0;
 		} );
 		return found;
-	}
-
-	const Lamps* lampsOf( const char* model )
-	{
-		const Lamps* found = std::find_if( std::begin( lamps ), std::end( lamps ), [model]( const Lamps& l ) { return !Q_stricmp( l.model, model ); } );
-		return found == std::end( lamps ) ? nullptr : found;
 	}
 
 	void lamp( const Vec3& place, const Vec3& colour, float radius, float bright )
@@ -163,10 +124,10 @@ void WingLights::show( const VehicleMotion& motion, float swing )
 	if( !ownOrTeammate( motion.entity ) )
 		return;
 	const completeVehicleData_t& veh = availableVehicles[motion.vehicle];
-	const Lamps* has = lampsOf( veh.modelName );
-	if( !has )
+	const AircraftLamps& lamps = veh.lamps;
+	if( !lamps.wing[1] )
 		return;
-	Vec3 left = has->wing, right( has->wing[0], -has->wing[1], has->wing[2] );
+	Vec3 left( lamps.wing ), right( lamps.wing[0], -lamps.wing[1], lamps.wing[2] );
 	if( veh.caps & HC_SWINGWING )
 	{
 		left = swung( left, veh, "tag_wingL", swing );
@@ -174,10 +135,10 @@ void WingLights::show( const VehicleMotion& motion, float swing )
 	}
 	lamp( onHull( motion, left ), red, glow, 1.0f );
 	lamp( onHull( motion, right ), green, glow, 1.0f );
-	lamp( onHull( motion, has->tail ), white, glow, 1.0f );
+	lamp( onHull( motion, Vec3( lamps.tail ) ), white, glow, 1.0f );
 	const float phase = static_cast<float>( ( cg.time + motion.entity * apart ) % beaconPeriod ) / beaconPeriod;
 	const float flash = 1.0f - smooth( fabsf( phase / flashLength - 1.0f ) );
 	if( flash > 0.0f )
-		for( int i = 0; i < has->beacons; ++i )
-			lamp( onHull( motion, has->beacon[i] ), red, beaconGlow, flash );
+		for( int i = 0; i < lamps.numBeacons; ++i )
+			lamp( onHull( motion, Vec3( lamps.beacons[i] ) ), red, beaconGlow, flash );
 }

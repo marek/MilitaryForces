@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -7.2f, 27.0f, -0.3f },
+	.tail = { -12.4f, 12.4f, 12.6f },
+	.numBeacons = 2,
+	.beacons = { { -5, 0, 1.2f }, { -5, 0, -3.8f } },
+};
+
 // F-22 Raptor
 static const VehicleEntry entries[] =
 {
@@ -38,6 +46,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {14,0,43,28},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 };
 

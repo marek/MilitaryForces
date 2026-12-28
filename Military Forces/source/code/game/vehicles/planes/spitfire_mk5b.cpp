@@ -1,5 +1,11 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -0.3f, 26.1f, 0.7f },
+	.tail = { -29.8f, 0, 3.9f },
+};
+
 // Spitfire Mk 5b
 static const VehicleEntry entries[] =
 {
@@ -34,6 +40,7 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {-5.2, 0, 28.6, 26},
+		.lamps = lamps,
 	} },
 };
 

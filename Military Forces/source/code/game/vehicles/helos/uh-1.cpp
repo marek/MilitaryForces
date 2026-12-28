@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -3.0f, 5.2f, 0 },	// on the sides of the cabin
+	.tail = { -38.6f, 0, 5.9f },
+	.numBeacons = 2,
+	.beacons = { { -10, 0, 5.2f }, { 4, 0, -3.6f } },
+};
+
 // UH-1 "Huey", UH-1 "Huey" (Gunship)
 static const VehicleEntry entries[] =
 {
@@ -37,6 +45,8 @@ static const VehicleEntry entries[] =
 		.trackCone = -1,
 		.renderFlags = MFR_DUALPILOT,
 		.rotorDiameter = 76.1f,
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::Tones,
 	} },
 
 	// the Huey without supplies: twice the door gun ammunition, for games without team mates to supply.
@@ -75,6 +85,8 @@ static const VehicleEntry entries[] =
 		.trackCone = -1,
 		.renderFlags = MFR_DUALPILOT,
 		.rotorDiameter = 76.1f,
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::Tones,
 	} },
 };
 

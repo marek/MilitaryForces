@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -7.7f, 20.0f, -0.1f },
+	.tail = { -30.4f, 0, 3.3f },
+	.numBeacons = 2,
+	.beacons = { { -5, 0, 4.7f }, { -5, 0, -2.4f } },
+};
+
 // Harrier GR7
 static const VehicleEntry entries[] =
 {
@@ -54,6 +62,8 @@ static const VehicleEntry entries[] =
 			.maxTilt = 15,
 			.fuelInterval = 4000,	// msec
 		},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 };
 

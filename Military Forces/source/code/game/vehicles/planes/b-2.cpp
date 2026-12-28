@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -38.4f, 113.3f, 1.2f },
+	.tail = { -46.9f, 0, -1.2f },
+	.numBeacons = 2,
+	.beacons = { { -5, 0, 9.9f }, { -5, 0, -5.5f } },
+};
+
 // B-2 Spirit, B-2 Doomsday 10MT NB, B-2 Doomsday 5MT NB, B-2 Doomsday 1MT NB, B-2 Doomsday 5MT NM, B-2 Doomsday 1MT NM
 static const VehicleEntry entries[] =
 {
@@ -40,6 +48,8 @@ static const VehicleEntry entries[] =
 		// exhaust outlets on top of the aircraft
 		.numExhausts = 2,
 		.exhausts = { { { -26.0f, 17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f }, { { -26.0f, -17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f } },
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 31,
@@ -79,6 +89,8 @@ static const VehicleEntry entries[] =
 		// exhaust outlets on top of the aircraft
 		.numExhausts = 2,
 		.exhausts = { { { -26.0f, 17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f }, { { -26.0f, -17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f } },
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 32,
@@ -118,6 +130,8 @@ static const VehicleEntry entries[] =
 		// exhaust outlets on top of the aircraft
 		.numExhausts = 2,
 		.exhausts = { { { -26.0f, 17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f }, { { -26.0f, -17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f } },
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 33,
@@ -157,6 +171,8 @@ static const VehicleEntry entries[] =
 		// exhaust outlets on top of the aircraft
 		.numExhausts = 2,
 		.exhausts = { { { -26.0f, 17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f }, { { -26.0f, -17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f } },
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 34,
@@ -196,6 +212,8 @@ static const VehicleEntry entries[] =
 		// exhaust outlets on top of the aircraft
 		.numExhausts = 2,
 		.exhausts = { { { -26.0f, 17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f }, { { -26.0f, -17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f } },
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 35,
@@ -235,6 +253,8 @@ static const VehicleEntry entries[] =
 		// exhaust outlets on top of the aircraft
 		.numExhausts = 2,
 		.exhausts = { { { -26.0f, 17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f }, { { -26.0f, -17.0f, 3.2f }, { -1.0f, 0, 0 }, 4.0f } },
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 };
 

@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -1.5f, 16.4f, -0.6f },	// painted on the texture
+	.tail = { -19.6f, 0, 10.8f },
+	.numBeacons = 2,
+	.beacons = { { -5, 0, 3.8f }, { -5, 0, -1.6f } },
+};
+
 // F-5 Tiger, F-5 Tiger (AG), F-5 Tiger (AG - FFAR), F-5 Tiger (ER), F-5 Tiger (DF)
 static const VehicleEntry entries[] =
 {
@@ -36,6 +44,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {5,0,34,26},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::Tones,
 	} },
 
 	{ 18,
@@ -71,6 +81,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {5,0,34,26},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::Tones,
 	} },
 
 	{ 19,
@@ -106,6 +118,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {5,0,34,26},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::Tones,
 	} },
 
 	{ 20,
@@ -141,6 +155,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {5,0,34,26},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::Tones,
 	} },
 
 	{ 21,
@@ -176,6 +192,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {5,0,34,26},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::Tones,
 	} },
 };
 

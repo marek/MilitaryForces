@@ -1,5 +1,11 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -0.8f, 23.8f, 0.6f },
+	.tail = { -28.7f, 0, 1.1f },
+};
+
 // Focke-Wulf Fw190 A8
 static const VehicleEntry entries[] =
 {
@@ -34,6 +40,7 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {-3, 0, 26.8, 26.8},
+		.lamps = lamps,
 	} },
 };
 

@@ -1,5 +1,13 @@
 #include "../vehicle_table.h"
 
+static constexpr AircraftLamps lamps =
+{
+	.wing = { -2.4f, 20.9f, -0.4f },
+	.tail = { -23.7f, 0, 5.0f },
+	.numBeacons = 2,
+	.beacons = { { -26.0f, 0, 14.9f }, { -5, 0, -4.2f } },
+};
+
 // F-16 Falcon, F-16 Falcon (AG - MK82), F-16 Falcon (AG - Maverick), F-16 Falcon (AG - FFAR), F-16 Falcon (AG - Weasel), F-16 Falcon (ER), F-16 Falcon (DF)
 static const VehicleEntry entries[] =
 {
@@ -36,6 +44,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {4,0,34,24},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 1,
@@ -71,6 +81,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {4,0,34,24},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 2,
@@ -106,6 +118,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {4,0,34,24},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 3,
@@ -141,6 +155,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {4,0,34,24},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 4,
@@ -176,6 +192,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {4,0,34,24},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 5,
@@ -211,6 +229,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {4,0,34,24},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 
 	{ 6,
@@ -246,6 +266,8 @@ static const VehicleEntry entries[] =
 		.gearTime = 1400,
 		.bayTime = 1000,
 		.shadowCoords = {4,0,34,24},
+		.lamps = lamps,
+		.cockpitWarnings = CockpitWarnings::English,
 	} },
 };
 
