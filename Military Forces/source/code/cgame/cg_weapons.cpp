@@ -9,6 +9,7 @@
 #include "cg_casings.h"
 #include "cg_pickups.h"
 #include "cg_gunblast.h"
+#include "cg_rocketblast.h"
 #include "cg_bombfire.h"
 #include "cg_impacts.h"
 #include "cg_hullsway.h"
@@ -522,6 +523,9 @@ void ClientEntity::fireWeapon() {
 	}
 	weap = &cg_weapons[ent->weaponIndex];
 
+	if( availableWeapons[ent->weaponIndex].flags & WF_AIMED_AT_GROUND )
+		RocketBlast::fired( ent->number );
+
 	if( availableWeapons[ent->weaponIndex].type == WT_BALLISTICGUN )
 	{
 		const int vehicle = this->loadoutVehicle();
@@ -625,6 +629,7 @@ void CGame::missileHitWall( int weaponIndex, int clientNum, vec3_t origin, vec3_
 	case WI_MK83R:
 	case WI_MK84:
 	case WI_GBU15:
+	case WI_M26:
 	case WI_DURANDAL:
 	case WI_ECM:
 	case WI_LASE:

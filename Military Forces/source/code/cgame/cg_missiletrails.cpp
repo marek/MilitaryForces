@@ -215,7 +215,7 @@ namespace
 		Trail& trail = *known;
 		trail.over = true;
 		const int end = MissileFlight::burnEnd( state.pos );
-		if( state.pos.trType != TR_ACCEL || end < state.pos.trTime || end < trail.head.birth || end - trail.head.birth > LONGEST_PAUSE )
+		if( ( state.pos.trType != TR_ACCEL && state.pos.trType != TR_LOB ) || end < state.pos.trTime || end < trail.head.birth || end - trail.head.birth > LONGEST_PAUSE )
 			return;
 		Vec3 place;
 		GameShared::evaluateTrajectory( &state.pos, end, place );

@@ -838,7 +838,8 @@ void CGame::registerGraphics( ) {
 		"newhud/reticle/reticle6.tga",
 		"newhud/reticle/reticle7.tga",
 		"newhud/reticle/reticle8.tga",
-		"newhud/reticle/reticle10.tga"
+		"newhud/reticle/reticle10.tga",
+		"newhud/reticle/reticle11.tga"
 	};
 
 	// clear any references to old media

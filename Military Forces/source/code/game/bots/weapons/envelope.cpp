@@ -3,6 +3,7 @@
 #include "../bot.h"
 #include "../core/local.h"
 #include "envelope.h"
+#include "../../bg_rocketstrike.h"
 #include <algorithm>
 
 namespace
@@ -34,6 +35,12 @@ Envelope Envelope::of( int weapon, int vehicle )
 		e.surface = true;
 		e.maxRange = rocketRange;
 		e.cone = rocketCone;
+		if( RocketStrike::aims( weapon ) )
+		{
+			// far enough that no rocket lands on the launcher
+			e.minRange = data.damageRadius + 2.0f * RocketStrike::scatter( 0.0f );
+			e.maxRange = data.range;
+		}
 		break;
 	case WT_BALLISTICGUN:
 		e.surface = true;

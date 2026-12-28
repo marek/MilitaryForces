@@ -1127,6 +1127,7 @@ inline constexpr int WF_HAS_FIRE_FRAME = 1; // for missiles
 inline constexpr int WF_FIRE_IN_PAIRS = 2; // for bombs, tanks etc
 inline constexpr int WF_RADAR_GUIDED = 4;
 inline constexpr int WF_LEADS_TARGET = 8; // aims ahead of a moving target
+inline constexpr int WF_AIMED_AT_GROUND = 16; // rockets that land where the gun points, see bg_rocketstrike.h
 
 
 // list of ground installations
@@ -1294,6 +1295,7 @@ enum weaponIndex_t
 	WI_STINGER_PAIR,
 	WI_GUNPOD_23MM,
 	WI_HELLFIRE_L,
+	WI_M26,
 	WI_MAX
 };
 

@@ -737,6 +737,7 @@ inline constexpr int DAMAGE_NO_PROTECTION = 0x00000008; // shields, invulnerabil
 void fire_antiair (GameEntity *self);
 void fire_antiground (GameEntity *self);
 void fire_ffar (GameEntity *self);
+void fire_rocketstrike( GameEntity* self );
 void fire_ironbomb (GameEntity *self);
 void fire_autocannon (GameEntity *self, bool main);
 void fire_maingun (GameEntity *self);

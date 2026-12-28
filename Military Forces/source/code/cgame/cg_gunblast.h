@@ -11,10 +11,13 @@ struct DrawInfo_GV_t;
 class GunBlast
 {
 public:
+	struct Barrel { Vec3 breech, muzzle; };		// back and front end, in the world
+
 	static void		clear();
 	static void		fired( int entity, const Vec3& place, float driving );
 	static void		blow( int entity, int client, const DrawInfo_GV_t& drawn );
 	static void		shake( refdef_t& view );
+	static Barrel	barrelOf( const DrawInfo_GV_t& drawn );
 };
 
 #endif

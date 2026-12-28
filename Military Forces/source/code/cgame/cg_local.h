@@ -302,6 +302,7 @@ public:
 	int				gearAnim;
 	int				gearAnimFrame;
 	int				gearAnimStartTime;
+	float			launcherRaised;		// 0 = as aimed, 1 = up for the rockets
 
 	int				bayAnim;
 	int				bayAnimFrame;
@@ -763,6 +764,7 @@ enum HUDReticles_t {
 	HR_UNGUIDED_AND_GUN,
 	HR_BOMB,
 	HR_TARGET_ENEMY,
+	HR_OUT_OF_RANGE,
 	HR_MAX
 };
 
@@ -1678,7 +1680,7 @@ public:
 	static bool genericShadow( BasicDrawInfo_t *drawInfo, float *shadowPlane );
 	static void resetReticles( );
 	static int reticleOf( int vehicle, int weaponNum );
-	static void addReticleEntityToScene( refEntity_t * pReticle, ClientEntity * pTarget );
+	static void addReticleEntityToScene( refEntity_t * pReticle, ClientEntity * pTarget, bool outOfRange = false );
 	static void draw_Reticles();
 	static void addLagometerFrameInfo( );
 	static void addLagometerSnapshotInfo( snapshot_t *snap );

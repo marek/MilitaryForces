@@ -99,7 +99,10 @@ void FireWeapon( GameEntity *ent )
 		fire_antiground( ent );
 		break;
 	case WT_ROCKET:
-		fire_ffar( ent );
+		if( availableWeapons[weapon].flags & WF_AIMED_AT_GROUND )
+			fire_rocketstrike( ent );
+		else
+			fire_ffar( ent );
 		break;
 	case WT_IRONBOMB:
 	case WT_GUIDEDBOMB:

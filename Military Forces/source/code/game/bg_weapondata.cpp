@@ -1891,6 +1891,36 @@ completeWeaponData_t availableWeapons[] =
 		.burst = 9.0f,
 		.motor = { .burn = 3000, .acceleration = 1260.0f, .topSpeed = 1130.0f, .coast = 5000.0f, .turnCost = 0.35f },
 	},
+
+	// rockets of the MLRS
+	{
+		.type = WT_ROCKET,
+		.gameset = MF_GAMESET_MODERN,
+		.descriptiveName = "M26 Rockets",
+		.shortName = "M26",
+		.shortName2 = "M26",
+		.modelName = "models/weapons/vwep_rocket_hv.md3",
+		.vwepName = "models/weapons/vwep_rocket_hv.md3",
+		.iconName = "hud/iconw_rkt.tga",
+		.category = CAT_ANY,
+		.range = 8000,
+		.fuelrange = 15000,
+		.fireInterval = 300,
+		.damage = 150,
+		.damageRadius = 220,
+		.spread = 1,
+		.barrels = 1,
+		.crosshair = CH_ROCKETMODE,
+		.crosshairtrack = CH_ROCKETMODE,
+		.crosshairlock = CH_ROCKETMODE,
+		.numberPerPackage = 12,
+		.fitsCategory = CAT_GROUND,
+		.fitsPylon = PF_NA,
+		.flags = WF_HAS_FIRE_FRAME|WF_AIMED_AT_GROUND,
+		.smoke = { .width = 3.0f, .endWidth = 26.0f, .density = 0.8f, .lifetime = 6000 },
+		.burst = 24.0f,
+		.motor = { .burn = 2000 },
+	},
 	// ****************************************************************************** 
 
 

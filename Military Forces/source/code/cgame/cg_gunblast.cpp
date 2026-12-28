@@ -81,27 +81,6 @@ namespace
 		return v * cosf( angle ) + about.cross( v ) * sinf( angle ) + about * ( about.dot( v ) * ( 1.0f - cosf( angle ) ) );
 	}
 
-	Vec3 muzzleOf( const DrawInfo_GV_t& drawn )
-	{
-		const completeVehicleData_t& veh = availableVehicles[drawn.basicInfo.vehicleIndex];
-		const qhandle_t body = veh.handle[BP_GV_BODY], turret = veh.handle[BP_GV_TURRET], barrel = veh.handle[BP_GV_GUNBARREL];
-		refEntity_t part[3] = {};
-		VectorCopy( drawn.basicInfo.origin, part[0].origin );
-		AxisCopy( drawn.basicInfo.axis, part[0].axis );
-		AxisCopy( axisDefault, part[1].axis );
-		RotateAroundYaw( part[1].axis, drawn.turretAngle );
-		CGame::positionRotatedEntityOnTag( &part[1], &part[0], body, "tag_turret" );
-		AxisCopy( axisDefault, part[2].axis );
-		RotateAroundPitch( part[2].axis, drawn.gunAngle );
-		CGame::positionRotatedEntityOnTag( &part[2], &part[1], turret, "tag_weap" );
-		orientation_t end;
-		if( refExport.LerpTag( &end, barrel, 0, 0, 1.0f, "tag_maingun" ) )
-			return Vec3( part[2].origin ) + Vec3( part[2].axis[0] ) * end.origin[0];
-		Vec3 mins, maxs;
-		refExport.ModelBounds( barrel, mins, maxs );
-		return Vec3( part[2].origin ) + Vec3( part[2].axis[0] ) * maxs[0];
-	}
-
 	void colourIn( Puff& p, const Vec3& colour )
 	{
 		const Vec3 light = Puffs::lightAt( p.start + Vec3( 0, 0, p.radiusEnd ) );
@@ -205,6 +184,28 @@ namespace
 	}
 }
 
+GunBlast::Barrel GunBlast::barrelOf( const DrawInfo_GV_t& drawn )
+{
+	const completeVehicleData_t& veh = availableVehicles[drawn.basicInfo.vehicleIndex];
+	const qhandle_t body = veh.handle[BP_GV_BODY], turret = veh.handle[BP_GV_TURRET], barrel = veh.handle[BP_GV_GUNBARREL];
+	refEntity_t part[3] = {};
+	VectorCopy( drawn.basicInfo.origin, part[0].origin );
+	AxisCopy( drawn.basicInfo.axis, part[0].axis );
+	AxisCopy( axisDefault, part[1].axis );
+	RotateAroundYaw( part[1].axis, drawn.turretAngle );
+	CGame::positionRotatedEntityOnTag( &part[1], &part[0], body, "tag_turret" );
+	AxisCopy( axisDefault, part[2].axis );
+	RotateAroundPitch( part[2].axis, drawn.gunAngle );
+	CGame::positionRotatedEntityOnTag( &part[2], &part[1], turret, "tag_weap" );
+	const Vec3 from( part[2].origin ), along( part[2].axis[0] );
+	Vec3 mins, maxs;
+	refExport.ModelBounds( barrel, mins, maxs );
+	orientation_t end;
+	if( refExport.LerpTag( &end, barrel, 0, 0, 1.0f, "tag_maingun" ) )
+		maxs[0] = end.origin[0];
+	return { from + along * mins[0], from + along * maxs[0] };
+}
+
 void GunBlast::clear()
 {
 	std::fill( std::begin( shots ), std::end( shots ), Shot{} );
@@ -231,7 +232,7 @@ void GunBlast::blow( int entity, int client, const DrawInfo_GV_t& drawn )
 	const completeVehicleData_t& veh = availableVehicles[drawn.basicInfo.vehicleIndex];
 	if( !cg_gunBlast.integer || !veh.handle[BP_GV_TURRET] || !veh.handle[BP_GV_GUNBARREL] || Puffs::distanceToView( drawn.basicInfo.origin ) > farAway )
 		return;
-	const Vec3 muzzle = muzzleOf( drawn ), barrel = barrelWay( drawn );
+	const Vec3 muzzle = barrelOf( drawn ).muzzle, barrel = barrelWay( drawn );
 	ringOfDust( muzzle, barrel, entity, client );
 	smokeOfMuzzle( muzzle, barrel, client );
 }

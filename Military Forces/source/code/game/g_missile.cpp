@@ -7,6 +7,8 @@
 #include "g_local.h"
 #include "g_level.h"
 #include "g_missileguidance.h"
+#include "bg_rocketstrike.h"
+#include <numbers>
 
 // A hit only counts for the shooter's accuracy if the shooter is a player. Ground installations also shoot, and
 // the shooter may be gone when the shot hits
@@ -1228,6 +1230,36 @@ void fire_ffar (GameEntity *self)
 	start = start + up * ( offset[2] );
 
 	lightMotor( spawnMissile( self, "ffar", self->client_->ps_.weaponIndex, start, false ), dir, carriedSpeed( self, dir ) );
+}
+
+// Rockets that go up in a high arc and land around the point the gun aims at
+void fire_rocketstrike( GameEntity* self )
+{
+	// the launcher as the MLRS model has it, in units
+	constexpr float turretBack = -7.3f, launcherBack = -4.9f, launcherHeight = 6.5f, tubeLength = 15.0f;
+	constexpr float tubes[] = { -1.4f, 1.5f, -2.9f, 3.2f, -4.5f, 4.9f };
+	constexpr float raised = RocketStrike::LAUNCHER_RAISED * std::numbers::pi_v<float> / 180.0f;
+
+	const playerState_t& ps = self->client_->ps_;
+	const int vehicle = self->client_->vehicle_, weapon = ps.weaponIndex;
+	const RocketStrike::Aim aim = RocketStrike::aimOf( weapon, vehicle, ps.origin, ps.vehicleAngles, ps.turretAngle, ps.gunAngle, self->s.number, GameHost::trace );
+
+	Vec3 forward, right, up, level, left;
+	AngleVectors( ps.vehicleAngles, forward, right, up );
+	RotatePointAroundVector( level, up, forward, ps.turretAngle );
+	CrossProduct( up, level, left );
+	const float tube = tubes[ps.ammo[ps.weaponNum] % std::size( tubes )];
+	Vec3 start = Vec3( ps.origin ) + forward * turretBack + level * ( launcherBack + tubeLength * cosf( raised ) ) + left * tube + up * ( launcherHeight + tubeLength * sinf( raised ) );
+	SnapVector( start );
+
+	const float away = RocketStrike::scatter( ( aim.point - start ).length() ) * sqrtf( random() ), turn = random() * 2.0f * std::numbers::pi_v<float>;
+	const Vec3 target = aim.point + Vec3( cosf( turn ), sinf( turn ), 0.0f ) * away;
+
+	GameEntity* rocket = spawnMissile( self, "rocketstrike", weapon, start, false );
+	const Vec3 velocity = RocketStrike::launchVelocity( start, target, self->s.number, GameHost::trace );
+	MissileFlight::lob( rocket->s.pos, start, velocity, availableWeapons[weapon].motor.burn, theLevel.time_ );
+	rocket->setThink( std::make_unique<Think_ExplodeMissile>() );
+	rocket->nextthink_ = theLevel.time_ + availableWeapons[weapon].fuelrange;
 }
 
 /*

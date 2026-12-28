@@ -1,6 +1,6 @@
 set(GAME_SOURCES
     bg_boatmove.cpp bg_enginekinds.cpp bg_groundmove.cpp bg_helomove.cpp bg_hovermove.cpp bg_loadouts.cpp bg_lqmmove.cpp bg_md3util.cpp
-    bg_mfq3util.cpp bg_missileflight.cpp bg_missionrules.cpp bg_misc.cpp bg_planemove.cpp bg_pmove.cpp bg_slidemove.cpp bg_vehicledata.cpp
+    bg_mfq3util.cpp bg_missileflight.cpp bg_missionrules.cpp bg_misc.cpp bg_planemove.cpp bg_pmove.cpp bg_rocketstrike.cpp bg_slidemove.cpp bg_vehicledata.cpp
     vehicles/boats/pbr31mk2.cpp vehicles/ground/bmp-3.cpp vehicles/ground/brdm2.cpp vehicles/ground/fav.cpp vehicles/ground/humvee_50cal.cpp vehicles/ground/humvee_avng.cpp vehicles/ground/m1.cpp
     vehicles/ground/m4.cpp vehicles/ground/mlrs.cpp vehicles/ground/panzeriii.cpp vehicles/ground/t-90.cpp vehicles/ground/zsu-23.cpp vehicles/helos/comanche.cpp
     vehicles/helos/helo.cpp vehicles/helos/mi-24.cpp vehicles/helos/mi-35.cpp vehicles/helos/uh-1.cpp vehicles/infantry/lqm_woman.cpp vehicles/infantry/lqm_man.cpp
@@ -35,7 +35,7 @@ set(CGAME_SOURCES
     cg.cpp cg_airborne.cpp cg_announcer.cpp cg_bombfire.cpp cg_grounddrift.cpp cg_spells.cpp vehicles/boat.cpp vehicles/ground.cpp vehicles/helo.cpp vehicles/infantry.cpp vehicles/infantry_pose.cpp vehicles/installation.cpp vehicles/plane.cpp vehicles/shared.cpp vehicles/unmanned.cpp cg_burner.cpp cg_burning.cpp cg_casings.cpp cg_gibs.cpp cg_cockpit.cpp cg_consolecmds.cpp cg_damagesmoke.cpp cg_devsound.cpp cg_draw.cpp cg_drawnewhud.cpp
     cg_drawtools.cpp cg_dustcolour.cpp cg_effects.cpp cg_enginesound.cpp cg_ents.cpp cg_event.cpp cg_exhaust.cpp cg_groundcover.cpp cg_heatshimmer.cpp cg_gunblast.cpp cg_hullsway.cpp cg_impacts.cpp cg_info.cpp
     cg_localents.cpp cg_main.cpp cg_mapentities.cpp cg_marks.cpp cg_mission.cpp cg_missionedit.cpp cg_missioneditor.cpp cg_missiletrails.cpp cg_modelshape.cpp cg_trackmarks.cpp
-    cg_particles.cpp cg_pickups.cpp cg_players.cpp cg_playerstate.cpp cg_predict.cpp cg_puffs.cpp cg_ricochets.cpp cg_rotordust.cpp cg_runwaylights.cpp cg_scoreboard.cpp
+    cg_particles.cpp cg_pickups.cpp cg_players.cpp cg_playerstate.cpp cg_predict.cpp cg_puffs.cpp cg_ricochets.cpp cg_rocketblast.cpp cg_rotordust.cpp cg_runwaylights.cpp cg_scoreboard.cpp
     cg_servercmds.cpp cg_skycolumns.cpp cg_smokeveil.cpp cg_snapshot.cpp cg_struck.cpp cg_testmodel.cpp cg_util.cpp cg_vehiclefx.cpp cg_wakes.cpp cg_watersurface.cpp cg_waterspray.cpp cg_weather.cpp cg_wingtips.cpp
     cg_view.cpp cg_weapons.cpp cg_wind.cpp cg_winglights.cpp cg_wrecks.cpp ui_displaycontext_cg.cpp ui_utils_cg.cpp)
 list(TRANSFORM CGAME_SOURCES PREPEND "${SOURCE_DIR}/cgame/")

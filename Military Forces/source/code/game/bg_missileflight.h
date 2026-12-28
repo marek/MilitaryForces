@@ -48,9 +48,17 @@ namespace MissileFlight
 	// fraction of the speed left after a turn, from and to are unit vectors
 	float keptInTurn( const MissileMotor& motor, const vec3_t from, const vec3_t to );
 
+	// the path of a throw with that velocity. The missile starts slowly and speeds up along it for burn msec
+	void lob( trajectory_t& path, const vec3_t from, const vec3_t velocity, int burn, int time );
+
 	// 1 = the motor burns, falls to 0 while it goes out
 	float burning( const trajectory_t& path, int time );
 	int burnEnd( const trajectory_t& path );
+
+	// seconds a TR_LOB missile would need to get as far without the slow start
+	float lobTime( const trajectory_t& path, int time );
+	// its speed as a fraction of the speed without the slow start
+	float lobSpeed( const trajectory_t& path, int time );
 
 	void positionAt( const trajectory_t& path, int time, vec3_t result );
 	void velocityAt( const trajectory_t& path, int time, vec3_t result );

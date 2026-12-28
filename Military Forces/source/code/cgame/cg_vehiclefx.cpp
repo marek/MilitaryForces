@@ -1,6 +1,7 @@
 #include "cg_local.h"
 #include "cg_bombfire.h"
 #include "cg_gunblast.h"
+#include "cg_rocketblast.h"
 #include "cg_hullsway.h"
 #include "cg_impacts.h"
 #include "cg_puffs.h"
@@ -21,6 +22,7 @@ void CGame::initVehicleFx()
 	Impacts::clear();
 	BombFire::clear();
 	GunBlast::clear();
+	RocketBlast::clear();
 	HullSway::clear();
 	Ricochets::clear();
 	Casings::clear();

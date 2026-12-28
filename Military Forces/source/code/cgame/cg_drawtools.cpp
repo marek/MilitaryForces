@@ -1172,7 +1172,7 @@ Adds a reticle, either as a 2D sprite or as pending HUD gfx
 
 #define _DRAW_AS_HUD
 
-void CGame::addReticleEntityToScene( refEntity_t * pReticle, ClientEntity * pTarget )
+void CGame::addReticleEntityToScene( refEntity_t * pReticle, ClientEntity * pTarget, bool outOfRange )
 {
 	float offsetx, offsety, scaling = 1.0f;
 
@@ -1213,6 +1213,9 @@ void CGame::addReticleEntityToScene( refEntity_t * pReticle, ClientEntity * pTar
 			pReticle->customShader = cgs.media.HUDreticles[ HR_LOCKED_ENEMY ];
 			break;
 	}
+
+	if( outOfRange )
+		pReticle->customShader = cgs.media.HUDreticles[ HR_OUT_OF_RANGE ];
 
 	// override if target reticle
 	if( pTarget )

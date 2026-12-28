@@ -424,6 +424,11 @@ void GameShared::evaluateTrajectory( const trajectory_t *tr, int atTime, vec3_t 
 	case TR_ACCEL:
 		MissileFlight::positionAt( *tr, atTime, result );
 		break;
+	case TR_LOB:
+		deltaTime = MissileFlight::lobTime( *tr, atTime );
+		VectorMA( tr->trBase, deltaTime, tr->trDelta, result );
+		result[2] -= 0.5 * DEFAULT_GRAVITY * deltaTime * deltaTime;
+		break;
 	default:
 		Common::error( ERR_DROP, "GameShared::evaluateTrajectory: unknown trType: %i", tr->trType );
 		break;
@@ -474,6 +479,11 @@ void GameShared::evaluateTrajectoryDelta( const trajectory_t *tr, int atTime, ve
 		break;
 	case TR_ACCEL:
 		MissileFlight::velocityAt( *tr, atTime, result );
+		break;
+	case TR_LOB:
+		VectorCopy( tr->trDelta, result );
+		result[2] -= DEFAULT_GRAVITY * MissileFlight::lobTime( *tr, atTime );
+		VectorScale( result, MissileFlight::lobSpeed( *tr, atTime ), result );
 		break;
 
 	default:

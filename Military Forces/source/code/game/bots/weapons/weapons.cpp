@@ -4,6 +4,7 @@
 #include "../core/local.h"
 #include "envelope.h"
 #include "rocketaim.h"
+#include "../../bg_rocketstrike.h"
 #include <algorithm>
 #include <cmath>
 
@@ -159,7 +160,7 @@ void BotWeapons::fireWeapons( GameEntity* ent, Bots::State& bot, const Bots::Sen
 	if( splash > 0 && BotWeapons::friendlyNear( ent, sense.enemy->r.currentOrigin, splash + 60.0f ) )
 		return;
 	// a poor shot fires a little before the aim is on
-	if( availableWeapons[veh.weapons[slot]].type == WT_ROCKET )
+	if( availableWeapons[veh.weapons[slot]].type == WT_ROCKET && !RocketStrike::aims( veh.weapons[slot] ) )
 	{
 		if( Envelope::of( veh.weapons[slot] ).reaches( Distance( ent->r.currentOrigin, sense.enemy->r.currentOrigin ), sense.enemyAir ) &&
 			RocketAim::onTarget( ent, veh.weapons[slot], sense.enemy, Bots::mistakes( bot ).earlyFire ) )

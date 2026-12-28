@@ -1,8 +1,10 @@
 #include "../cg_local.h"
 #include "../cg_gunblast.h"
+#include "../cg_rocketblast.h"
 #include "../cg_hullsway.h"
 #include "../cg_trackmarks.h"
 #include "../cg_heatshimmer.h"
+#include "../../game/bg_rocketstrike.h"
 #include <algorithm>
 
 /*
@@ -106,6 +108,13 @@ void ClientEntity::groundVehicle( clientInfo_t *ci )
 	// turret/gun angle
 	drawInfo.gunAngle = this->lerpAngles2[PITCH];
 	drawInfo.turretAngle = this->lerpAngles2[ROLL];
+	if( availableVehicles[ci->vehicle].cls & CLASS_GROUND_ARTY )
+	{
+		constexpr float raiseTime = 1.0f;		// seconds
+		const float step = cg.frametime * 0.001f / raiseTime;
+		this->launcherRaised = std::clamp( this->launcherRaised + ( RocketStrike::aims( this->currentState.weaponIndex ) ? step : -step ), 0.0f, 1.0f );
+		drawInfo.gunAngle = LerpAngle( drawInfo.gunAngle, -RocketStrike::LAUNCHER_RAISED, this->launcherRaised );
+	}
 	drawInfo.turretGone = (availableVehicles[drawInfo.basicInfo.vehicleIndex].flags & VF_COOKOFF) && (this->currentState.eFlags & EF_DEAD);
 
 	// wheels
@@ -139,6 +148,7 @@ void ClientEntity::groundVehicle( clientInfo_t *ci )
 	HullSway::aimBarrel( this->currentState, level, shown );
 	CGame::drawGV( &shown );
 	GunBlast::blow( this->currentState.number, this->currentState.clientNum, shown );
+	RocketBlast::blow( this->currentState.number, this->currentState.clientNum, shown );
 	VehicleFx::waterAndAir( this->motionForFx( ci->vehicle, drawInfo.basicInfo ) );
 	TrackMarks::follow( this->currentState, ci->vehicle, drawInfo.basicInfo.origin, level );
 
@@ -280,14 +290,16 @@ void ClientEntity::groundVehicle( clientInfo_t *ci )
 				reticlelock.renderfx = RF_LIGHTING_ORIGIN|RF_SHADOW_PLANE;
 			}
 
-			CGame::addReticleEntityToScene( &reticlelock, nullptr );
+			if( !RocketStrike::aims( ps->weaponIndex ) )
+				CGame::addReticleEntityToScene( &reticlelock, nullptr );
 		}
 		// A missile's marks sit on the target once it is locked, so the gun gets its own reticle for aiming.
 		// Before the lock the missile's mark is already where the view points, and a second reticle there
 		// would be useless
 		const bool tracking = ( ps->stats[STAT_LOCKINFO] & LI_TRACKING ) != 0;
 		const bool locked = ( ps->stats[STAT_LOCKINFO] & LI_LOCKING ) != 0;
-		if( !tracking || ( locked && availableVehicles[ci->vehicle].weapons[WP_MACHINEGUN] ) )
+		const bool strike = RocketStrike::aims( ps->weaponIndex );
+		if( !tracking || strike || ( locked && availableVehicles[ci->vehicle].weapons[WP_MACHINEGUN] ) )
 		{
 			reticle = {};
 			reticle.customShader = tracking ? static_cast<int>( CH_GUNMODE ) : CGame::reticleOf( ci->vehicle, this->currentState.weaponNum );
@@ -304,6 +316,14 @@ void ClientEntity::groundVehicle( clientInfo_t *ci )
 			vectoangles( forward, ang );
 			ang[2] = 0;
 			AnglesToAxis( ang, reticle.axis );
+			bool outOfRange = false;
+			if( strike )
+			{
+				const RocketStrike::Aim aim = RocketStrike::aimOf( ps->weaponIndex, ci->vehicle, this->lerpOrigin, this->currentState.angles,
+					this->lerpAngles2[ROLL], this->lerpAngles2[PITCH], cg.snap->ps.clientNum, CGame::trace );
+				outOfRange = !aim.inRange;
+				end = aim.point;
+			}
 			CGame::trace( &tr, start, nullptr, nullptr, end, cg.snap->ps.clientNum, MASK_SOLID ); 
 
 			if( tr.entityNum > ENTITYNUM_WORLD && tr.entityNum < MAX_CLIENTS )
@@ -329,7 +349,7 @@ void ClientEntity::groundVehicle( clientInfo_t *ci )
 			VectorCopy( reticle.origin, reticle.lightingOrigin );
 			reticle.renderfx = RF_LIGHTING_ORIGIN|RF_SHADOW_PLANE;
 			
-			CGame::addReticleEntityToScene( &reticle, nullptr );
+			CGame::addReticleEntityToScene( &reticle, nullptr, outOfRange );
 		}
 	}
 }

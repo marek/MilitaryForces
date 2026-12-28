@@ -9,6 +9,7 @@ namespace
 	constexpr int WEAPON_SHIFT = 16;			// trDuration holds the weapon above this bit and the burn time in msec below it
 	constexpr int BURN_MASK = ( 1 << WEAPON_SHIFT ) - 1;
 	constexpr float LEAST_SHARE = 0.35f;		// fraction of top speed, a slower missile cannot steer
+	constexpr float LOB_START = 0.02f;			// speed at launch as a fraction of the full speed
 	constexpr float GOES_OUT = 250.0f;			// msec before the end of the burn over which flame and smoke fade out
 	constexpr float WIRE_STEPS = 8.0f;			// velocities are sent in steps of 1/8 unit
 	constexpr float SECONDS = 0.001f, MSEC = 1000.0f;
@@ -136,6 +137,15 @@ void MissileFlight::fall( trajectory_t& path, const vec3_t at, int time )
 	VectorCopy( velocity, path.trDelta );
 }
 
+void MissileFlight::lob( trajectory_t& path, const vec3_t from, const vec3_t velocity, int burn, int time )
+{
+	path.trType = TR_LOB;
+	path.trTime = time;
+	path.trDuration = std::min( burn, BURN_MASK );
+	VectorCopy( from, path.trBase );
+	VectorCopy( velocity, path.trDelta );
+}
+
 bool MissileFlight::tooSlow( const State& state )
 {
 	return !state.burnLeft && state.speed < LEAST_SHARE * state.motor->topSpeed;
@@ -148,10 +158,24 @@ int MissileFlight::burnEnd( const trajectory_t& path )
 
 float MissileFlight::burning( const trajectory_t& path, int time )
 {
-	// only TR_ACCEL stores a burn time, other motors are always on
-	if( path.trType != TR_ACCEL )
+	// only these two store a burn time, other motors are always on
+	if( path.trType != TR_ACCEL && path.trType != TR_LOB )
 		return path.trType == TR_GRAVITY ? 0.0f : 1.0f;
 	return std::clamp( ( burnEnd( path ) - time ) / GOES_OUT, 0.0f, 1.0f );
+}
+
+float MissileFlight::lobTime( const trajectory_t& path, int time )
+{
+	const float seconds = ( time - path.trTime ) * SECONDS, burn = path.trDuration * SECONDS;
+	const float pushed = std::clamp( seconds, 0.0f, burn );
+	const float gained = burn > 0.0f ? ( 1.0f - LOB_START ) * pushed * pushed / ( 2.0f * burn ) : 0.0f;
+	return LOB_START * std::min( seconds, burn ) + gained + std::max( seconds - burn, 0.0f );
+}
+
+float MissileFlight::lobSpeed( const trajectory_t& path, int time )
+{
+	const float burnt = path.trDuration > 0 ? static_cast<float>( time - path.trTime ) / path.trDuration : 1.0f;
+	return std::lerp( LOB_START, 1.0f, std::clamp( burnt, 0.0f, 1.0f ) );
 }
 
 void MissileFlight::positionAt( const trajectory_t& path, int time, vec3_t result )

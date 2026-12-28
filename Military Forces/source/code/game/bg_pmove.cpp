@@ -12,6 +12,7 @@
 #include "../qcommon/qfiles.h"
 #include "bg_public.h"
 #include "bg_local.h"
+#include "bg_rocketstrike.h"
 #include "g_client.h"
 
 
@@ -655,6 +656,9 @@ void PlayerMove::weapon( ) {
 			return;
 		}
 		if( pm->ps->weaponNum == WP_MACHINEGUN ) return;
+		if( RocketStrike::aims( pm->ps->weaponIndex ) &&
+			!RocketStrike::aimOf( pm->ps->weaponIndex, pm->vehicle, pm->ps->origin, pm->ps->vehicleAngles, pm->ps->turretAngle, pm->ps->gunAngle, pm->ps->clientNum, pm->trace ).inRange )
+			return;
 
 		// check for droptank
 		if( availableWeapons[pm->ps->weaponIndex].type == WT_FUELTANK )

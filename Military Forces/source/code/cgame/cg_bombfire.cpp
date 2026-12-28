@@ -602,7 +602,8 @@ bool BombFire::light( int weapon, const Struck& struck )
 {
 	const completeWeaponData_t& data = availableWeapons[weapon];
 	const float share = byQuality[std::clamp( cg_fxQuality.integer, 0, static_cast<int>( HIGH_QUALITY ) )];
-	if( ( data.type != WT_IRONBOMB && data.type != WT_GUIDEDBOMB ) || data.burst <= 0.0f || share <= 0.0f )
+	const bool burns = data.type == WT_IRONBOMB || data.type == WT_GUIDEDBOMB || ( data.flags & WF_AIMED_AT_GROUND );
+	if( !burns || data.burst <= 0.0f || share <= 0.0f )
 		return false;
 	if( struck.what != Struck::What::GROUND && struck.what != Struck::What::VEHICLE )
 		return false;

@@ -350,7 +350,10 @@ void ClientEntity::missile() {
 	ent.renderfx = weapon->missileRenderfx | RF_NOSHADOW;
 
 	// convert direction of travel into axis
-	if ( VectorNormalize2( s1->pos.trDelta, ent.axis[0] ) == 0 ) {
+	Vec3 course( s1->pos.trDelta );
+	if( availableWeapons[s1->weaponIndex].flags & WF_AIMED_AT_GROUND )
+		GameShared::evaluateTrajectoryDelta( &s1->pos, cg.time, course );
+	if ( VectorNormalize2( course, ent.axis[0] ) == 0 ) {
 		ent.axis[0][2] = 1;
 	}
 

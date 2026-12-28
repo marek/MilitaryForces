@@ -1375,7 +1375,8 @@ enum class trType_t {
 	TR_SINE,					// value = base + sin( time / duration ) * delta
 	TR_GRAVITY,
 	TR_GRAVITY_10,
-	TR_ACCEL					// see bg_missileflight.h
+	TR_ACCEL,					// see bg_missileflight.h
+	TR_LOB						// the path of TR_GRAVITY, but it speeds up along it, see bg_missileflight.h
 };
 
 using enum trType_t;
