@@ -45,7 +45,8 @@ void VehicleData::registerVehicles()
 		&VehicleFamilies::yf_23,
 		&VehicleFamilies::gr7,
 		&VehicleFamilies::su_27,
-		&VehicleFamilies::bmp_3
+		&VehicleFamilies::bmp_3,
+		&VehicleFamilies::f_105
 	};
 	static bool done = false;
 	if( done )

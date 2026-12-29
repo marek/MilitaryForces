@@ -57,6 +57,7 @@ namespace VehicleFamilies
 	VehicleFamily gr7();
 	VehicleFamily su_27();
 	VehicleFamily bmp_3();
+	VehicleFamily f_105();
 }
 
 #endif

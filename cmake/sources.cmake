@@ -5,7 +5,7 @@ set(GAME_SOURCES
     vehicles/ground/m4.cpp vehicles/ground/mlrs.cpp vehicles/ground/panzeriii.cpp vehicles/ground/t-90.cpp vehicles/ground/zsu-23.cpp vehicles/helos/comanche.cpp
     vehicles/helos/helo.cpp vehicles/helos/mi-24.cpp vehicles/helos/mi-35.cpp vehicles/helos/uh-1.cpp vehicles/infantry/lqm_woman.cpp vehicles/infantry/lqm_man.cpp
     vehicles/planes/a10.cpp vehicles/planes/b-2.cpp vehicles/planes/b17g.cpp vehicles/planes/bf-109g.cpp vehicles/planes/camel.cpp vehicles/planes/dr1.cpp
-    vehicles/planes/f-14.cpp vehicles/planes/f-15.cpp vehicles/planes/f-16.cpp vehicles/planes/f-18.cpp vehicles/planes/f-22.cpp vehicles/planes/f-5.cpp vehicles/planes/fw190a8.cpp vehicles/planes/gr7.cpp
+    vehicles/planes/f-105.cpp vehicles/planes/f-14.cpp vehicles/planes/f-15.cpp vehicles/planes/f-16.cpp vehicles/planes/f-18.cpp vehicles/planes/f-22.cpp vehicles/planes/f-5.cpp vehicles/planes/fw190a8.cpp vehicles/planes/gr7.cpp
     vehicles/planes/jas-39.cpp vehicles/planes/p-51d.cpp vehicles/planes/spitfire_mk5b.cpp vehicles/planes/su-27.cpp vehicles/planes/yf-23.cpp vehicles/registry.cpp
     bg_weapondata.cpp g_active.cpp g_arenas.cpp g_boat.cpp g_client.cpp g_cmds.cpp
     g_combat.cpp g_entity.cpp g_groundinstallation.cpp g_groundvehicle.cpp g_helo.cpp g_items.cpp
