@@ -164,6 +164,7 @@ GameEntity::cleanAll()
 	random_ = 0.0f;
 	item_ = nullptr;
 	ONOFF_ = 0;
+	missilesTried_.reset();
 	left_ = 0;
 	bulletpos_ = 0;
 	gearheight_ = 0.0f;

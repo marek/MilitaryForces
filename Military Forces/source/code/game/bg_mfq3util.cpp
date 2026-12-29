@@ -1331,12 +1331,15 @@ bool VehicleData::stealthHidden( int vehicle, int revealTime, int time, float di
 {
 	if( vehicle < 0 || vehicle >= bg_numberOfVehicles ) 
 		return false;
+	if( availableVehicles[vehicle].flags & VF_SMALLTARGET )
+		return dist > radarRange * SMALL_TARGET_FACTOR;
 	if( !(availableVehicles[vehicle].flags & VF_STEALTH) ) 
 		return false;
 	if( time < revealTime ) 
 		return false;
 	// a stealth bomber is revealed only by its open bay, and shut it is the hardest target of all
-	const float factor = availableVehicles[vehicle].cls == CLASS_PLANE_BOMBER ? STEALTH_RANGE_FACTOR * 0.5f : STEALTH_RANGE_FACTOR;
+	float factor = availableVehicles[vehicle].cls == CLASS_PLANE_BOMBER ? STEALTH_RANGE_FACTOR * 0.5f : STEALTH_RANGE_FACTOR;
+	if( availableVehicles[vehicle].flags & VF_DEEPSTEALTH ) factor *= DEEP_STEALTH_FACTOR;
 	return dist > radarRange * factor;
 }
 

@@ -872,13 +872,16 @@ void Game::on_target_lost( GameEntity *missile )
 	missile->nextthink_ = std::max( theLevel.time_, std::min( static_cast<int>( missile->wait_ ), slow ) ) + 50;
 }
 
-// a stealth vehicle that is hidden from the missile cannot be tracked by a radar-guided missile
+constexpr int FLARE_STRENGTH = 15;	// percent
+
+// radar-guided missiles lose stealth and jammed targets
 static bool hiddenFromSeeker( const GameEntity* missile, float dist )
 {
 	const GameEntity* target = missile->tracktarget_;
+	const float range = availableWeapons[missile->s.weaponIndex].range;
 	return (availableWeapons[missile->s.weaponIndex].flags & WF_RADAR_GUIDED) && target->client_ &&
-		VehicleData::stealthHidden( target->client_->vehicle_, target->client_->ps_.timers[TIMER_REVEAL], theLevel.time_, dist,
-			availableWeapons[missile->s.weaponIndex].range );
+		( jammed( target->client_, dist, range ) ||
+		VehicleData::stealthHidden( target->client_->vehicle_, target->client_->ps_.timers[TIMER_REVEAL], theLevel.time_, dist, range ) );
 }
 
 /*
@@ -949,13 +952,13 @@ struct Think_FollowTarget : public GameEntity::EntityFunc_Think
 				continue;
 			if( strcmp( hit->classname_, "flare" ) != 0 ) 
 				continue;
-			if( !hit->ONOFF_ ) 
+			if( hit->missilesTried_[self->s.number] ) 
 				continue;
 			if( hit->r.ownerNum == self->r.ownerNum ) 
 				continue; 
-			hit->ONOFF_ = 0; // disable the flare
+			hit->missilesTried_.set( self->s.number );
 			prob = rand() % 100;
-			vulner = self->basicECMVulnerability_ - self->tracktarget_->s.frame;
+			vulner = self->basicECMVulnerability_ + FLARE_STRENGTH - self->tracktarget_->s.frame;	// less at high throttle
 			//Common::printf("TT: %d, vulner: %d, prob: %d\n", missile->tracktarget->s.frame, vulner, prob);
 			if( prob < vulner ) 
 			{

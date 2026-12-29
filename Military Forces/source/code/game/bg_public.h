@@ -745,6 +745,12 @@ inline constexpr int VF_NOTSELECTABLE = 1; // cannot be selected (turrets, etc)
 inline constexpr int VF_STEALTH = 2;
 inline constexpr int VF_COOKOFF = 4;
 inline constexpr int VF_TESTONLY = 16;	// offered only when the server sets g_testVehicles
+inline constexpr int VF_SMALLTARGET = 64;	// harder to find on radar
+inline constexpr int VF_DEEPSTEALTH = 128;	// better stealth
+inline constexpr int VF_FRONTARMOUR = 256;	// strong front, weak rear
+inline constexpr int VF_QUICKREFILL = 512;	// refuels and rearms twice as fast
+inline constexpr int VF_TEAMRADAR = 1024;	// sees what team radars see
+inline constexpr int VF_SPOTTER = 2048;	// shares its radar with the team
 inline constexpr int VF_GUNSTATIONS = 32;	// several gun positions share the machine gun. Each one that can reach the aim fires
 inline constexpr int VF_DOORGUNS = 8;	// one gun in each door, both use the same weapon. Each covers its own side
 
@@ -805,6 +811,8 @@ inline constexpr int SEATMASK_ENTERABLE = 0x8000;
 inline constexpr int SEATMASK_DECK = 0x4000;
 
 inline constexpr float STEALTH_RANGE_FACTOR = 0.25f;
+inline constexpr float DEEP_STEALTH_FACTOR = 0.6f;	// of the stealth range
+inline constexpr float SMALL_TARGET_FACTOR = 0.6f;
 
 // border speeds
 inline constexpr float SPEED_YELLOW_ARC = 1.3f;

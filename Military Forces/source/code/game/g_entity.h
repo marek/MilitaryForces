@@ -1,6 +1,8 @@
 #ifndef __G_ENTITY_H__
 #define __G_ENTITY_H__
 
+#include <bitset>
+
 #include "q_shared.h"
 #include "g_client.h"
 #include "g_public.h"
@@ -147,6 +149,7 @@ struct GameEntity : public EntityBase
 	gitem_t*		item_;				// for bonus items
 
 	// MFQ3
+	std::bitset<MAX_GENTITIES>	missilesTried_;	// by this flare
 	int				ONOFF_;				// state to restore after the player leaves the vehicle
 	int				left_;				// for projectiles
 	int				bulletpos_;			// for dual guns (or more)

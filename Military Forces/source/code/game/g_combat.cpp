@@ -173,6 +173,19 @@ void Game::damage( GameEntity *targ, GameEntity *inflictor, GameEntity* attacker
 		}
 	}
 
+	if( dir && targ->client_ && targ->client_->vehicle_ >= 0 && (availableVehicles[targ->client_->vehicle_].flags & VF_FRONTARMOUR) )
+	{
+		constexpr float frontCone = 0.5f, frontShare = 0.75f, rearShare = 1.25f;
+		Vec3 ahead, hit( dir[0], dir[1], 0 );
+		AngleVectors( targ->client_->ps_.vehicleAngles, ahead, nullptr, nullptr );
+		ahead[2] = 0;
+		VectorNormalize( ahead );
+		VectorNormalize( hit );
+		const float along = DotProduct( ahead, hit );
+		if( along < -frontCone ) damage *= frontShare;
+		else if( along > frontCone ) damage *= rearShare;
+	}
+
 	// reduce damage by the attacker's handicap value
 	// unless they are rocket jumping
 	// MFQ3 not for vehicles

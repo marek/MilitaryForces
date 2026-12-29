@@ -950,11 +950,27 @@ extern	vmCvar_t	g_gravity;
 extern	vmCvar_t	g_stealthPenalty;
 extern	vmCvar_t	g_testVehicles;
 
-// how long a stealth vehicle stays visible after firing or opening its bay: a bomber fades again soon after the doors shut
+// an ECM pod shortens the range of enemy radar
+inline bool jammed( const GameClient* target, float dist, float range )
+{
+	constexpr float jammedShare = 0.6f;
+	if( target->vehicle_ < 0 || dist <= range * jammedShare )
+		return false;
+	for( int i = 0; i < MAX_WEAPONS_PER_VEHICLE; i++ )
+		if( availableVehicles[target->vehicle_].weapons[i] == WI_ECM && target->ps_.ammo[i] > 0 )
+			return true;
+	return false;
+}
+
+// how long a stealth vehicle stays visible after firing or opening its bay
 inline int stealthPenalty( int vehicle )
 {
-	constexpr int bomberPenalty = 5000;
-	return availableVehicles[vehicle].cls == CLASS_PLANE_BOMBER ? std::min( bomberPenalty, g_stealthPenalty.integer * 1000 ) : g_stealthPenalty.integer * 1000;
+	constexpr int bomberPenalty = 5000, heloPenalty = 12000;
+	const int penalty = g_stealthPenalty.integer * 1000;
+	const auto& data = availableVehicles[vehicle];
+	if( data.cls == CLASS_PLANE_BOMBER ) return std::min( bomberPenalty, penalty );
+	if( data.cat & CAT_HELO ) return std::min( heloPenalty, penalty );
+	return penalty;
 }
 extern	vmCvar_t	g_botMinPlayers;
 extern	vmCvar_t	g_botSkill;

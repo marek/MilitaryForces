@@ -36,6 +36,11 @@ constexpr int RESPAWN_FUEL = 35;
 
 //======================================================================
 
+static int refillShare( const GameEntity* other )
+{
+	return other->client_->vehicle_ >= 0 && (availableVehicles[other->client_->vehicle_].flags & VF_QUICKREFILL) ? 2 : 1;
+}
+
 static int Pickup_Ammo( GameEntity *ent, GameEntity *other )
 {
 	int		quantity;
@@ -49,7 +54,7 @@ static int Pickup_Ammo( GameEntity *ent, GameEntity *other )
 	{
 		if( availableWeapons[availableVehicles[other->client_->vehicle_].weapons[i]].type == ent->item_->giTag )
 		{
-			other->client_->ps_.ammo[i] += quantity;
+			other->client_->ps_.ammo[i] += quantity * refillShare( other );
 			if( other->client_->ps_.ammo[i] > other->client_->ps_.ammo[i+8] ) 
 				other->client_->ps_.ammo[i] = other->client_->ps_.ammo[i+8];
 			break;
@@ -105,7 +110,7 @@ static int Pickup_Fuel( GameEntity *ent, GameEntity *other )
 	else 
 		quantity = ent->item_->quantity;
 
-	other->client_->ps_.stats[STAT_FUEL] = std::min(other->client_->ps_.stats[STAT_FUEL]+quantity,max);
+	other->client_->ps_.stats[STAT_FUEL] = std::min(other->client_->ps_.stats[STAT_FUEL] + quantity * refillShare( other ),max);
 
 	return RESPAWN_FUEL;
 }

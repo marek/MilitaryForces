@@ -434,6 +434,36 @@ static void CG_MFQ3HUD_DecNumbers (int x, int y, int width, int decimals, int in
 
 
 
+// shown to us by a team mate's radar
+static bool seenByTeam( const ClientEntity* target, int targetVehicle )
+{
+	const int self = cg.snap->ps.clientNum;
+	const int own = cgs.clientinfo[self].vehicle;
+	if( cgs.gametype < GT_TEAM || own < 0 || targetVehicle < 0 || target->currentState.eType != ET_VEHICLE )
+		return false;
+	const bool hearsAll = (availableVehicles[own].flags & VF_TEAMRADAR) != 0;
+	for( int i = 0; i < cg.radarTargets; i++ )
+	{
+		const ClientEntity* mate = cg.radarEnts[i];
+		if( mate == target || mate->currentState.eType != ET_VEHICLE || (mate->currentState.eFlags & EF_DEAD) )
+			continue;
+		const int num = mate->currentState.clientNum;
+		const int vehicle = cgs.clientinfo[num].vehicle;
+		if( num == self || vehicle < 0 || cgs.clientinfo[num].team != cgs.clientinfo[self].team ||
+			!( hearsAll || (availableVehicles[vehicle].flags & VF_SPOTTER) ) )
+			continue;
+		const float dist = Distance( mate->currentState.pos.trBase, target->currentState.pos.trBase );
+		const float range = availableVehicles[vehicle].radarRange;
+		if( dist > range || VehicleData::stealthHidden( targetVehicle, target->currentState.revealTime, cg.snap->serverTime, dist, range ) )
+			continue;
+		trace_t tr;
+		CGame::trace( &tr, mate->currentState.pos.trBase, nullptr, nullptr, target->currentState.pos.trBase, num, MASK_SOLID );
+		if( tr.fraction == 1.0f )
+			return true;
+	}
+	return false;
+}
+
 /*
 ================
 CG_DrawRadarSymbols
@@ -503,7 +533,8 @@ void CGame::drawRadarSymbols_AIR_new( int vehicle, float range, int x, int y ) {
 		// check out of range
 		if( dist > range ) 
 			continue;
-		if( cg.radarEnts[i]->currentState.eType == ET_VEHICLE &&
+		const bool shared = seenByTeam( cg.radarEnts[i], otherveh );
+		if( !shared && cg.radarEnts[i]->currentState.eType == ET_VEHICLE &&
 			VehicleData::stealthHidden( otherveh, cg.radarEnts[i]->currentState.revealTime, cg.snap->serverTime, dist, fullRange ) ) 
 			continue;
 		// scale dist to radar screen
@@ -515,7 +546,7 @@ void CGame::drawRadarSymbols_AIR_new( int vehicle, float range, int x, int y ) {
 		if( angle > 360 ) angle -= 360;
 		else if( angle < 0 ) angle += 360;
 		if( angle >= 90 && angle <= 270 ) {
-			if( !(cg.radarEnts[i]->currentState.ONOFF & OO_RADAR) ) 
+			if( !shared && !(cg.radarEnts[i]->currentState.ONOFF & OO_RADAR) ) 
 				continue;
 		}
 		angles[1] -= hdg - 90;
@@ -526,7 +557,7 @@ void CGame::drawRadarSymbols_AIR_new( int vehicle, float range, int x, int y ) {
 		dir = dir * ( dist );
 
 		// check LOS and/or RADAR on
-		if( !(cg.radarEnts[i]->currentState.ONOFF & OO_RADAR) ) {
+		if( !shared && !(cg.radarEnts[i]->currentState.ONOFF & OO_RADAR) ) {
 			CGame::trace( &res, pos, nullptr, nullptr, otherpos, cg.snap->ps.clientNum, MASK_SOLID );
 			if( res.fraction < 1.0f ) 
 				continue;
@@ -616,6 +647,7 @@ void CGame::drawRadarSymbols_GROUND_new( int vehicle, float range, int x, int y 
 
 		// vehicles
 		groundinstallation = false;
+		bool shared = false;
 		if( !cg.radarEnts[i]->destroyableStructure ) {
 			// get other vehicle
 			if( cg.radarEnts[i]->currentState.eType == ET_MISC_VEHICLE ) {
@@ -639,7 +671,8 @@ void CGame::drawRadarSymbols_GROUND_new( int vehicle, float range, int x, int y 
 			// check out of range
 			if( dist > range ) 
 				continue;
-			if( cg.radarEnts[i]->currentState.eType == ET_VEHICLE &&
+			shared = !groundinstallation && seenByTeam( cg.radarEnts[i], otherveh );
+			if( !shared && cg.radarEnts[i]->currentState.eType == ET_VEHICLE &&
 				VehicleData::stealthHidden( otherveh, cg.radarEnts[i]->currentState.revealTime, cg.snap->serverTime, dist, fullRange ) ) 
 				continue;
 			// scale dist to radar screen
@@ -652,7 +685,7 @@ void CGame::drawRadarSymbols_GROUND_new( int vehicle, float range, int x, int y 
 				angle -= 360;
 			else if( angle < 0 ) 
 				angle += 360;
-			if( angle >= 45 && angle <= 315 ) 
+			if( !shared && angle >= 45 && angle <= 315 ) 
 			{
 				if( !(cg.radarEnts[i]->currentState.ONOFF & OO_RADAR) ||	// radar off
 					( cg.radarEnts[i]->destroyableStructure &&	// or radar on and destroyable building
@@ -669,7 +702,7 @@ void CGame::drawRadarSymbols_GROUND_new( int vehicle, float range, int x, int y 
 			dir = dir * ( dist );
 
 			// check LOS and/or RADAR on
-			if( !(cg.radarEnts[i]->currentState.ONOFF & OO_RADAR) ) 
+			if( !shared && !(cg.radarEnts[i]->currentState.ONOFF & OO_RADAR) ) 
 			{
 				CGame::trace( &res, pos, nullptr, nullptr, otherpos, cg.snap->ps.clientNum, MASK_SOLID );
 				if( res.fraction < 1.0f ) 

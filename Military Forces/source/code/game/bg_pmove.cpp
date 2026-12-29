@@ -656,6 +656,7 @@ void PlayerMove::weapon( ) {
 			return;
 		}
 		if( pm->ps->weaponNum == WP_MACHINEGUN ) return;
+		if( pm->ps->weaponIndex == WI_ECM ) return;
 		if( RocketStrike::aims( pm->ps->weaponIndex ) &&
 			!RocketStrike::aimOf( pm->ps->weaponIndex, pm->vehicle, pm->ps->origin, pm->ps->vehicleAngles, pm->ps->turretAngle, pm->ps->gunAngle, pm->ps->clientNum, pm->trace ).inRange )
 			return;
