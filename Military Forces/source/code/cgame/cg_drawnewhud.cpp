@@ -11,6 +11,12 @@ static bool emptyVehicle( const entityState_t& state )
 	return state.eType == ET_MISC_VEHICLE && (state.seatMask & SEATMASK_ENTERABLE) && !(state.seatMask & SEATMASK_PILOT);
 }
 
+// SAMs and guns have no player number
+static bool onTeam( const entityState_t& state, int team )
+{
+	return ( state.eType == ET_MISC_VEHICLE ? state.generic1 : CGame::apparentTeam( state.clientNum, team ) ) == team;
+}
+
 extern UI_UtilsCG cgUtils;
 
 
@@ -578,10 +584,9 @@ void CGame::drawRadarSymbols_AIR_new( int vehicle, float range, int x, int y ) {
 		if( emptyVehicle( cg.radarEnts[i]->currentState ) )
 			icon += 2;
 		else if( cgs.gametype >= GT_TEAM ) {
-			if( CGame::apparentTeam( cg.radarEnts[i]->currentState.clientNum, cgs.clientinfo[self->currentState.clientNum].team ) ==
-				cgs.clientinfo[self->currentState.clientNum].team ) {
+			if( onTeam( cg.radarEnts[i]->currentState, cgs.clientinfo[self->currentState.clientNum].team ) ) {
 				icon++;
-				friendBlip = true;
+				friendBlip = cg.radarEnts[i]->currentState.eType == ET_VEHICLE;
 			}
 		}
 
@@ -727,10 +732,9 @@ void CGame::drawRadarSymbols_GROUND_new( int vehicle, float range, int x, int y 
 				icon += 2;
 			else if( cgs.gametype >= GT_TEAM ) 
 			{
-				if( CGame::apparentTeam( cg.radarEnts[i]->currentState.clientNum, cgs.clientinfo[self->currentState.clientNum].team ) ==
-					cgs.clientinfo[self->currentState.clientNum].team ) {
+				if( onTeam( cg.radarEnts[i]->currentState, cgs.clientinfo[self->currentState.clientNum].team ) ) {
 					icon++;
-					friendBlip = true;
+					friendBlip = cg.radarEnts[i]->currentState.eType == ET_VEHICLE;
 				}
 			}
 		// buildings
