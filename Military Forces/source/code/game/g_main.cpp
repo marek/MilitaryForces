@@ -961,7 +961,7 @@ static void ExitLevel()
 	for( int i=1 ; i<= g_maxclients.integer ; i++ ) 
 	{
 		GameClient *cl = theLevel.getClient(i);
-		if( cl->pers_.connected_ == GameClient::ClientPersistant::CON_CONNECTED ) 
+		if( cl && cl->pers_.connected_ == GameClient::ClientPersistant::CON_CONNECTED ) 
 			cl->pers_.connected_ = GameClient::ClientPersistant::CON_CONNECTING;
 	}
 
